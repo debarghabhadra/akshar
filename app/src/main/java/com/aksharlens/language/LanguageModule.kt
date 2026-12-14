@@ -7,9 +7,9 @@ import com.aksharlens.core.contracts.ReadAloudChecker
 import com.aksharlens.core.contracts.Speaker
 import com.aksharlens.core.contracts.WordDecoder
 import com.aksharlens.core.fakes.FakeReadAloudChecker
-import com.aksharlens.core.fakes.FakeSpeaker
 import com.aksharlens.language.akshara.DevanagariAksharaSplitter
 import com.aksharlens.language.matra.MatraWordDecoder
+import com.aksharlens.language.speech.AndroidTtsSpeaker
 import com.aksharlens.language.syllable.HeuristicEnglishSyllableSplitter
 
 /**
@@ -17,15 +17,14 @@ import com.aksharlens.language.syllable.HeuristicEnglishSyllableSplitter
  *  - aksharaSplitter()  -> language/akshara/DevanagariAksharaSplitter        (real)
  *  - syllableSplitter() -> language/syllable/HeuristicEnglishSyllableSplitter (real)
  *  - wordDecoder()      -> language/matra/MatraWordDecoder                   (real)
- *  - speaker()          -> language/speech/AndroidTtsSpeaker (hi-IN, en-IN, rate 0.8)
+ *  - speaker()          -> language/speech/AndroidTtsSpeaker (hi-IN, en-IN, rate 0.8)  (real)
  *  - readAloudChecker() -> language/readaloud/OfflineReadAloudChecker (STRETCH)
  */
 object LanguageModule {
     fun aksharaSplitter(): AksharaSplitter = DevanagariAksharaSplitter()
     fun syllableSplitter(): EnglishSyllableSplitter = HeuristicEnglishSyllableSplitter()
     fun wordDecoder(): WordDecoder = MatraWordDecoder(aksharaSplitter(), syllableSplitter())
-    @Suppress("UNUSED_PARAMETER")
-    fun speaker(app: Application): Speaker = FakeSpeaker()
+    fun speaker(app: Application): Speaker = AndroidTtsSpeaker(app, wordDecoder())
     @Suppress("UNUSED_PARAMETER")
     fun readAloudChecker(app: Application): ReadAloudChecker = FakeReadAloudChecker()
 }
