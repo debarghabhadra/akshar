@@ -22,10 +22,10 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 | A6 ✅ | OCR once per page (`lens/ocr`) | ML Kit Devanagari (+Latin if needed) → `PageText`; runs only on first stable frame, on `rescan()`, or after page lost > 1 s. Never per frame. |
 | A7 ✅ | Overlay (`lens/overlay`, `lens/ui`) | Correct image→view mapping; dim mask 0.48 except active line strip; teal halo on focused word; popover anchored above the word and kept on-screen. |
 | A8 ✅ | `CameraLensEngine` wiring + Lock Page | Implements `LensEngine`; Lock Page stops tracking/OCR and keeps the overlay fixed. |
-| A9 | Page tracking between OCR passes (`lens/tracking`) | Small page shifts (≤ 3 cm) keep boxes aligned; big shift → PAGE_LOST → re-OCR. If short on time: Lock Page + rescan button is the fallback. |
-| A10 | Demo safe mode `ReplayLensEngine` (`lens/demo`) | Plays `assets/demo/page.jpg` + recorded finger path through the **same** overlay; toggled by `graph.demoSafeMode`; badge says "Demo". Record the path on the real demo page by hour 8. |
-| A11 | Status hints | LOOKING_FOR_PAGE / LOW_LIGHT / NO_HAND / PAGE_LOST → one short Ollie line, never an error dialog. |
-| A12 | Feed developer logs | `DevLog` tag `lens`: camera bound/errors, OCR start/end with ms and word count, status changes, page lost/rescan, MediaPipe delegate (GPU/CPU) and errors. Metrics: `lens.fps`, `lens.handFps`, `lens.ocrMs`, `lens.status`. |
+| A9 ✅ | Page tracking between OCR passes (`lens/tracking`) | Small page shifts (≤ 3 cm) keep boxes aligned; big shift → PAGE_LOST → re-OCR. If short on time: Lock Page + rescan button is the fallback. |
+| A10 ✅ | Demo safe mode `ReplayLensEngine` (`lens/demo`) | Plays `assets/demo/page.jpg` + recorded finger path through the **same** overlay; toggled by `graph.demoSafeMode`; badge says "Demo". Record the path on the real demo page by hour 8. |
+| A11 ✅ | Status hints | LOOKING_FOR_PAGE / LOW_LIGHT / NO_HAND / PAGE_LOST → one short Ollie line, never an error dialog. |
+| A12 ✅ | Feed developer logs | `DevLog` tag `lens`: camera bound/errors, OCR start/end with ms and word count, status changes, page lost/rescan, MediaPipe delegate (GPU/CPU) and errors. Metrics: `lens.fps`, `lens.handFps`, `lens.ocrMs`, `lens.status`. |
 
 **Milestones**
 - **H5:** A1–A4 done; preview live; fake engine drives the real overlay code; dwell + locator tests green.

@@ -74,6 +74,12 @@ class LensPipeline(
 
     val pageLocked: Boolean get() = locked
 
+    /** The page as OCR saw it (before tracking moved it), for the demo recorder. */
+    val referencePage: PageText? get() = refPage
+
+    /** Current page shift since the OCR frame. */
+    val pageTransform: PageTransform get() = transform
+
     /** Returns true when the engine should run OCR on THIS frame (and pass it to [onOcrResult]). */
     fun onFrame(frame: LumaFrame, nowMs: Long): Boolean {
         started = true
@@ -176,7 +182,9 @@ class LensPipeline(
         val rawLine = if (usable && f != null) locator.lineFor(f.position, page!!) else null
         val lineIdx = lines.update(rawLine?.index, nowMs)
         val activeLine = if (usable) page!!.lines.firstOrNull { it.index == lineIdx } else null
-        val word = if (activeLine != null && f != null) {
+        // While the highlight is still holding the old line (hysteresis), the finger is already
+        // elsewhere: point at no word, so a dwell never starts on a word the finger has left.
+        val word = if (activeLine != null && f != null && rawLine?.index == activeLine.index) {
             AboveFingerWordLocator.nearestWordInX(f.position.x, activeLine)
         } else {
             null

@@ -13,9 +13,12 @@ import com.aksharlens.core.contracts.FingerTip
 import com.aksharlens.core.contracts.LensEngine
 import com.aksharlens.core.contracts.LensState
 import com.aksharlens.core.contracts.LensStatus
+import com.aksharlens.core.contracts.NPoint
+import com.aksharlens.core.contracts.PageText
 import com.aksharlens.core.contracts.WordLocator
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.lens.camera.CameraUseCases
+import com.aksharlens.lens.demo.DemoFiles
 import com.aksharlens.lens.hand.HandTracker
 import com.aksharlens.lens.ocr.MlKitPageReader
 import com.aksharlens.lens.pipeline.LensPipeline
@@ -46,7 +49,7 @@ class CameraLensEngine(
     private val scope: CoroutineScope,
     locator: WordLocator,
     dwell: DwellDetector,
-) : LensEngine {
+) : LensEngine, DemoRecordable {
 
     private val lock = Any()
     private val pipeline = LensPipeline(locator, dwell)
@@ -64,6 +67,16 @@ class CameraLensEngine(
     // Reused frame buffer (analysis thread only).
     private var frame: Bitmap? = null
     private var lastStatus: LensStatus? = null
+    // Last OCR'd frame (for the demo recorder) and an active recording, both guarded by [lock].
+    private var ocrFrame: Bitmap? = null
+    private var recordStart: Long? = null
+    private var recordUntil = 0L
+    private var recordPage: PageText? = null
+    private var recordPhoto: Bitmap? = null
+    private val recordPath = ArrayList<Pair<Long, FingerTip?>>()
+    private val _recording = MutableStateFlow(false)
+    override val recordingDemo: StateFlow<Boolean> = _recording.asStateFlow()
+
     private val fps = RateCounter("lens.fps")
     private val handFps = RateCounter("lens.handFps")
 
@@ -122,19 +135,27 @@ class CameraLensEngine(
         scope.launch(Dispatchers.Default) {
             try {
                 val page = ocr.read(upright, SystemClock.uptimeMillis())
-                synchronized(lock) {
+                val keep = synchronized(lock) {
                     pipeline.onOcrResult(page, keyframe, SystemClock.uptimeMillis())
                     publish()
+                    if (!page.isEmpty && recordStart == null) {
+                        // Keep this photo for the demo recorder; drop the previous one.
+                        ocrFrame?.takeIf { it !== recordPhoto }?.recycle()
+                        ocrFrame = upright
+                        true
+                    } else {
+                        false
+                    }
                 }
+                if (!keep) upright.recycle()
                 if (page.isEmpty) DevLog.i(TAG, "OCR found no text; will retry")
             } catch (e: Exception) {
                 DevLog.e(TAG, "OCR failed", e)
+                upright.recycle()
                 synchronized(lock) {
                     pipeline.onOcrFailed(SystemClock.uptimeMillis())
                     publish()
                 }
-            } finally {
-                upright.recycle()
             }
         }
     }
@@ -144,6 +165,7 @@ class CameraLensEngine(
         val now = SystemClock.uptimeMillis()
         handFps.tick(now)
         val event = synchronized(lock) {
+            recordSample(tip, now)
             pipeline.onFinger(tip, now).also { publish() }
         }
         if (event != null) {
@@ -160,6 +182,44 @@ class CameraLensEngine(
             lastStatus = s.status
             DevLog.i(TAG, "status ${s.status}")
             DevLog.metric("lens.status", s.status.name)
+        }
+    }
+
+    override fun recordDemo(durationMs: Long): Boolean = synchronized(lock) {
+        val page = pipeline.referencePage
+        if (page == null || recordStart != null) return false
+        recordStart = SystemClock.uptimeMillis()
+        recordUntil = recordStart!! + durationMs
+        recordPage = page
+        recordPhoto = ocrFrame
+        recordPath.clear()
+        _recording.value = true
+        DevLog.i(TAG, "demo recording started (${durationMs / 1000} s)")
+        true
+    }
+
+    /** Call under [lock]. Fingertips are stored in the OCR photo's coordinates. */
+    private fun recordSample(tip: FingerTip?, now: Long) {
+        val start = recordStart ?: return
+        val t = pipeline.pageTransform
+        val local = tip?.let { it.copy(position = NPoint(it.position.x - t.dx, it.position.y - t.dy), timestampMs = now - start) }
+        recordPath += (now - start) to local
+        if (now < recordUntil) return
+        val page = recordPage!!
+        val photo = recordPhoto
+        val path = ArrayList(recordPath)
+        recordStart = null
+        recordPage = null
+        recordPath.clear()
+        scope.launch(Dispatchers.IO) {
+            try {
+                DemoFiles.save(context, photo, page, path)
+            } catch (e: Exception) {
+                DevLog.e(TAG, "demo recording could not be saved", e)
+            } finally {
+                synchronized(lock) { recordPhoto = null }
+                _recording.value = false
+            }
         }
     }
 
