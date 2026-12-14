@@ -19,7 +19,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.aksharlens.ui.components.ComingSoonPill
+import com.aksharlens.ui.components.Illustration
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
@@ -48,26 +58,30 @@ fun PractiseHubScreen(
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Practise", onBack)
-            HubRow("Teach Ollie", "Read a tricky word to Ollie", onTeachOllie)
-            HubRow("Letter Trace", "b vs d, घ vs ध  • Coming soon", onLetterTrace)
-            HubRow("My Story", "Stories about what you love  • Coming soon", onMyStory)
-            HubRow("Silent Reading Check", "Read with your eyes  • Coming soon", onSilentReading)
+            HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
+            HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, true, onLetterTrace)
+            HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
+            HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, true, onSilentReading)
         }
     }
 }
 
 @Composable
-private fun HubRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun HubRow(title: String, subtitle: String, icon: ImageVector, comingSoon: Boolean, onClick: () -> Unit) {
     AksharCard(Modifier.fillMaxWidth().clip(Shapes.Lg).clickable(onClick = onClick)) {
-        Column(Modifier.heightIn(min = 56.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = AksharType.TitleSm, color = AksharColors.TextPrimary)
-            Text(subtitle, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            Illustration(icon, tint = if (comingSoon) AksharColors.TextSecondary else AksharColors.Primary, background = AksharColors.PrimarySoft)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+                Text(subtitle, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+            }
+            if (comingSoon) ComingSoon()
         }
     }
 }
 
 @Composable
-private fun ComingSoon() = PillBadge("Coming soon", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
+private fun ComingSoon() = ComingSoonPill()
 
 /** Stitch "practise_letter_trace". */
 @Composable
@@ -89,10 +103,16 @@ fun LetterTraceScreen(onBack: () -> Unit) {
                             .background(AksharColors.Surface)
                             .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg),
                         contentAlignment = Alignment.Center,
-                    ) { Text(letter, fontSize = 140.sp, color = if (active) AksharColors.Primary else AksharColors.TextSecondary) }
+                    ) { Text(letter, style = AksharType.TraceLetter, color = if (active) AksharColors.Primary else AksharColors.TextSecondary.copy(alpha = 0.75f)) }
                 }
             }
             PillBadge("(( )) Haptic Pulse Active")
+            AksharCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Practice: 4/10 letters", style = AksharType.LabelLg, modifier = Modifier.weight(1f))
+                    repeat(2) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary) }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AksharButton("Hear Sound", {}, Modifier.weight(1f), ButtonStyle.Outlined)
                 AksharButton("Clear", {}, Modifier.weight(1f), ButtonStyle.Outlined)
