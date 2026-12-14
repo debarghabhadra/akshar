@@ -6,6 +6,7 @@ import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -56,6 +57,23 @@ object CameraUseCases {
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
             .also { it.setAnalyzer(executor, analyzer) }
+
+    /**
+     * Still photo for the single OCR pass per page (RISKS R2: small Devanagari matras need more
+     * pixels than the analysis stream). Same 4:3 field of view, so normalised boxes still match.
+     */
+    fun still(): ImageCapture = ImageCapture.Builder()
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        .setFlashMode(ImageCapture.FLASH_MODE_OFF)
+        .setResolutionSelector(
+            ResolutionSelector.Builder()
+                .setAspectRatioStrategy(fourByThree)
+                .setResolutionStrategy(
+                    ResolutionStrategy(Size(2560, 1920), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                )
+                .build(),
+        )
+        .build()
 
     suspend fun provider(context: Context): ProcessCameraProvider = suspendCancellableCoroutine { cont ->
         val future = ProcessCameraProvider.getInstance(context)
