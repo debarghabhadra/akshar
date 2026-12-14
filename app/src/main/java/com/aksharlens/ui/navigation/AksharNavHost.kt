@@ -1,0 +1,73 @@
+package com.aksharlens.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.aksharlens.core.di.AppGraph
+import com.aksharlens.lens.ui.LiveLensScreen
+import com.aksharlens.ui.home.HomeScreen
+import com.aksharlens.ui.onboarding.OnboardingScreen
+import com.aksharlens.ui.parent.ParentGateScreen
+import com.aksharlens.ui.pitch.LetterTraceScreen
+import com.aksharlens.ui.pitch.MyStoryScreen
+import com.aksharlens.ui.pitch.PractiseHubScreen
+import com.aksharlens.ui.pitch.SilentReadingScreen
+import com.aksharlens.ui.profile.ParentProfileScreen
+import com.aksharlens.ui.screening.QuickCheckDoneScreen
+import com.aksharlens.ui.screening.QuickCheckScreen
+import com.aksharlens.ui.teach.TeachOllieScreen
+import com.aksharlens.ui.teacher.TeacherCardScreen
+
+@Composable
+fun AksharNavHost(graph: AppGraph) {
+    val nav = rememberNavController()
+    val back: () -> Unit = { nav.popBackStack() }
+
+    // Hackathon: always start at onboarding; Track C can skip it once a child profile exists.
+    NavHost(navController = nav, startDestination = Routes.ONBOARDING) {
+        composable(Routes.ONBOARDING) {
+            OnboardingScreen(graph, onDone = {
+                nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+            })
+        }
+        composable(Routes.HOME) {
+            HomeScreen(
+                graph = graph,
+                onOpenLens = { nav.navigate(Routes.LIVE_LENS) },
+                onQuickCheck = { nav.navigate(Routes.QUICK_CHECK) },
+                onPractise = { nav.navigate(Routes.PRACTISE) },
+                onParent = { nav.navigate(Routes.PARENT_GATE) },
+            )
+        }
+        composable(Routes.LIVE_LENS) { LiveLensScreen(graph = graph, onExit = back) }
+        composable(Routes.QUICK_CHECK) {
+            QuickCheckScreen(graph, onBack = back, onFinished = {
+                nav.navigate(Routes.QUICK_CHECK_DONE) { popUpTo(Routes.HOME) }
+            })
+        }
+        composable(Routes.QUICK_CHECK_DONE) { QuickCheckDoneScreen(onHome = back) }
+        composable(Routes.PRACTISE) {
+            PractiseHubScreen(
+                onBack = back,
+                onLetterTrace = { nav.navigate(Routes.LETTER_TRACE) },
+                onMyStory = { nav.navigate(Routes.MY_STORY) },
+                onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
+                onSilentReading = { nav.navigate(Routes.SILENT_READING) },
+            )
+        }
+        composable(Routes.PARENT_GATE) {
+            ParentGateScreen(onBack = back, onUnlocked = {
+                nav.navigate(Routes.PARENT_PROFILE) { popUpTo(Routes.HOME) }
+            })
+        }
+        composable(Routes.PARENT_PROFILE) {
+            ParentProfileScreen(graph, onBack = back, onTeacherView = { nav.navigate(Routes.TEACHER_CARD) })
+        }
+        composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
+        composable(Routes.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) }
+        composable(Routes.LETTER_TRACE) { LetterTraceScreen(onBack = back) }
+        composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
+        composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
+    }
+}
