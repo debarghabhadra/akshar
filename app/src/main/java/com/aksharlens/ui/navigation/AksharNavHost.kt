@@ -1,6 +1,18 @@
 package com.aksharlens.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.ui.theme.AksharColors
+import kotlinx.coroutines.flow.first
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -21,11 +33,23 @@ import com.aksharlens.ui.teacher.TeacherCardScreen
 
 @Composable
 fun AksharNavHost(graph: AppGraph) {
+    // Decide the first screen once: onboarding only when no child is saved on this phone.
+    var start by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val child = graph.profileRepository.observeChild().first()
+        start = if (child == null) Routes.ONBOARDING else Routes.HOME
+        DevLog.i("ui", "start at $start")
+    }
+    val startDestination = start
+    if (startDestination == null) {
+        Box(Modifier.fillMaxSize().background(AksharColors.Background)) // cream, never a white flash
+        return
+    }
+
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
 
-    // Hackathon: always start at onboarding; Track C can skip it once a child profile exists.
-    NavHost(navController = nav, startDestination = Routes.ONBOARDING) {
+    NavHost(navController = nav, startDestination = startDestination) {
         composable(Routes.ONBOARDING) {
             OnboardingScreen(graph, onDone = {
                 nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
@@ -46,7 +70,9 @@ fun AksharNavHost(graph: AppGraph) {
                 nav.navigate(Routes.QUICK_CHECK_DONE) { popUpTo(Routes.HOME) }
             })
         }
-        composable(Routes.QUICK_CHECK_DONE) { QuickCheckDoneScreen(onHome = back) }
+        composable(Routes.QUICK_CHECK_DONE) {
+            QuickCheckDoneScreen(onHome = back, onGrownUps = { nav.navigate(Routes.PARENT_GATE) })
+        }
         composable(Routes.PRACTISE) {
             PractiseHubScreen(
                 onBack = back,
