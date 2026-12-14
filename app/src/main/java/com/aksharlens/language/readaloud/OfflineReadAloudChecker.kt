@@ -26,7 +26,8 @@ import kotlin.coroutines.resume
  * Privacy: only the ON-DEVICE recogniser is used (Android 12+, `createOnDeviceSpeechRecognizer`),
  * so the child's voice never leaves the phone. On older phones, or when no on-device recogniser
  * or language pack exists, [isAvailable] is false and [check] returns UNAVAILABLE; the UI hides the mic.
- * RECORD_AUDIO is asked for by the screen (Track C) when the child taps the mic.
+ * RECORD_AUDIO is asked for by the screen (Track C) when the child taps the mic; without it
+ * [check] returns UNAVAILABLE.
  * DevLog gets the expected word and the outcome only, never what the recogniser heard.
  */
 class OfflineReadAloudChecker(context: Context) : ReadAloudChecker {
@@ -37,17 +38,20 @@ class OfflineReadAloudChecker(context: Context) : ReadAloudChecker {
     /** Ends the listen in progress (main thread only). */
     private var finishActive: ((ReadAloudOutcome) -> Unit)? = null
 
+    /**
+     * Whether this phone can check speech on-device. Does NOT require the mic permission yet, so the
+     * screen can show the mic and ask for RECORD_AUDIO when the child taps it.
+     */
     override fun isAvailable(lang: Lang): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            hasMicPermission() &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(app) }.getOrDefault(false)
 
     private fun hasMicPermission() =
         app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override suspend fun check(expected: String, lang: Lang, maxListenMs: Long): ReadAloudOutcome {
-        if (!isAvailable(lang)) {
-            DevLog.i(TAG, "read-aloud unavailable for ${lang.bcp47}")
+        if (!isAvailable(lang) || !hasMicPermission()) {
+            DevLog.i(TAG, "read-aloud unavailable for ${lang.bcp47} (mic permission: ${hasMicPermission()})")
             return ReadAloudOutcome.UNAVAILABLE
         }
         return withContext(Dispatchers.Main) { listenOnce(expected, lang, maxListenMs) }
