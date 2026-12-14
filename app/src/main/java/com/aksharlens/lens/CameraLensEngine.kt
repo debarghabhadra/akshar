@@ -104,7 +104,11 @@ class CameraLensEngine(
                 // the analysis frame instead.
                 if (camera != null && !closed.get()) {
                     val capture = CameraUseCases.still()
-                    if (CameraUseCases.bind(context, owner, capture) != null) still = capture
+                    if (CameraUseCases.bind(context, owner, capture) != null) {
+                        still = capture
+                        // close() may have run while this bind was in flight and missed it.
+                        if (closed.get()) CameraUseCases.unbind(context, capture)
+                    }
                 }
             }
         }
@@ -158,17 +162,27 @@ class CameraLensEngine(
     private fun runOcr(fallback: Bitmap, keyframe: LumaFrame) {
         DevLog.i(TAG, "OCR pass started")
         scope.launch(Dispatchers.Default) {
-            val photo = still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
-            val upright = if (photo != null) {
+            val shot = still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
+            val photo = shot?.takeIf { sameView(it, fallback) }
+            if (shot != null && photo == null) shot.recycle()
+            val upright: Bitmap
+            val key: LumaFrame
+            if (photo != null) {
                 fallback.recycle()
-                photo
+                upright = photo
+                // The photo comes a moment after the analysis frame. Track against the photo
+                // itself (same 4:3 view, same tiny size) so the word boxes and the keyframe
+                // always show the page at the same instant.
+                key = runCatching { lumaOf(photo, keyframe.width, keyframe.height).toneMatchedTo(keyframe) }
+                    .getOrDefault(keyframe)
             } else {
-                fallback
+                upright = fallback
+                key = keyframe
             }
             try {
                 val page = ocr.read(upright, SystemClock.uptimeMillis())
                 val keep = synchronized(lock) {
-                    pipeline.onOcrResult(page, keyframe, SystemClock.uptimeMillis())
+                    pipeline.onOcrResult(page, key, SystemClock.uptimeMillis())
                     publish()
                     if (!page.isEmpty && recordStart == null) {
                         // Keep this photo for the demo recorder; drop the previous one.
@@ -190,6 +204,26 @@ class CameraLensEngine(
                 }
             }
         }
+    }
+
+    /** True if the photo has the analysis frame's shape; normalised boxes only match then. */
+    private fun sameView(photo: Bitmap, frame: Bitmap): Boolean {
+        val a = photo.width.toFloat() / photo.height
+        val b = frame.width.toFloat() / frame.height
+        return if (kotlin.math.abs(a - b) <= 0.02f * b) {
+            true
+        } else {
+            DevLog.w(TAG, "still photo ${photo.width}x${photo.height} has another shape; using the preview frame")
+            false
+        }
+    }
+
+    private fun lumaOf(bitmap: Bitmap, width: Int, height: Int): LumaFrame {
+        val tiny = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val px = IntArray(width * height)
+        tiny.getPixels(px, 0, width, 0, 0, width, height)
+        if (tiny !== bitmap) tiny.recycle()
+        return LumaFrame.fromArgb(width, height, px)
     }
 
     /** One upright still photo (long side <= 2048 px), or null if the capture failed. */
