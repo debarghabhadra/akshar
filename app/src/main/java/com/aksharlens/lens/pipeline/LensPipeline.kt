@@ -126,6 +126,9 @@ class LensPipeline(
             page == null -> lastEmptyOcrMs?.let { nowMs - it >= config.emptyRetryMs } ?: true
             locked -> false
             rescanRequested -> true
+            // Auto re-read only when no hand is over the page: a hand covering the text also
+            // breaks tracking, and an OCR pass then would lose the words under it.
+            finger != null -> false
             else -> lostSince?.let { nowMs - it >= config.lostRescanMs } ?: false
         }
     }

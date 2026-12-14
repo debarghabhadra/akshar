@@ -164,4 +164,25 @@ class LensPipelineTest {
         assertNotNull(again)
         assertTrue(again!! - asked >= 1_000)
     }
+
+    @Test
+    fun noAutoReOcrWhileAHandIsOverThePage() {
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        p.onOcrResult(page, pageFrame(seed = 1), asked)
+        var t = asked + 33
+        var askedAgain: Long? = null
+        while (t < asked + 3_000) {
+            p.onFinger(FingerTip(under(1), 1f, t), t)
+            if (p.onFrame(pageFrame(seed = 99), t) && askedAgain == null) askedAgain = t
+            t += 33
+        }
+        assertNull(askedAgain)
+        assertEquals(LensStatus.PAGE_LOST, p.state.status)
+        // Hand leaves (past the 200 ms hold): now it reads the page again.
+        p.onFinger(null, t)
+        p.onFinger(null, t + 250)
+        assertNotNull(feed(p, t + 283, t + 1_500) { pageFrame(seed = 99) })
+    }
 }

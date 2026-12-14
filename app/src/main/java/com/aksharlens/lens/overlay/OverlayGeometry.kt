@@ -14,17 +14,23 @@ data class PxRect(val left: Float, val top: Float, val right: Float, val bottom:
 data class PxPoint(val x: Float, val y: Float)
 
 /**
- * Maps normalised upright-image coordinates to view pixels for PreviewView's FILL_CENTER
- * scale type: the image is scaled to cover the view, then centred and cropped.
- * Preview and analysis both use 4:3, so the same mapping fits the camera picture.
+ * Maps normalised upright-image coordinates to view pixels.
+ * [fill] = true matches PreviewView's FILL_CENTER: the image is scaled to cover the view, then
+ * centred and cropped (preview and analysis are both 4:3, so this fits the camera picture).
+ * [fill] = false fits the whole image inside the view (built-in demo page, so no word is cut off).
  */
 class ImageToViewMapper(
     private val imageWidth: Float,
     private val imageHeight: Float,
     private val viewWidth: Float,
     private val viewHeight: Float,
+    fill: Boolean = true,
 ) {
-    private val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+    private val scale = if (fill) {
+        maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+    } else {
+        minOf(viewWidth / imageWidth, viewHeight / imageHeight)
+    }
     private val offsetX = (viewWidth - imageWidth * scale) / 2f
     private val offsetY = (viewHeight - imageHeight * scale) / 2f
 
