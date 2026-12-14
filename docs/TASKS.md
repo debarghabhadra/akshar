@@ -66,10 +66,10 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 
 | # | Task | Acceptance criteria |
 |---|---|---|
-| C1 | Design-system polish | Every token in `design_system_tokens.md` available; components match Stitch (cards, pills, buttons, progress, Ollie bubble). Additive only — A and B use them. |
-| C2 | Onboarding | 3 steps: meet Ollie, child first name + age (parent), stand setup tip. Saves `ChildProfile`. Skipped on next launch if a child exists. |
-| C3 | Room storage (`data/db`) + `RoomProfileRepository` | Child, screening results, reading events persist across restarts; `observeProfile()` combines them; `deleteAll()` works. |
-| C4 | Screening game polish (`ui/screening`, `data/screening`) | 3 rounds × 3 items Hindi (+ English set), round intro card, illustrations for iconKeys, unlimited replays, no timer, same response for every answer, result saved. |
+| C1 ✅ | Design-system polish | Every token in `design_system_tokens.md` available; components match Stitch (cards, pills, buttons, progress, Ollie bubble). Additive only — A and B use them. |
+| C2 ✅ | Onboarding | 3 steps: meet Ollie, child first name + age (parent), stand setup tip. Saves `ChildProfile`. Skipped on next launch if a child exists. |
+| C3 ✅ | Room storage (`data/db`) + `RoomProfileRepository` | Child, screening results, reading events persist across restarts; `observeProfile()` combines them; `deleteAll()` works. |
+| C4 ✅ | Screening game polish (`ui/screening`, `data/screening`) | 3 rounds × 3 items Hindi (+ English set), round intro card, illustrations for iconKeys, unlimited replays, no timer, same response for every answer, result saved. |
 | C5 | Parent gate | Simple grown-up check; child can't pass by tapping randomly. |
 | C6 | Parent Profile + QR | Matches Stitch "Share"; real QR (ZXing `QRCodeWriter` → Bitmap, 160 dp, owl in centre with high error correction); flag text + "This is not a diagnosis…" footer; tricky words list; Delete all data. |
 | C7 | Teacher View | Matches Stitch "Teacher View"; same text as the QR; "Save to Phone" saves a PNG to Pictures (MediaStore, no permission on API 29+). |
