@@ -174,7 +174,9 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         val backdrop = (engine as? LensBackdrop)?.backdrop
         val imgW = backdrop?.width?.toFloat() ?: page?.imageWidth?.toFloat() ?: 960f
         val imgH = backdrop?.height?.toFloat() ?: page?.imageHeight?.toFloat() ?: 1280f
-        val mapper = remember(imgW, imgH, viewW, viewH) { ImageToViewMapper(imgW, imgH, viewW, viewH) }
+        // Camera and recorded photo: FILL_CENTER like the preview. Built-in page: fit, so no word is cut off.
+        val fill = !demo || backdrop != null
+        val mapper = remember(imgW, imgH, viewW, viewH, fill) { ImageToViewMapper(imgW, imgH, viewW, viewH, fill) }
 
         // 1. Picture of the page: live camera, the recorded demo photo, or the page text on paper.
         when {
