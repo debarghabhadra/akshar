@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.LifecycleOwner
 import com.aksharlens.core.contracts.DwellDetector
@@ -25,6 +27,10 @@ import com.aksharlens.lens.pipeline.LensPipeline
 import com.aksharlens.lens.tracking.LumaFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +70,7 @@ class CameraLensEngine(
     // Created on the analysis thread with the first frame: loading the model must not block the UI.
     private var hand: HandTracker? = null
     private var analysis: ImageAnalysis? = null
+    private var still: ImageCapture? = null
     private var camera: androidx.camera.core.Camera? = null
     private val _torchAvailable = MutableStateFlow(false)
     override val torchAvailable: StateFlow<Boolean> = _torchAvailable.asStateFlow()
@@ -93,6 +100,12 @@ class CameraLensEngine(
             if (!closed.get()) {
                 camera = CameraUseCases.bind(context, owner, useCase)
                 _torchAvailable.value = camera?.cameraInfo?.hasFlashUnit() == true
+                // Optional high-resolution still for OCR. If this phone can't add it, OCR uses
+                // the analysis frame instead.
+                if (camera != null && !closed.get()) {
+                    val capture = CameraUseCases.still()
+                    if (CameraUseCases.bind(context, owner, capture) != null) still = capture
+                }
             }
         }
     }
@@ -142,9 +155,16 @@ class CameraLensEngine(
         }
     }
 
-    private fun runOcr(upright: Bitmap, keyframe: LumaFrame) {
+    private fun runOcr(fallback: Bitmap, keyframe: LumaFrame) {
         DevLog.i(TAG, "OCR pass started")
         scope.launch(Dispatchers.Default) {
+            val photo = still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
+            val upright = if (photo != null) {
+                fallback.recycle()
+                photo
+            } else {
+                fallback
+            }
             try {
                 val page = ocr.read(upright, SystemClock.uptimeMillis())
                 val keep = synchronized(lock) {
@@ -169,6 +189,39 @@ class CameraLensEngine(
                     publish()
                 }
             }
+        }
+    }
+
+    /** One upright still photo (long side <= 2048 px), or null if the capture failed. */
+    private suspend fun takeStill(capture: ImageCapture): Bitmap? = suspendCancellableCoroutine { cont ->
+        try {
+            capture.takePicture(
+                Dispatchers.Default.asExecutor(),
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        val result = try {
+                            val raw = image.toBitmap()
+                            val rotation = image.imageInfo.rotationDegrees
+                            val scale = minOf(1f, 2048f / maxOf(raw.width, raw.height))
+                            transform(raw, rotation, scale).also { if (it !== raw) raw.recycle() }
+                        } catch (e: Exception) {
+                            DevLog.w(TAG, "still photo unusable: ${e.message}")
+                            null
+                        } finally {
+                            image.close()
+                        }
+                        if (cont.isActive) cont.resume(result) else result?.recycle()
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        DevLog.w(TAG, "still photo failed (${exception.imageCaptureError}); using the preview frame")
+                        if (cont.isActive) cont.resume(null)
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            DevLog.w(TAG, "still photo not possible: ${e.message}")
+            if (cont.isActive) cont.resume(null)
         }
     }
 
@@ -263,16 +316,21 @@ class CameraLensEngine(
         if (!closed.compareAndSet(false, true)) return
         DevLog.i(TAG, "lens closed")
         val useCase = analysis
+        val capture = still
         // Stop new frames first, then release the camera. The composition scope may already be
         // cancelled here, so unbind through the provider future on the main executor instead.
         useCase?.clearAnalyzer()
-        if (useCase != null) {
-            val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context)
-            future.addListener(
-                { runCatching { future.get().unbind(useCase) } },
-                androidx.core.content.ContextCompat.getMainExecutor(context),
-            )
-        }
+        val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context)
+        future.addListener(
+            {
+                runCatching {
+                    val provider = future.get()
+                    if (useCase != null) provider.unbind(useCase)
+                    if (capture != null) provider.unbind(capture)
+                }
+            },
+            androidx.core.content.ContextCompat.getMainExecutor(context),
+        )
         executor.execute {
             hand?.close()
             ocr.close()
@@ -320,5 +378,6 @@ class CameraLensEngine(
 
     private companion object {
         const val TAG = "lens"
+        const val STILL_TIMEOUT_MS = 2_500L
     }
 }
