@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Translate
@@ -85,6 +87,7 @@ import com.aksharlens.language.matra.MatraBreakdownCard
 import com.aksharlens.lens.DemoRecordable
 import com.aksharlens.lens.LensBackdrop
 import com.aksharlens.lens.LensModule
+import com.aksharlens.lens.TorchControl
 import com.aksharlens.lens.camera.CameraUseCases
 import com.aksharlens.lens.overlay.ImageToViewMapper
 import com.aksharlens.lens.overlay.PopoverPlacement
@@ -264,8 +267,14 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                 recordNote = null
             }
         }
+        val torch = engine as? TorchControl
+        val torchAvailable by (torch?.torchAvailable ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+        val torchOn by (torch?.torchOn ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
         BottomControls(
             state = state,
+            showTorch = torchAvailable && (torchOn || state.status == LensStatus.LOW_LIGHT),
+            torchOn = torchOn,
+            onToggleTorch = { torch?.setTorch(!torchOn) },
             note = if (recording) RECORDING else recordNote,
             modifier = Modifier.align(Alignment.BottomCenter),
             onToggleLock = { engine.setPageLocked(!state.pageLocked) },
@@ -411,6 +420,9 @@ private const val RECORDING = "Recording the demo page…"
 @Composable
 private fun BottomControls(
     state: LensState,
+    showTorch: Boolean,
+    torchOn: Boolean,
+    onToggleTorch: () -> Unit,
     note: String?,
     modifier: Modifier,
     onToggleLock: () -> Unit,
@@ -424,14 +436,32 @@ private fun BottomControls(
             .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (hint != null) {
-            Row(
-                Modifier
-                    .clip(Shapes.Md)
-                    .background(AksharColors.Surface)
-                    .border(1.dp, AksharColors.SurfaceBorder, Shapes.Md)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) { Text(hint, style = AksharType.BodyMd, color = AksharColors.TextPrimary) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hint != null) {
+                Row(
+                    Modifier
+                        .clip(Shapes.Md)
+                        .background(AksharColors.Surface)
+                        .border(1.dp, AksharColors.SurfaceBorder, Shapes.Md)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) { Text(hint, style = AksharType.BodyMd, color = AksharColors.TextPrimary) }
+            }
+            if (showTorch) {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(Shapes.Full)
+                        .background(if (torchOn) AksharColors.Secondary else AksharColors.LensGlass)
+                        .clickable(onClick = onToggleTorch).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
+                        null,
+                        tint = AksharColors.OnPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(if (torchOn) " Light off" else " Light on", style = AksharType.LabelLg, color = AksharColors.OnPrimary)
+                }
+            }
         }
         Row(
             Modifier.fillMaxWidth(),
