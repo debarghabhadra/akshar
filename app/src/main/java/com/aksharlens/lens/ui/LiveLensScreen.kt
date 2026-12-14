@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -452,7 +453,7 @@ private fun BottomControls(
                 Row(
                     Modifier.heightIn(min = 48.dp).clip(Shapes.Full)
                         .background(if (torchOn) AksharColors.Secondary else AksharColors.LensGlass)
-                        .clickable(onClick = onToggleTorch).padding(horizontal = 14.dp),
+                        .clickable(role = Role.Button, onClick = onToggleTorch).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -481,7 +482,7 @@ private fun BottomControls(
             }
             Row(
                 Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.Primary)
-                    .clickable(onClick = onToggleLock).padding(horizontal = 16.dp),
+                    .clickable(role = Role.Button, onClick = onToggleLock).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (state.pageLocked) Icons.Filled.Lock else Icons.Filled.LockOpen, null, tint = AksharColors.OnPrimary, modifier = Modifier.size(16.dp))
