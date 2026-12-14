@@ -49,7 +49,7 @@ class CameraLensEngine(
     private val scope: CoroutineScope,
     locator: WordLocator,
     dwell: DwellDetector,
-) : LensEngine, DemoRecordable {
+) : LensEngine, DemoRecordable, TorchControl {
 
     private val lock = Any()
     private val pipeline = LensPipeline(locator, dwell)
@@ -61,8 +61,14 @@ class CameraLensEngine(
     private val closed = AtomicBoolean(false)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "lens-analysis") }
     private val ocr = MlKitPageReader()
-    private val hand = HandTracker(context) { tip, _ -> onFinger(tip) }
+    // Created on the analysis thread with the first frame: loading the model must not block the UI.
+    private var hand: HandTracker? = null
     private var analysis: ImageAnalysis? = null
+    private var camera: androidx.camera.core.Camera? = null
+    private val _torchAvailable = MutableStateFlow(false)
+    override val torchAvailable: StateFlow<Boolean> = _torchAvailable.asStateFlow()
+    private val _torchOn = MutableStateFlow(false)
+    override val torchOn: StateFlow<Boolean> = _torchOn.asStateFlow()
 
     // Reused frame buffer (analysis thread only).
     private var frame: Bitmap? = null
@@ -81,11 +87,13 @@ class CameraLensEngine(
     private val handFps = RateCounter("lens.handFps")
 
     init {
-        if (!hand.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
         scope.launch(Dispatchers.Main) {
             val useCase = CameraUseCases.analysis(executor, ::analyze)
             analysis = useCase
-            if (!closed.get()) CameraUseCases.bind(context, owner, useCase)
+            if (!closed.get()) {
+                camera = CameraUseCases.bind(context, owner, useCase)
+                _torchAvailable.value = camera?.cameraInfo?.hasFlashUnit() == true
+            }
         }
     }
 
@@ -111,7 +119,11 @@ class CameraLensEngine(
             fps.tick(now)
             // Upright half-size copy for the hand model; tiny grey copy for light/stillness/tracking.
             val small = transform(src, rotation, 0.5f)
-            hand.submit(small)
+            val tracker = hand ?: HandTracker(context) { tip, _ -> onFinger(tip) }.also {
+                hand = it
+                if (!it.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
+            }
+            tracker.submit(small)
             val tiny = Bitmap.createScaledBitmap(small, small.width / 4, small.height / 4, true)
             val px = IntArray(tiny.width * tiny.height)
             tiny.getPixels(px, 0, tiny.width, 0, 0, tiny.width, tiny.height)
@@ -223,6 +235,14 @@ class CameraLensEngine(
         }
     }
 
+    override fun setTorch(on: Boolean) {
+        val cam = camera ?: return
+        if (!_torchAvailable.value) return
+        cam.cameraControl.enableTorch(on)
+        _torchOn.value = on
+        DevLog.i(TAG, "torch ${if (on) "on" else "off"}")
+    }
+
     override fun setPageLocked(locked: Boolean) {
         DevLog.i(TAG, if (locked) "page locked" else "page unlocked (rescan)")
         synchronized(lock) {
@@ -243,9 +263,18 @@ class CameraLensEngine(
         if (!closed.compareAndSet(false, true)) return
         DevLog.i(TAG, "lens closed")
         val useCase = analysis
-        scope.launch(Dispatchers.Main) { if (useCase != null) CameraUseCases.unbind(context, useCase) }
+        // Stop new frames first, then release the camera. The composition scope may already be
+        // cancelled here, so unbind through the provider future on the main executor instead.
+        useCase?.clearAnalyzer()
+        if (useCase != null) {
+            val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context)
+            future.addListener(
+                { runCatching { future.get().unbind(useCase) } },
+                androidx.core.content.ContextCompat.getMainExecutor(context),
+            )
+        }
         executor.execute {
-            hand.close()
+            hand?.close()
             ocr.close()
         }
         executor.shutdown()

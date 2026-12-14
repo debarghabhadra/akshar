@@ -3,6 +3,7 @@ package com.aksharlens.lens.camera
 import android.content.Context
 import android.util.Size
 import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -70,15 +71,15 @@ object CameraUseCases {
         )
     }
 
-    /** Binds [useCase] to [owner] on the back camera. Returns false (and logs) on failure. */
-    suspend fun bind(context: Context, owner: LifecycleOwner, useCase: UseCase): Boolean = try {
+    /** Binds [useCase] to [owner] on the back camera. Returns the camera, or null (and logs) on failure. */
+    suspend fun bind(context: Context, owner: LifecycleOwner, useCase: UseCase): Camera? = try {
         val provider = provider(context)
-        provider.bindToLifecycle(owner, selector, useCase)
-        DevLog.i(TAG, "camera bound: ${useCase::class.simpleName}")
-        true
+        provider.bindToLifecycle(owner, selector, useCase).also {
+            DevLog.i(TAG, "camera bound: ${useCase::class.simpleName}")
+        }
     } catch (e: Exception) {
         DevLog.e(TAG, "camera bind failed for ${useCase::class.simpleName}", e)
-        false
+        null
     }
 
     suspend fun unbind(context: Context, useCase: UseCase) {
