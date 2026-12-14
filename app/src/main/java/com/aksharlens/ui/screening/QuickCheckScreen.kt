@@ -67,7 +67,8 @@ fun QuickCheckScreen(graph: AppGraph, onBack: () -> Unit, onFinished: () -> Unit
 
 @Composable
 private fun LanguageChoice(onBack: () -> Unit, onStart: (Lang) -> Unit) {
-    var pick by remember { mutableStateOf(Lang.HINDI) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pick by remember { mutableStateOf(com.aksharlens.data.settings.LocalSettings.get(context).defaultLang.value) }
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Quick Check", onBack)
