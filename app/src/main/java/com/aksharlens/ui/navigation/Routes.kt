@@ -11,6 +11,8 @@ object Routes {
     const val PARENT_GATE = "parent_gate"
     const val PARENT_PROFILE = "parent_profile"
     const val TEACHER_CARD = "teacher_card"
+    const val PARENT_SETTINGS = "parent_settings"
+    const val DEVELOPER = "developer"           // hidden, behind 7 taps in settings
     const val TEACH_OLLIE = "teach_ollie"        // stretch
     const val LETTER_TRACE = "letter_trace"      // pitch only
     const val MY_STORY = "my_story"              // pitch only
