@@ -27,7 +27,7 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Classroom Support Card", onBack)
-            PillBadge("Non-Diagnostic • Shared by Parent")
+            PillBadge(com.aksharlens.ui.copy.ParentCopy.NON_DIAGNOSTIC_BADGE)
             AksharCard(Modifier.fillMaxWidth()) {
                 Text(text, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
             }

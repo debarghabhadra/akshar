@@ -78,7 +78,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                 Box(
                     Modifier.clip(Shapes.Lg).background(AksharColors.PrimarySoft).padding(Spacing.CardPadding),
-                ) { OllieSays("Ready to read together today?") }
+                ) { OllieSays(com.aksharlens.ui.copy.ChildCopy.homeHello) }
 
                 // Hero: Open Live Lens
                 Row(
