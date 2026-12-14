@@ -18,7 +18,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aksharlens.core.di.AppGraph
 import com.aksharlens.lens.ui.LiveLensScreen
+import com.aksharlens.ui.dev.DeveloperScreen
 import com.aksharlens.ui.home.HomeScreen
+import com.aksharlens.ui.settings.ParentSettingsScreen
 import com.aksharlens.ui.onboarding.OnboardingScreen
 import com.aksharlens.ui.parent.ParentGateScreen
 import com.aksharlens.ui.pitch.LetterTraceScreen
@@ -88,8 +90,18 @@ fun AksharNavHost(graph: AppGraph) {
             })
         }
         composable(Routes.PARENT_PROFILE) {
-            ParentProfileScreen(graph, onBack = back, onTeacherView = { nav.navigate(Routes.TEACHER_CARD) })
+            ParentProfileScreen(
+                graph,
+                onBack = back,
+                onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
+                onSettings = { nav.navigate(Routes.PARENT_SETTINGS) },
+                onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
+            )
         }
+        composable(Routes.PARENT_SETTINGS) {
+            ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
+        }
+        composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back) }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
         composable(Routes.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) }
         composable(Routes.LETTER_TRACE) { LetterTraceScreen(onBack = back) }
