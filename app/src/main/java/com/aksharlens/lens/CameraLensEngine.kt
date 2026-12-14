@@ -1,0 +1,235 @@
+package com.aksharlens.lens
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.SystemClock
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.lifecycle.LifecycleOwner
+import com.aksharlens.core.contracts.DwellDetector
+import com.aksharlens.core.contracts.DwellEvent
+import com.aksharlens.core.contracts.FingerTip
+import com.aksharlens.core.contracts.LensEngine
+import com.aksharlens.core.contracts.LensState
+import com.aksharlens.core.contracts.LensStatus
+import com.aksharlens.core.contracts.WordLocator
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.lens.camera.CameraUseCases
+import com.aksharlens.lens.hand.HandTracker
+import com.aksharlens.lens.ocr.MlKitPageReader
+import com.aksharlens.lens.pipeline.LensPipeline
+import com.aksharlens.lens.tracking.LumaFrame
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The live lens (TASKS A8): camera -> OCR once per page -> page tracking -> hand -> line/word -> dwell.
+ *
+ * Threads: CameraX calls [analyze] on one background executor; MediaPipe answers on its own
+ * thread; ML Kit runs off the analysis thread. All decisions happen in [LensPipeline] under
+ * [lock], so nothing heavy ever runs on the main thread and the preview stays smooth.
+ */
+class CameraLensEngine(
+    private val context: Context,
+    private val owner: LifecycleOwner,
+    private val scope: CoroutineScope,
+    locator: WordLocator,
+    dwell: DwellDetector,
+) : LensEngine {
+
+    private val lock = Any()
+    private val pipeline = LensPipeline(locator, dwell)
+    private val _state = MutableStateFlow(LensState())
+    override val state: StateFlow<LensState> = _state.asStateFlow()
+    private val _dwell = MutableSharedFlow<DwellEvent>(extraBufferCapacity = 8)
+    override val dwellEvents: Flow<DwellEvent> = _dwell.asSharedFlow()
+
+    private val closed = AtomicBoolean(false)
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "lens-analysis") }
+    private val ocr = MlKitPageReader()
+    private val hand = HandTracker(context) { tip, _ -> onFinger(tip) }
+    private var analysis: ImageAnalysis? = null
+
+    // Reused frame buffer (analysis thread only).
+    private var frame: Bitmap? = null
+    private var lastStatus: LensStatus? = null
+    private val fps = RateCounter("lens.fps")
+    private val handFps = RateCounter("lens.handFps")
+
+    init {
+        if (!hand.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
+        scope.launch(Dispatchers.Main) {
+            val useCase = CameraUseCases.analysis(executor, ::analyze)
+            analysis = useCase
+            if (!closed.get()) CameraUseCases.bind(context, owner, useCase)
+        }
+    }
+
+    private fun analyze(image: ImageProxy) {
+        if (closed.get()) {
+            image.close()
+            return
+        }
+        val rotation: Int
+        val src: Bitmap
+        try {
+            rotation = image.imageInfo.rotationDegrees
+            src = copyFrame(image)
+        } catch (e: Exception) {
+            DevLog.e(TAG, "frame copy failed", e)
+            return
+        } finally {
+            image.close() // release the camera buffer as early as possible
+        }
+
+        try {
+            val now = SystemClock.uptimeMillis()
+            fps.tick(now)
+            // Upright half-size copy for the hand model; tiny grey copy for light/stillness/tracking.
+            val small = transform(src, rotation, 0.5f)
+            hand.submit(small)
+            val tiny = Bitmap.createScaledBitmap(small, small.width / 4, small.height / 4, true)
+            val px = IntArray(tiny.width * tiny.height)
+            tiny.getPixels(px, 0, tiny.width, 0, 0, tiny.width, tiny.height)
+            val luma = LumaFrame.fromArgb(tiny.width, tiny.height, px)
+            tiny.recycle()
+
+            val wantOcr = synchronized(lock) {
+                val want = pipeline.onFrame(luma, now)
+                if (want) pipeline.onOcrStarted(now)
+                publish()
+                want
+            }
+            if (wantOcr) runOcr(transform(src, rotation, 1f), luma)
+        } catch (e: Exception) {
+            DevLog.e(TAG, "frame analysis failed", e)
+        }
+    }
+
+    private fun runOcr(upright: Bitmap, keyframe: LumaFrame) {
+        DevLog.i(TAG, "OCR pass started")
+        scope.launch(Dispatchers.Default) {
+            try {
+                val page = ocr.read(upright, SystemClock.uptimeMillis())
+                synchronized(lock) {
+                    pipeline.onOcrResult(page, keyframe, SystemClock.uptimeMillis())
+                    publish()
+                }
+                if (page.isEmpty) DevLog.i(TAG, "OCR found no text; will retry")
+            } catch (e: Exception) {
+                DevLog.e(TAG, "OCR failed", e)
+                synchronized(lock) {
+                    pipeline.onOcrFailed(SystemClock.uptimeMillis())
+                    publish()
+                }
+            } finally {
+                upright.recycle()
+            }
+        }
+    }
+
+    private fun onFinger(tip: FingerTip?) {
+        if (closed.get()) return
+        val now = SystemClock.uptimeMillis()
+        handFps.tick(now)
+        val event = synchronized(lock) {
+            pipeline.onFinger(tip, now).also { publish() }
+        }
+        if (event != null) {
+            if (event is DwellEvent.Completed) DevLog.d(TAG, "dwell completed: ${event.word.text}")
+            _dwell.tryEmit(event)
+        }
+    }
+
+    /** Call under [lock]. */
+    private fun publish() {
+        val s = pipeline.state
+        _state.value = s
+        if (s.status != lastStatus) {
+            lastStatus = s.status
+            DevLog.i(TAG, "status ${s.status}")
+            DevLog.metric("lens.status", s.status.name)
+        }
+    }
+
+    override fun setPageLocked(locked: Boolean) {
+        DevLog.i(TAG, if (locked) "page locked" else "page unlocked (rescan)")
+        synchronized(lock) {
+            pipeline.setLocked(locked, SystemClock.uptimeMillis())
+            publish()
+        }
+    }
+
+    override fun rescan() {
+        DevLog.i(TAG, "rescan requested")
+        synchronized(lock) {
+            pipeline.rescan(SystemClock.uptimeMillis())
+            publish()
+        }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        DevLog.i(TAG, "lens closed")
+        val useCase = analysis
+        scope.launch(Dispatchers.Main) { if (useCase != null) CameraUseCases.unbind(context, useCase) }
+        executor.execute {
+            hand.close()
+            ocr.close()
+        }
+        executor.shutdown()
+    }
+
+    /** Copies the RGBA frame into a reused bitmap (fast path), or lets CameraX convert it. */
+    private fun copyFrame(image: ImageProxy): Bitmap {
+        val plane = image.planes[0]
+        val w = image.width
+        val h = image.height
+        if (plane.pixelStride == 4 && plane.rowStride == w * 4) {
+            val bmp = frame?.takeIf { it.width == w && it.height == h }
+                ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { frame = it }
+            plane.buffer.rewind()
+            bmp.copyPixelsFromBuffer(plane.buffer)
+            return bmp
+        }
+        return image.toBitmap()
+    }
+
+    /** Rotates to upright and scales in one step. Always returns a new bitmap. */
+    private fun transform(src: Bitmap, rotation: Int, scale: Float): Bitmap {
+        val m = Matrix().apply {
+            postScale(scale, scale)
+            postRotate(rotation.toFloat())
+        }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
+
+    private class RateCounter(private val key: String) {
+        private var windowStart = 0L
+        private var count = 0
+        fun tick(now: Long) {
+            if (windowStart == 0L) windowStart = now
+            count++
+            if (now - windowStart >= 1_000) {
+                DevLog.metric(key, (count * 1000 / (now - windowStart)).toString())
+                windowStart = now
+                count = 0
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "lens"
+    }
+}

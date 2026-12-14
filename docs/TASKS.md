@@ -18,10 +18,10 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 | A2 ✅ | CameraX Preview + ImageAnalysis (`lens/camera`) | Back camera, 4:3 for both use cases, `KEEP_ONLY_LATEST`, PreviewView under the overlay. Steady 30 fps preview on a mid phone. |
 | A3 ✅ | `StableDwellDetector` (`lens/dwell`) + tests | 1.5 s ± 0.2 s; tolerates ≤ 4 % frame-width jitter and ≤ 200 ms dropouts; one Completed per dwell; all tests in TESTING §1.3 pass. |
 | A4 ✅ | Word-above-fingertip locator (`lens/tracking`) + tests | Picks the line whose bottom is just above the tip (≤ 1.5 line heights); word nearest in x; handles first/last word and gaps. |
-| A5 | MediaPipe hand tracking (`lens/hand`) | `HandLandmarker` LIVE_STREAM from `assets/models/hand_landmarker.task`, numHands = 1, landmark 8 → `FingerTip` in upright normalised coords, ≥ 15 fps. |
-| A6 | OCR once per page (`lens/ocr`) | ML Kit Devanagari (+Latin if needed) → `PageText`; runs only on first stable frame, on `rescan()`, or after page lost > 1 s. Never per frame. |
+| A5 ✅ | MediaPipe hand tracking (`lens/hand`) | `HandLandmarker` LIVE_STREAM from `assets/models/hand_landmarker.task`, numHands = 1, landmark 8 → `FingerTip` in upright normalised coords, ≥ 15 fps. |
+| A6 ✅ | OCR once per page (`lens/ocr`) | ML Kit Devanagari (+Latin if needed) → `PageText`; runs only on first stable frame, on `rescan()`, or after page lost > 1 s. Never per frame. |
 | A7 ✅ | Overlay (`lens/overlay`, `lens/ui`) | Correct image→view mapping; dim mask 0.48 except active line strip; teal halo on focused word; popover anchored above the word and kept on-screen. |
-| A8 | `CameraLensEngine` wiring + Lock Page | Implements `LensEngine`; Lock Page stops tracking/OCR and keeps the overlay fixed. |
+| A8 ✅ | `CameraLensEngine` wiring + Lock Page | Implements `LensEngine`; Lock Page stops tracking/OCR and keeps the overlay fixed. |
 | A9 | Page tracking between OCR passes (`lens/tracking`) | Small page shifts (≤ 3 cm) keep boxes aligned; big shift → PAGE_LOST → re-OCR. If short on time: Lock Page + rescan button is the fallback. |
 | A10 | Demo safe mode `ReplayLensEngine` (`lens/demo`) | Plays `assets/demo/page.jpg` + recorded finger path through the **same** overlay; toggled by `graph.demoSafeMode`; badge says "Demo". Record the path on the real demo page by hour 8. |
 | A11 | Status hints | LOOKING_FOR_PAGE / LOW_LIGHT / NO_HAND / PAGE_LOST → one short Ollie line, never an error dialog. |
