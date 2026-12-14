@@ -1,0 +1,245 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Share — Akshar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#FAF7F0',
+        'on-background': '#1F2933',
+        'surface': '#FFFFFF',
+        'on-surface': '#1F2933',
+        'surface-border': '#EAE4D7',
+        'primary': '#1D7A74',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#E6F4F1',
+        'on-primary-soft': '#003734',
+        'secondary': '#F4A236',
+        'on-secondary': '#1F2933',
+        'secondary-soft': '#FFF8EC',
+        'on-secondary-soft': '#482A00',
+        'soft-coral': '#E87A5D',
+        'on-soft-coral': '#3C0800',
+        'sage-green': '#4A9E6B',
+        'on-sage-green': '#00210F',
+        'text-primary': '#1F2933',
+        'text-secondary': '#52606D',
+        'camera-scrim': '#141414',
+        'on-camera-scrim': '#FAF7F0',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'chip-gap': '8px',
+        'action-gap': '12px',
+        'grid-gap': '14px',
+        'stack-gap': '16px',
+        'card-padding': '16px',
+        'screen-padding': '20px',
+        'card-padding-lg': '20px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'reading': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'headline': ['"Lexend"', 'sans-serif'],
+        'title': ['"Lexend"', 'sans-serif'],
+        'body': ['"Lexend"', 'sans-serif'],
+        'label': ['"Lexend"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-reading': ['32px', { lineHeight: '48px', letterSpacing: '1.28px', fontWeight: '700' }],
+        'reading-word': ['28px', { lineHeight: '42px', letterSpacing: '1.12px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '33px', letterSpacing: '0.88px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '27px', letterSpacing: '0.72px', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '24px', letterSpacing: '0.64px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '21px', letterSpacing: '0.56px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '20px', letterSpacing: '0.52px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.48px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'ripple-pulse': '400ms',
+        'popover-enter': '220ms',
+        'popover-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'ripple-pulse': '0ms',
+        'popover-enter': '0ms',
+        'popover-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'ripple-pulse': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&amp;family=Noto+Sans+Devanagari:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[480px] mx-auto px-screen-padding py-6 flex flex-col justify-between gap-stack-gap" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="flex flex-col items-center gap-2">
+      <div class="w-full flex items-center justify-between">
+        <button type="button" aria-label="Go back" class="w-touch-target h-touch-target -ml-2 rounded-full flex items-center justify-center text-text-primary hover:bg-primary-soft transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <h1 class="font-title text-title-md text-text-primary">Parent Reading Profile</h1>
+
+        <div class="w-touch-target h-touch-target" aria-hidden="true"></div>
+      </div>
+
+      <!-- COMPONENT: badge-status-privacy -->
+      <span data-component-id="badge-status-privacy" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-on-primary-soft">
+        <span class="w-2 h-2 rounded-full bg-sage-green" aria-hidden="true"></span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Offline • On-Device Private</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col gap-stack-gap">
+
+      <!-- Child Summary Card -->
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-surface border border-surface-border rounded-lg p-card-padding shadow-[0_4px_16px_rgba(31,41,51,0.06)] flex flex-col gap-4">
+        <header class="flex items-center gap-action-gap">
+          <img src="res/drawable-nodpi/ollie_owl.png" alt="Aarav profile avatar" class="w-11 h-11 rounded-full object-cover border border-surface-border shrink-0">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Aarav • Age 7</h2>
+        </header>
+
+        <!-- Section 1: Reading Strengths -->
+        <section class="flex flex-col gap-2">
+          <h3 class="font-label text-label-md font-semibold text-text-secondary">Reading Strengths</h3>
+          <ul class="flex flex-col gap-1.5">
+            <li class="flex items-center gap-2 font-body text-body-md text-text-primary">
+              <span class="material-symbols-outlined text-[20px] text-sage-green" aria-hidden="true">check_circle</span>
+              <span>Phoneme recognition</span>
+            </li>
+            <li class="flex items-center gap-2 font-body text-body-md text-text-primary">
+              <span class="material-symbols-outlined text-[20px] text-sage-green" aria-hidden="true">check_circle</span>
+              <span>English short vowels</span>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Section 2: Support Areas (Non-clinical, gentle) -->
+        <section class="flex flex-col gap-2">
+          <h3 class="font-label text-label-md font-semibold text-text-secondary">Support Areas</h3>
+          <div class="flex flex-wrap gap-chip-gap">
+            <!-- COMPONENT: badge-status-support -->
+            <span data-component-id="badge-status-support" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-soft border border-soft-coral/40 text-on-soft-coral">
+              <span class="w-2 h-2 rounded-full bg-soft-coral" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Tricky matras (ि vs ी)</span>
+            </span>
+
+            <!-- COMPONENT: badge-status-support -->
+            <span data-component-id="badge-status-support" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-soft border border-soft-coral/40 text-on-soft-coral">
+              <span class="w-2 h-2 rounded-full bg-soft-coral" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Letter reversals (b/d)</span>
+            </span>
+          </div>
+        </section>
+      </article>
+
+      <!-- Teacher Support QR Card -->
+      <!-- COMPONENT: card-action -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="w-full bg-secondary-soft border-[1.5px] border-secondary rounded-lg p-card-padding-lg shadow-[0_4px_16px_rgba(31,41,51,0.06)] flex flex-col items-center text-center gap-4">
+        <h2 data-design-text-token="title-sm" class="font-title text-title-sm font-bold text-text-primary">Teacher Support QR Card</h2>
+
+        <div class="w-[160px] h-[160px] bg-surface rounded-sm p-3 border border-surface-border flex items-center justify-center relative">
+          <!-- Crisp Offline QR Code Matrix SVG -->
+          <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" aria-label="Offline Teacher Support QR Code">
+            <!-- Top-left finder -->
+            <rect x="4" y="4" width="24" height="24" rx="3" stroke="#1F2933" stroke-width="4"></rect>
+            <rect x="11" y="11" width="10" height="10" rx="1.5" fill="#1F2933"></rect>
+            <!-- Top-right finder -->
+            <rect x="72" y="4" width="24" height="24" rx="3" stroke="#1F2933" stroke-width="4"></rect>
+            <rect x="79" y="11" width="10" height="10" rx="1.5" fill="#1F2933"></rect>
+            <!-- Bottom-left finder -->
+            <rect x="4" y="72" width="24" height="24" rx="3" stroke="#1F2933" stroke-width="4"></rect>
+            <rect x="11" y="79" width="10" height="10" rx="1.5" fill="#1F2933"></rect>
+            <!-- Data modules -->
+            <rect x="34" y="6" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="46" y="6" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="58" y="6" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="34" y="18" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="52" y="18" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="6" y="34" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="18" y="34" width="6" height="12" fill="#1F2933"></rect>
+            <rect x="34" y="34" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="64" y="34" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="76" y="34" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="6" y="46" width="6" height="12" fill="#1F2933"></rect>
+            <rect x="24" y="52" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="70" y="46" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="84" y="46" width="10" height="6" fill="#1F2933"></rect>
+            <rect x="12" y="62" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="70" y="62" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="88" y="62" width="6" height="12" fill="#1F2933"></rect>
+            <rect x="34" y="74" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="54" y="74" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="72" y="74" width="10" height="10" rx="2" fill="#1D7A74"></rect>
+            <rect x="34" y="88" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="46" y="88" width="12" height="6" fill="#1F2933"></rect>
+            <rect x="64" y="88" width="6" height="6" fill="#1F2933"></rect>
+            <rect x="82" y="88" width="12" height="6" fill="#1F2933"></rect>
+            <!-- Center owl emblem -->
+            <circle cx="50" cy="50" r="11" fill="#FAF7F0" stroke="#1D7A74" stroke-width="2"></circle>
+            <circle cx="46.5" cy="49" r="2.2" fill="#1F2933"></circle>
+            <circle cx="53.5" cy="49" r="2.2" fill="#1F2933"></circle>
+            <path d="M48.5 52.5L50 54.5L51.5 52.5Z" fill="#F4A236"></path>
+          </svg>
+        </div>
+
+        <p data-design-text-token="label-md" class="font-label text-label-md text-text-secondary text-pretty">
+          Scans completely offline to show classroom tips (1.5x line spacing, extra matra time). No data leaves this phone.
+        </p>
+      </article>
+
+    </main>
+
+    <!-- Bottom Action Row -->
+    <footer class="flex flex-col items-center gap-3">
+      <div class="w-full grid grid-cols-2 gap-action-gap">
+        <!-- COMPONENT: button-secondary-amber -->
+        <button data-component-id="button-secondary-amber" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-3 py-3 rounded bg-surface text-text-primary border-[1.5px] border-secondary font-label font-semibold transition-colors duration-state-change ease-state-change hover:bg-secondary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Export PDF</span>
+        </button>
+
+        <!-- COMPONENT: button-primary-amber -->
+        <button data-component-id="button-primary-amber" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-3 py-3 rounded bg-secondary text-on-secondary font-label font-semibold shadow-[0_4px_16px_rgba(31,41,51,0.06)] transition-colors duration-state-change ease-state-change hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Share Local QR</span>
+        </button>
+      </div>
+
+      <span class="inline-flex items-center px-3 py-1 rounded-full bg-surface border border-surface-border font-label text-label-sm text-text-secondary">
+        100% Private • Stored Locally
+      </span>
+    </footer>
+
+  </div>
+
+
+</body></html>

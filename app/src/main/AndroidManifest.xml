@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRIVACY RULE: this app must NEVER declare android.permission.INTERNET or ACCESS_NETWORK_STATE.
+  All models are bundled. CI-style check: `grep -r INTERNET app/src/main/AndroidManifest.xml` must be empty.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature android:name="android.hardware.camera.any" android:required="true" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Stretch (read-aloud check). Track B requests it at runtime only when the child taps the mic. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Haptics for pitch screens; harmless. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Some libraries merge INTERNET in; strip it so the app is provably offline. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".AksharApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@drawable/ollie_owl"
+        android:roundIcon="@drawable/ollie_owl"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AksharLens"
+        tools:targetApi="31">
+
+        <!-- ML Kit: models are bundled in the AAR, so no Play-services model download is needed. -->
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.AksharLens">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
