@@ -1,147 +1,222 @@
 package com.aksharlens.ui.screening
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.aksharlens.core.contracts.ItemResponse
 import com.aksharlens.core.contracts.Lang
-import com.aksharlens.core.contracts.ScreeningRound
+import com.aksharlens.core.contracts.ScreeningItem
+import com.aksharlens.core.debug.DevLog
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.AnswerCard
+import com.aksharlens.ui.components.BilingualText
+import com.aksharlens.ui.components.ChoiceChip
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.PillBadge
+import com.aksharlens.ui.components.PlayButton
+import com.aksharlens.ui.components.SpeakerButton
 import com.aksharlens.ui.components.StepProgress
+import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.copy.ChildCopy
+import com.aksharlens.ui.copy.Say
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
-import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Motion
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Stitch "find_screening_check". Works end-to-end on fakes.
- * Child-safe: every answer gets the same warm response; nothing says right/wrong; no timer shown.
- * TODO(Track C): illustrations per iconKey, English item set, round intro cards, polish.
+ * Stitch "find_screening_check" (TASKS C4). Language choice -> 3 rounds x 3 items -> done.
+ * Child-safe: every answer gets the same teal hold and the same "Nice listening!"; no timer is
+ * shown; replays are unlimited. The result is saved for the parent profile, never shown here.
  */
 @Composable
 fun QuickCheckScreen(graph: AppGraph, onBack: () -> Unit, onFinished: () -> Unit) {
-    val lang = Lang.HINDI
-    val items = remember { graph.screeningContent.itemsFor(lang) }
-    var index by remember { mutableIntStateOf(0) }
-    var replays by remember { mutableIntStateOf(0) }
-    var shownAt by remember { mutableLongStateOf(graph.clock.nowMs()) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    val responses = remember { mutableStateListOf<ItemResponse>() }
-    val scope = rememberCoroutineScope()
-    val item = items[index]
-    val roundNumber = ScreeningRound.entries.indexOf(item.round) + 1
+    var lang by remember { mutableStateOf<Lang?>(null) }
+    val chosen = lang
+    if (chosen == null) {
+        LanguageChoice(onBack = onBack, onStart = { lang = it })
+    } else {
+        QuickCheckGame(graph, chosen, onBack, onFinished)
+    }
+}
 
-    LaunchedEffect(index) {
-        selected = null
-        replays = 0
-        shownAt = graph.clock.nowMs()
-        graph.speaker.speak(item.spokenPrompt, item.lang)
+@Composable
+private fun LanguageChoice(onBack: () -> Unit, onStart: (Lang) -> Unit) {
+    var pick by remember { mutableStateOf(Lang.HINDI) }
+    AksharScreen {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+            TopBar("Quick Check", onBack)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+                OllieSays(ChildCopy.quickCheckHello)
+                BilingualText(ChildCopy.chooseLanguage, style = AksharType.TitleSm)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                    ChoiceChip("हिंदी", pick == Lang.HINDI, { pick = Lang.HINDI }, Modifier.weight(1f), AksharType.ReadingWord)
+                    ChoiceChip("English", pick == Lang.ENGLISH, { pick = Lang.ENGLISH }, Modifier.weight(1f), AksharType.HeadlineMd)
+                }
+            }
+            AksharButton("Let's play", { onStart(pick) }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFinished: () -> Unit) {
+    val session = remember(lang) { QuickCheckSession(graph.screeningContent.itemsFor(lang), graph.clock) }
+    var step by remember { mutableStateOf(session.step) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun speak(item: ScreeningItem) = graph.speaker.speak(item.spokenPrompt, item.lang)
+
+    LaunchedEffect(step) {
+        when (val s = step) {
+            is QuickCheckSession.Step.Item -> speak(s.item) // once per item; replays are on the buttons
+            QuickCheckSession.Step.Finished -> {
+                val result = graph.screeningScorer.score(session.responses, lang, graph.clock.nowMs())
+                graph.profileRepository.saveScreening(result)
+                DevLog.i("ui", "quick check finished (${lang.name}, ${session.responses.size} answers)")
+                onFinished()
+            }
+            is QuickCheckSession.Step.RoundIntro -> Unit
+        }
     }
 
     AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                IconButton(onClick = onBack, Modifier.size(Spacing.TouchTarget)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back", tint = AksharColors.TextPrimary)
-                }
-                StepProgress((index + 1f) / items.size, Modifier.weight(1f))
-                PillBadge("Round $roundNumber of 3", container = AksharColors.Surface, content = AksharColors.TextSecondary)
-                IconButton(
-                    onClick = { replays++; graph.speaker.speak(item.spokenPrompt, item.lang) },
-                    Modifier.size(Spacing.TouchTarget).clip(CircleShape).background(AksharColors.PrimarySoft),
-                ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, "Repeat question audio", tint = AksharColors.Primary) }
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text(item.prompt, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
-                Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft.copy(alpha = 0.6f)).padding(12.dp)) {
-                    Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft).padding(10.dp)) {
-                        Box(
-                            Modifier
-                                .size(Spacing.PlayButton)
-                                .clip(CircleShape)
-                                .background(AksharColors.Primary)
-                                .clickable { replays++; graph.speaker.speak(item.spokenPrompt, item.lang) },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.PlayArrow, "Play word sound", tint = AksharColors.OnPrimary, modifier = Modifier.size(34.dp)) }
+        when (val s = step) {
+            is QuickCheckSession.Step.RoundIntro -> RoundIntro(
+                roundNumber = s.roundNumber,
+                roundCount = session.roundCount,
+                title = s.round.childTitle,
+                say = ChildCopy.roundIntro.getValue(s.round.name),
+                progress = session.progress,
+                onBack = onBack,
+                onGo = { session.startRound(); step = session.step },
+            )
+            is QuickCheckSession.Step.Item -> ItemView(
+                item = s.item,
+                roundNumber = session.roundNumberOf(s.item.round),
+                roundCount = session.roundCount,
+                progress = session.progress,
+                selected = selected,
+                onBack = onBack,
+                onReplay = { session.replay(); speak(s.item) },
+                onAnswer = { id ->
+                    if (selected != null) return@ItemView
+                    selected = id
+                    scope.launch {
+                        delay(Motion.AnswerHold.toLong()) // the same calm pause for every answer
+                        session.answer(id)
+                        selected = null
+                        step = session.step
                     }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-                    item.options.forEach { option ->
-                        val isSel = option.id == selected
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Spacing.AnswerCardHeight)
-                                .clip(Shapes.Lg)
-                                .background(if (isSel) AksharColors.PrimarySoft else AksharColors.Surface)
-                                .border(if (isSel) 2.dp else 1.dp, if (isSel) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg)
-                                .clickable(enabled = selected == null) {
-                                    selected = option.id
-                                    responses += ItemResponse(
-                                        itemId = item.id,
-                                        round = item.round,
-                                        chosenOptionId = option.id,
-                                        matchedExpected = option.id == item.expectedOptionId,
-                                        responseMs = graph.clock.nowMs() - shownAt,
-                                        replays = replays,
-                                    )
-                                    scope.launch {
-                                        delay(700) // same calm pause for every answer
-                                        if (index < items.lastIndex) index++ else {
-                                            graph.profileRepository.saveScreening(
-                                                graph.screeningScorer.score(responses.toList(), lang, graph.clock.nowMs()),
-                                            )
-                                            onFinished()
-                                        }
-                                    }
-                                }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(option.label, style = AksharType.ReadingWord, color = AksharColors.TextPrimary)
-                        }
-                    }
-                }
-            }
-
-            OllieSays(if (selected == null) "You're doing great! Take your time." else "Nice listening!")
+                },
+            )
+            QuickCheckSession.Step.Finished -> Unit
         }
+    }
+}
+
+@Composable
+private fun GameTopBar(roundNumber: Int, roundCount: Int, progress: Float, onBack: () -> Unit, onReplay: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+        IconButton(onClick = onBack, Modifier.size(Spacing.TouchTarget)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back", tint = AksharColors.TextPrimary)
+        }
+        StepProgress(progress, Modifier.weight(1f))
+        PillBadge("Round $roundNumber of $roundCount", container = AksharColors.Surface, content = AksharColors.TextSecondary)
+        if (onReplay != null) SpeakerButton(onReplay, "Repeat question audio")
+    }
+}
+
+@Composable
+private fun RoundIntro(
+    roundNumber: Int, roundCount: Int, title: String, say: Say, progress: Float,
+    onBack: () -> Unit, onGo: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+        GameTopBar(roundNumber, roundCount, progress, onBack, onReplay = null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            AksharCard(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PillBadge("Round $roundNumber", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
+                    Text(title, style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
+                    BilingualText(say, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
+                }
+            }
+        }
+        OllieSays(if (roundNumber == 1) ChildCopy.takeYourTime else ChildCopy.niceListening)
+        AksharButton("Let's go", onGo, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ItemView(
+    item: ScreeningItem,
+    roundNumber: Int,
+    roundCount: Int,
+    progress: Float,
+    selected: String?,
+    onBack: () -> Unit,
+    onReplay: () -> Unit,
+    onAnswer: (String) -> Unit,
+) {
+    val latin = item.lang == Lang.ENGLISH
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+        GameTopBar(roundNumber, roundCount, progress, onBack, onReplay)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.prompt, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
+                ChildCopy.promptHindi[item.round.name]?.let {
+                    Text(it, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                }
+            }
+            PlayButton(onReplay, "Play word sound")
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+                item.options.forEach { option ->
+                    AnswerCard(
+                        label = option.label,
+                        selected = option.id == selected,
+                        enabled = selected == null,
+                        onClick = { onAnswer(option.id) },
+                        iconKey = option.iconKey,
+                        labelStyle = if (latin) AksharType.HeadlineLg else AksharType.ReadingWord,
+                    )
+                }
+            }
+        }
+        OllieSays(if (selected == null) ChildCopy.takeYourTime else ChildCopy.niceListening)
     }
 }
