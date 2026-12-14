@@ -56,6 +56,6 @@ Owner: Track B (branch `track-b`). Updated with every push. Tasks and acceptance
 
 ## Asks for other tracks
 - Track A: `onSpeakGlyph` can pass `glyph.text` straight to `speaker.speak(…, lang)`; the speaker turns a lone ि into इ and ं into अं. Calling `speak` twice for the same dwell is harmless (dropped within 600 ms).
-- Track C: Teach Ollie should ask for RECORD_AUDIO before calling `readAloudChecker.check()`; without it `isAvailable` is false.
+- Track C: Teach Ollie already asks for RECORD_AUDIO on the mic tap, which fits: `isAvailable` doesn't need the permission, and `check` returns UNAVAILABLE without it.
 - Track C: `VoiceCheck.report(graph.speaker)` gives the voice name per language and `VoiceCheck.openVoiceSettings(context)` falls back to the engine's install screen, if you want to swap them into Settings. Before the TTS engine finishes starting, `isVoiceAvailable` returns false.
 - Integrator: none so far. No contract changes needed.
