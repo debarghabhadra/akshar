@@ -31,6 +31,33 @@ class LumaFrame(val width: Int, val height: Int, val data: IntArray) {
         return if (n == 0) 0f else s.toFloat() / n
     }
 
+    /**
+     * A copy with the brightness and contrast of [reference]. A still photo goes through
+     * different camera processing than the analysis stream, and block matching compares raw
+     * luma, so the keyframe from a photo is matched to the stream's tone first.
+     */
+    fun toneMatchedTo(reference: LumaFrame): LumaFrame {
+        val m0 = reference.mean()
+        val m1 = mean()
+        val s0 = reference.std(m0)
+        val s1 = std(m1)
+        val gain = if (s1 < 1f) 1f else s0 / s1
+        val out = IntArray(data.size) { i ->
+            ((data[i] - m1) * gain + m0).let { kotlin.math.round(it).toInt().coerceIn(0, 255) }
+        }
+        return LumaFrame(width, height, out)
+    }
+
+    private fun std(mean: Float): Float {
+        if (data.isEmpty()) return 0f
+        var s = 0.0
+        for (v in data) {
+            val d = v - mean
+            s += d * d
+        }
+        return kotlin.math.sqrt(s / data.size).toFloat()
+    }
+
     companion object {
         /** Luma from packed ARGB pixels (Bitmap.getPixels order). */
         fun fromArgb(width: Int, height: Int, argb: IntArray): LumaFrame {
