@@ -72,4 +72,15 @@ class OverlayGeometryTest {
         val p = PopoverPlacement.place(PxRect(400f, 100f, 600f, 150f), 300f, 200f, 1080f, 2000f, 10f, 16f, topInset = 80f)
         assertEquals(160f, p.y, eps)
     }
+
+    @Test
+    fun fitKeepsTheWholeImageVisible() {
+        val m = ImageToViewMapper(1080f, 1440f, 1080f, 2340f, fill = false)
+        val tl = m.map(NPoint(0f, 0f))
+        val br = m.map(NPoint(1f, 1f))
+        assertEquals(0f, tl.x, eps)
+        assertEquals(1080f, br.x, eps)
+        assertTrue(tl.y > 0f && br.y < 2340f)
+        assertEquals(1170f, m.map(NPoint(0.5f, 0.5f)).y, eps)
+    }
 }
