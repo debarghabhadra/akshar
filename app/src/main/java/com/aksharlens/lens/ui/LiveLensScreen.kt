@@ -82,6 +82,7 @@ import com.aksharlens.core.contracts.WordBox
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.core.di.AppGraph
 import com.aksharlens.language.matra.MatraBreakdownCard
+import com.aksharlens.lens.DemoRecordable
 import com.aksharlens.lens.LensBackdrop
 import com.aksharlens.lens.LensModule
 import com.aksharlens.lens.camera.CameraUseCases
@@ -252,10 +253,28 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         )
 
         // 5. Bottom: Ollie (+ hint), language pill, Lock Page.
+        //    Hidden grown-up feature: hold Ollie 2 s in live mode to record the demo page.
+        val recorder = engine as? DemoRecordable
+        val recording by (recorder?.recordingDemo ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+        var recordNote by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(recording) {
+            if (!recording && recordNote == RECORDING) {
+                recordNote = "Demo page saved"
+                delay(3_000)
+                recordNote = null
+            }
+        }
         BottomControls(
             state = state,
+            note = if (recording) RECORDING else recordNote,
             modifier = Modifier.align(Alignment.BottomCenter),
             onToggleLock = { engine.setPageLocked(!state.pageLocked) },
+            onHoldOllie = {
+                if (recorder != null) {
+                    recordNote = if (recorder.recordDemo()) RECORDING else "Show me a page first"
+                    if (recordNote != RECORDING) scope.launch { delay(3_000); recordNote = null }
+                }
+            },
         )
     }
 }
@@ -345,7 +364,6 @@ private fun LensOverlay(state: LensState, mapper: ImageToViewMapper, modifier: M
 
 @Composable
 private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> Unit) {
-    var pressStart by remember { mutableStateOf<Long?>(null) }
     Row(
         Modifier
             .statusBarsPadding()
@@ -358,17 +376,7 @@ private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> U
     ) {
         IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Exit Live Lens", tint = AksharColors.OnPrimary) }
         Column(
-            Modifier
-                .weight(1f)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            pressStart = System.currentTimeMillis()
-                            tryAwaitRelease()
-                            pressStart = null
-                        },
-                    )
-                },
+            Modifier.weight(1f).holdFor(2_000, onToggleDemo),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Akshar", style = AksharType.TitleSm, color = AksharColors.OnPrimary)
@@ -383,22 +391,32 @@ private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> U
         }
         Box(Modifier.size(48.dp))
     }
-    // 2-second hold on the title (no visible timer: it just switches).
-    val start = pressStart
-    LaunchedEffect(start) {
-        if (start != null) {
-            delay(2_000)
-            if (pressStart == start) {
-                pressStart = null
-                onToggleDemo()
-            }
-        }
-    }
 }
 
+/** Runs [action] after the element is held for [ms] (no visible timer; it just happens). */
+private fun Modifier.holdFor(ms: Long, action: () -> Unit): Modifier = pointerInput(ms) {
+    detectTapGestures(
+        onPress = {
+            kotlinx.coroutines.coroutineScope {
+                val timer = launch { delay(ms); action() }
+                tryAwaitRelease()
+                timer.cancel()
+            }
+        },
+    )
+}
+
+private const val RECORDING = "Recording the demo page…"
+
 @Composable
-private fun BottomControls(state: LensState, modifier: Modifier, onToggleLock: () -> Unit) {
-    val hint = LensHints.forState(state)
+private fun BottomControls(
+    state: LensState,
+    note: String?,
+    modifier: Modifier,
+    onToggleLock: () -> Unit,
+    onHoldOllie: () -> Unit,
+) {
+    val hint = note ?: LensHints.forState(state)
     Column(
         modifier
             .navigationBarsPadding()
@@ -420,7 +438,7 @@ private fun BottomControls(state: LensState, modifier: Modifier, onToggleLock: (
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
         ) {
-            Ollie(52.dp)
+            Ollie(52.dp, Modifier.holdFor(2_000, onHoldOllie))
             Row(
                 Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.LensGlass)
                     .border(1.dp, AksharColors.OnPrimary.copy(alpha = 0.2f), Shapes.Full).padding(horizontal = 12.dp),
