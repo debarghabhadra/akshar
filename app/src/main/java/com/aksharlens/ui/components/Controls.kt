@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Agriculture
@@ -215,5 +216,30 @@ fun BilingualText(
         if (say.hi != null) {
             Text(say.hi, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = if (align == Alignment.CenterHorizontally) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
+    }
+}
+
+/** Full-width settings-style row with an icon and a chevron (parent area). */
+@Composable
+fun NavRow(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = AksharColors.TextPrimary,
+    trailing: @Composable () -> Unit = {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AksharColors.TextSecondary)
+    },
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget).clip(Shapes.Default)
+            .background(AksharColors.Surface).border(1.dp, AksharColors.SurfaceBorder, Shapes.Default)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(text, style = AksharType.LabelLg, color = tint, modifier = Modifier.weight(1f))
+        trailing()
     }
 }
