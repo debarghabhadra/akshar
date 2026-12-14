@@ -1,0 +1,234 @@
+package com.aksharlens.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.aksharlens.R
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Spacing
+
+/** Cream background, 20dp side padding, centred 480dp reading column (design.md layout). */
+@Composable
+fun AksharScreen(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AksharColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            Modifier
+                .widthIn(max = Spacing.ReadingColumnMax)
+                .fillMaxSize()
+                .padding(horizontal = Spacing.ScreenPadding, vertical = 24.dp),
+        ) { content() }
+    }
+}
+
+/** Back arrow + centred title + optional trailing content. */
+@Composable
+fun TopBar(
+    title: String?,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.size(Spacing.TouchTarget)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go back", tint = AksharColors.TextPrimary)
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            if (title != null) Text(title, style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+        }
+        trailing()
+        if (onBack != null) Box(Modifier.size(Spacing.TouchTarget)) // keeps the title centred
+    }
+}
+
+/** White card, 20dp radius, sand hairline, soft shadow. */
+@Composable
+fun AksharCard(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    background: Color = if (selected) AksharColors.PrimarySoft else AksharColors.Surface,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .shadow(4.dp, Shapes.Lg, ambientColor = AksharColors.CardShadow, spotColor = AksharColors.CardShadow)
+            .clip(Shapes.Lg)
+            .background(background)
+            .border(if (selected) 2.dp else 1.dp, if (selected) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg)
+            .padding(Spacing.CardPadding),
+    ) { content() }
+}
+
+/** Pill badge, e.g. "Offline • On-Device Private". */
+@Composable
+fun PillBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    container: Color = AksharColors.PrimarySoft,
+    content: Color = AksharColors.Primary,
+) {
+    Row(
+        modifier
+            .clip(Shapes.Full)
+            .background(container)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
+        Text(text, style = AksharType.LabelSm, color = content)
+    }
+}
+
+@Composable
+fun OfflineBadge(text: String = "Offline • On-Device Private", modifier: Modifier = Modifier) =
+    PillBadge(text, modifier, icon = Icons.Filled.AirplanemodeActive)
+
+/** Full-width 14dp-radius button. Amber = primary CTA, outlined = secondary. */
+@Composable
+fun AksharButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: ButtonStyle = ButtonStyle.Amber,
+    icon: ImageVector? = null,
+) {
+    val (bg, fg, border) = when (style) {
+        ButtonStyle.Amber -> Triple(AksharColors.Secondary, AksharColors.Surface, null)
+        ButtonStyle.Teal -> Triple(AksharColors.Primary, AksharColors.OnPrimary, null)
+        ButtonStyle.Outlined -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.SurfaceBorder)
+        ButtonStyle.OutlinedAmber -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.Secondary)
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = Spacing.TouchTarget),
+        shape = Shapes.Default,
+        color = bg,
+        contentColor = fg,
+        border = border?.let { androidx.compose.foundation.BorderStroke(1.5.dp, it) },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(8.dp))
+            }
+            Text(text, style = AksharType.LabelLg, color = fg, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+enum class ButtonStyle { Amber, Teal, Outlined, OutlinedAmber }
+
+/** Thin 8dp amber progress bar. Shows progress through steps, NEVER time. */
+@Composable
+fun StepProgress(fraction: Float, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        progress = { fraction.coerceIn(0f, 1f) },
+        modifier = modifier.height(8.dp).clip(Shapes.Full),
+        color = AksharColors.Secondary,
+        trackColor = AksharColors.SurfaceBorder,
+        drawStopIndicator = {},
+        gapSize = 0.dp,
+    )
+}
+
+/** Ollie the owl, a reading buddy (peer, not a teacher). */
+@Composable
+fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.ollie_owl),
+        contentDescription = "Ollie the owl",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(2.dp, AksharColors.Surface, CircleShape),
+    )
+}
+
+/** Ollie + white speech bubble (Find screen bottom bar, Home banner). */
+@Composable
+fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp) {
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        Ollie(ollieSize)
+        Box(
+            Modifier
+                .weight(1f)
+                .shadow(4.dp, Shapes.Md, ambientColor = AksharColors.CardShadow, spotColor = AksharColors.CardShadow)
+                .clip(Shapes.Md)
+                .background(AksharColors.Surface)
+                .border(1.dp, AksharColors.SurfaceBorder, Shapes.Md)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) { Text(text, style = AksharType.BodyMd, color = AksharColors.TextPrimary) }
+    }
+}
+
+/** Placeholder body used by skeleton screens until the owning track builds them. */
+@Composable
+fun SkeletonNote(owner: String, what: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(what, style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+        Text("($owner)", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+    }
+}

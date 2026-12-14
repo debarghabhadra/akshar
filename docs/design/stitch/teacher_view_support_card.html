@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Classroom Support Card — Akshar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#FAF7F0',
+        'on-background': '#1F2933',
+        'surface': '#FFFFFF',
+        'on-surface': '#1F2933',
+        'surface-border': '#EAE4D7',
+        'primary': '#1D7A74',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#E6F4F1',
+        'on-primary-soft': '#003734',
+        'secondary': '#F4A236',
+        'on-secondary': '#1F2933',
+        'secondary-soft': '#FFF8EC',
+        'on-secondary-soft': '#482A00',
+        'soft-coral': '#E87A5D',
+        'on-soft-coral': '#3C0800',
+        'sage-green': '#4A9E6B',
+        'on-sage-green': '#00210F',
+        'text-primary': '#1F2933',
+        'text-secondary': '#52606D',
+        'camera-scrim': '#141414',
+        'on-camera-scrim': '#FAF7F0',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'chip-gap': '8px',
+        'action-gap': '12px',
+        'grid-gap': '14px',
+        'stack-gap': '16px',
+        'card-padding': '16px',
+        'screen-padding': '20px',
+        'card-padding-lg': '20px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'reading': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'headline': ['"Lexend"', 'sans-serif'],
+        'title': ['"Lexend"', 'sans-serif'],
+        'body': ['"Lexend"', 'sans-serif'],
+        'label': ['"Lexend"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-reading': ['32px', { lineHeight: '48px', letterSpacing: '1.28px', fontWeight: '700' }],
+        'reading-word': ['28px', { lineHeight: '42px', letterSpacing: '1.12px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '33px', letterSpacing: '0.88px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '27px', letterSpacing: '0.72px', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '24px', letterSpacing: '0.64px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '21px', letterSpacing: '0.56px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '20px', letterSpacing: '0.52px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.48px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'ripple-pulse': '400ms',
+        'popover-enter': '220ms',
+        'popover-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'ripple-pulse': '0ms',
+        'popover-enter': '0ms',
+        'popover-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'ripple-pulse': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&amp;family=Noto+Sans+Devanagari:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[480px] mx-auto px-screen-padding py-6 flex flex-col justify-between gap-stack-gap" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Soft Teal Top Banner Header -->
+    <header class="bg-primary-soft border border-primary/20 rounded-lg p-card-padding flex flex-col items-center text-center gap-2">
+      <h1 class="font-title text-title-md text-on-primary-soft">
+        Akshar • Classroom Support Card
+      </h1>
+      <!-- COMPONENT: badge-status-banner -->
+      <span data-component-id="badge-status-banner" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface text-on-primary-soft border border-primary/20">
+        <span class="w-2 h-2 rounded-full bg-sage-green" aria-hidden="true"></span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Non-Diagnostic • Shared by Parent</span>
+      </span>
+    </header>
+
+    <!-- Student Snapshot Card -->
+    <main class="flex-1 flex flex-col gap-stack-gap">
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-surface-border rounded-lg p-card-padding-lg shadow-[0_4px_16px_rgba(31,41,51,0.06)] flex flex-col gap-4">
+        <header class="flex items-center gap-action-gap">
+          <img src="res/drawable-nodpi/ollie_owl.png" alt="Aarav profile avatar" class="w-11 h-11 rounded-full object-cover border border-surface-border shrink-0">
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Aarav (Age 7 • Class 2)</h2>
+            <p class="font-label text-label-sm text-text-secondary">Bilingual Hindi &amp; English</p>
+          </div>
+        </header>
+
+        <section class="flex flex-col gap-3">
+          <h3 class="font-label text-label-md font-semibold text-text-secondary">What Helps Aarav Most</h3>
+          <ul class="flex flex-col gap-3">
+            <li class="flex items-start gap-2.5 font-body text-body-md text-text-primary">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0 mt-0.5" aria-hidden="true">format_line_spacing</span>
+              <span>1.5x line spacing on printed worksheets.</span>
+            </li>
+            <li class="flex items-start gap-2.5 font-body text-body-md text-text-primary">
+              <span class="material-symbols-outlined text-[20px] text-secondary shrink-0 mt-0.5" aria-hidden="true">schedule</span>
+              <span>Extra 30 seconds for Hindi ि / ी matra words.</span>
+            </li>
+            <li class="flex items-start gap-2.5 font-body text-body-md text-text-primary">
+              <span class="material-symbols-outlined text-[20px] text-sage-green shrink-0 mt-0.5" aria-hidden="true">menu_book</span>
+              <span>Silent reading option instead of cold-calling aloud in class.</span>
+            </li>
+          </ul>
+        </section>
+      </article>
+
+      <!-- Quick Strengths Strip -->
+      <section aria-label="Quick strengths" class="bg-secondary-soft border border-secondary/40 rounded-lg p-card-padding flex flex-wrap items-center justify-center gap-action-gap">
+        <span class="inline-flex items-center gap-1.5 font-label text-label-md text-text-primary">
+          <span class="material-symbols-outlined text-[18px] text-sage-green" aria-hidden="true">check_circle</span>
+          <span>Strong verbal storytelling</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-label text-label-md text-text-primary">
+          <span class="material-symbols-outlined text-[18px] text-sage-green" aria-hidden="true">check_circle</span>
+          <span>Great visual memory</span>
+        </span>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="flex flex-col items-center text-center gap-3">
+      <p class="font-label text-label-sm text-text-secondary text-pretty">
+        Generated 100% offline. No student data is stored on any server.
+      </p>
+
+      <!-- COMPONENT: button-primary-rect -->
+      <button data-component-id="button-primary-rect" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-touch-target px-5 py-3 rounded bg-primary text-on-primary font-label font-semibold inline-flex items-center justify-center gap-chip-gap shadow-[0_4px_16px_rgba(31,41,51,0.08)] transition-colors duration-state-change ease-state-change hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Save to Phone</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

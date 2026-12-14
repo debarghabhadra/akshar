@@ -1,0 +1,190 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home — Akshar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#FAF7F0',
+        'on-background': '#1F2933',
+        'surface': '#FFFFFF',
+        'on-surface': '#1F2933',
+        'surface-border': '#EAE4D7',
+        'primary': '#1D7A74',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#E6F4F1',
+        'on-primary-soft': '#003734',
+        'secondary': '#F4A236',
+        'on-secondary': '#1F2933',
+        'secondary-soft': '#FFF8EC',
+        'on-secondary-soft': '#482A00',
+        'soft-coral': '#E87A5D',
+        'on-soft-coral': '#3C0800',
+        'sage-green': '#4A9E6B',
+        'on-sage-green': '#00210F',
+        'text-primary': '#1F2933',
+        'text-secondary': '#52606D',
+        'camera-scrim': '#141414',
+        'on-camera-scrim': '#FAF7F0',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'chip-gap': '8px',
+        'action-gap': '12px',
+        'grid-gap': '14px',
+        'stack-gap': '16px',
+        'card-padding': '16px',
+        'screen-padding': '20px',
+        'card-padding-lg': '20px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'reading': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'headline': ['"Lexend"', 'sans-serif'],
+        'title': ['"Lexend"', 'sans-serif'],
+        'body': ['"Lexend"', 'sans-serif'],
+        'label': ['"Lexend"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-reading': ['32px', { lineHeight: '48px', letterSpacing: '1.28px', fontWeight: '700' }],
+        'reading-word': ['28px', { lineHeight: '42px', letterSpacing: '1.12px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '33px', letterSpacing: '0.88px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '27px', letterSpacing: '0.72px', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '24px', letterSpacing: '0.64px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '21px', letterSpacing: '0.56px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '20px', letterSpacing: '0.52px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.48px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'ripple-pulse': '400ms',
+        'popover-enter': '220ms',
+        'popover-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'ripple-pulse': '0ms',
+        'popover-enter': '0ms',
+        'popover-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'ripple-pulse': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&amp;family=Noto+Sans+Devanagari:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[480px] mx-auto px-screen-padding py-6 flex flex-col justify-between gap-stack-gap" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Bar -->
+    <header class="flex items-start justify-between gap-action-gap">
+      <div class="flex flex-col gap-1.5">
+        <h1 class="font-headline text-headline-lg font-bold text-text-primary">Hi, Aarav!</h1>
+        <!-- COMPONENT: badge-status-privacy -->
+        <span data-component-id="badge-status-privacy" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-on-primary-soft self-start">
+          <span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">airplanemode_active</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Offline Ready</span>
+        </span>
+      </div>
+
+      <!-- COMPONENT: button-secondary-pill -->
+      <button data-component-id="button-secondary-pill" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-3.5 py-2 rounded-full bg-surface text-text-primary border border-surface-border font-label font-medium inline-flex items-center gap-1.5 shadow-[0_4px_16px_rgba(31,41,51,0.06)] transition-colors duration-state-change ease-state-change hover:bg-secondary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[16px] text-text-secondary" aria-hidden="true">lock</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Parent</span>
+      </button>
+    </header>
+
+    <!-- Main Launchpad Content -->
+    <main class="flex-1 flex flex-col justify-center gap-stack-gap">
+
+      <!-- Mascot Banner -->
+      <section aria-label="Reading buddy greeting" class="bg-primary-soft border border-primary/20 rounded-lg p-card-padding flex items-center gap-action-gap shadow-[0_4px_16px_rgba(31,41,51,0.06)]">
+        <img src="res/drawable-nodpi/ollie_owl.png" alt="Ollie the owl reading buddy waving" class="w-16 h-16 rounded-full object-cover border-2 border-surface shrink-0">
+        <div class="bg-surface rounded-md px-3.5 py-2.5 border border-surface-border flex-1">
+          <p class="font-body text-body-md text-text-primary text-pretty">
+            Ready to read together today?
+          </p>
+        </div>
+      </section>
+
+      <!-- Primary Action Card (Hero, Full-Width) -->
+      <button type="button" class="w-full min-h-[120px] bg-primary text-on-primary rounded-lg p-card-padding-lg flex items-center justify-between gap-action-gap text-left shadow-[0_4px_16px_rgba(31,41,51,0.12)] transition-transform duration-state-change ease-state-change hover:opacity-95 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+        <div class="flex flex-col gap-1">
+          <h2 class="font-headline text-headline-md text-on-primary">Open Live Lens</h2>
+          <p class="font-body text-label-lg text-primary-soft text-pretty">
+            Point at your Hindi or English book
+          </p>
+        </div>
+
+        <!-- Clean camera-lens illustration -->
+        <svg class="w-16 h-16 shrink-0" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect x="8" y="16" width="48" height="36" rx="10" fill="#E6F4F1"></rect>
+          <path d="M22 16L26 10H38L42 16" fill="#E6F4F1"></path>
+          <circle cx="32" cy="34" r="11" fill="#1D7A74" stroke="#FFFFFF" stroke-width="3"></circle>
+          <circle cx="32" cy="34" r="5" fill="#F4A236"></circle>
+          <circle cx="46" cy="23" r="2.5" fill="#E87A5D"></circle>
+        </svg>
+      </button>
+
+      <!-- Secondary Action Grid (2-Column, 16px gap) -->
+      <section aria-label="Practice modes" class="grid grid-cols-2 gap-stack-gap items-stretch">
+        <!-- Quick Check -->
+        <button type="button" class="bg-surface border border-surface-border rounded-lg p-card-padding flex flex-col items-start justify-between gap-4 text-left shadow-[0_4px_16px_rgba(31,41,51,0.06)] transition-colors duration-state-change ease-state-change hover:bg-secondary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="w-12 h-12 rounded-md bg-secondary-soft text-on-secondary-soft flex items-center justify-center">
+            <span class="material-symbols-outlined text-[28px] text-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_circle</span>
+          </span>
+          <div class="flex flex-col gap-1">
+            <h3 class="font-title text-title-sm text-text-primary">Quick Check</h3>
+            <p class="font-body text-label-md text-text-secondary">5-min sound game</p>
+          </div>
+        </button>
+
+        <!-- Practise -->
+        <button type="button" class="bg-surface border border-surface-border rounded-lg p-card-padding flex flex-col items-start justify-between gap-4 text-left shadow-[0_4px_16px_rgba(31,41,51,0.06)] transition-colors duration-state-change ease-state-change hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="w-12 h-12 rounded-md bg-primary-soft text-on-primary-soft flex items-center justify-center">
+            <span class="material-symbols-outlined text-[26px] text-sage-green" aria-hidden="true">draw</span>
+          </span>
+          <div class="flex flex-col gap-1">
+            <h3 class="font-title text-title-sm text-text-primary">Practise</h3>
+            <p class="font-body text-label-md text-text-secondary">Trace &amp; stories</p>
+          </div>
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Bottom Bar: Gentle Streak Pill -->
+    <footer class="flex justify-center pt-2">
+      <div class="inline-flex items-center gap-chip-gap px-4 py-2 rounded-full bg-secondary-soft border border-secondary/40 text-on-secondary-soft shadow-[0_4px_16px_rgba(31,41,51,0.06)]">
+        <span class="material-symbols-outlined text-[18px] text-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+        <span class="font-label text-label-md">3-day reading buddy streak</span>
+      </div>
+    </footer>
+
+  </div>
+
+
+</body></html>

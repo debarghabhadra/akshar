@@ -1,0 +1,18 @@
+package com.aksharlens.ui.navigation
+
+/** All destinations. Owned by Track C; Tracks A/B only provide the composables they own. */
+object Routes {
+    const val ONBOARDING = "onboarding"
+    const val HOME = "home"
+    const val LIVE_LENS = "lens"                 // Track A composable
+    const val QUICK_CHECK = "quick_check"        // screening game
+    const val QUICK_CHECK_DONE = "quick_check_done"
+    const val PRACTISE = "practise"              // hub for pitch screens
+    const val PARENT_GATE = "parent_gate"
+    const val PARENT_PROFILE = "parent_profile"
+    const val TEACHER_CARD = "teacher_card"
+    const val TEACH_OLLIE = "teach_ollie"        // stretch
+    const val LETTER_TRACE = "letter_trace"      // pitch only
+    const val MY_STORY = "my_story"              // pitch only
+    const val SILENT_READING = "silent_reading"  // pitch only
+}

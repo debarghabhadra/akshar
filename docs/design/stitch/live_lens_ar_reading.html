@@ -1,0 +1,195 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Lens — Akshar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#FAF7F0',
+        'on-background': '#1F2933',
+        'surface': '#FFFFFF',
+        'on-surface': '#1F2933',
+        'surface-border': '#EAE4D7',
+        'primary': '#1D7A74',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#E6F4F1',
+        'on-primary-soft': '#003734',
+        'secondary': '#F4A236',
+        'on-secondary': '#1F2933',
+        'secondary-soft': '#FFF8EC',
+        'on-secondary-soft': '#482A00',
+        'soft-coral': '#E87A5D',
+        'on-soft-coral': '#3C0800',
+        'sage-green': '#4A9E6B',
+        'on-sage-green': '#00210F',
+        'text-primary': '#1F2933',
+        'text-secondary': '#52606D',
+        'camera-scrim': '#141414',
+        'on-camera-scrim': '#FAF7F0',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'chip-gap': '8px',
+        'action-gap': '12px',
+        'grid-gap': '14px',
+        'stack-gap': '16px',
+        'card-padding': '16px',
+        'screen-padding': '20px',
+        'card-padding-lg': '20px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'reading': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'headline': ['"Lexend"', 'sans-serif'],
+        'title': ['"Lexend"', 'sans-serif'],
+        'body': ['"Lexend"', 'sans-serif'],
+        'label': ['"Lexend"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-reading': ['32px', { lineHeight: '48px', letterSpacing: '1.28px', fontWeight: '700' }],
+        'reading-word': ['28px', { lineHeight: '42px', letterSpacing: '1.12px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '33px', letterSpacing: '0.88px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '27px', letterSpacing: '0.72px', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '24px', letterSpacing: '0.64px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '21px', letterSpacing: '0.56px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '20px', letterSpacing: '0.52px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.48px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'ripple-pulse': '400ms',
+        'popover-enter': '220ms',
+        'popover-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'ripple-pulse': '0ms',
+        'popover-enter': '0ms',
+        'popover-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'ripple-pulse': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'popover-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&amp;family=Noto+Sans+Devanagari:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-camera-scrim text-on-camera-scrim font-body antialiased">
+  <div class="relative min-h-[884px] max-w-[480px] mx-auto overflow-hidden flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Full-Screen Camera Background (Printed Indian Textbook Page) -->
+    <img src="PLACEHOLDER_PHOTO" alt="Live camera view of an open Hindi and English printed textbook page" class="absolute inset-0 w-full h-full object-cover pointer-events-none">
+
+    <!-- Top & Bottom Dimming Overlay (leaves middle 72px spotlight clear) -->
+    <div class="absolute inset-0 flex flex-col pointer-events-none">
+      <div class="flex-1 bg-camera-scrim/55"></div>
+      <div class="h-[72px] border-y border-on-primary/30 bg-transparent"></div>
+      <div class="flex-1 bg-camera-scrim/55"></div>
+    </div>
+
+    <!-- Top Floating Bar -->
+    <header class="relative z-10 px-screen-padding pt-5">
+      <div class="bg-camera-scrim/75 backdrop-blur-md rounded-full px-3 py-2 flex items-center justify-between gap-action-gap border border-on-primary/15">
+        <button type="button" aria-label="Exit Live Lens" class="w-touch-target h-touch-target rounded-full flex items-center justify-center text-on-primary hover:bg-on-primary/10 transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <div class="flex flex-col items-center gap-1">
+          <h1 class="font-title text-title-sm text-on-primary">Akshar</h1>
+          <!-- COMPONENT: badge-status-offline-glass -->
+          <span data-component-id="badge-status-offline-glass" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-camera-scrim/80 text-primary-soft">
+            <span class="material-symbols-outlined text-[13px] text-primary-soft" aria-hidden="true">airplanemode_active</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Offline • Airplane Mode</span>
+          </span>
+        </div>
+
+        <div class="w-touch-target h-touch-target" aria-hidden="true"></div>
+      </div>
+    </header>
+
+    <!-- Middle Active Reading Spotlight + Floating Matra Breakdown Popover -->
+    <main class="relative z-10 px-screen-padding flex flex-col items-center justify-center gap-3 my-auto">
+
+      <!-- Floating Matra Breakdown Popover -->
+      <section aria-label="Syllable and matra breakdown" class="relative w-full max-w-[320px] bg-surface text-on-surface rounded-lg p-card-padding shadow-[0_8px_28px_rgba(20,20,20,0.22)] border border-surface-border">
+        <div class="flex items-center justify-between gap-chip-gap">
+          <div class="flex items-center gap-chip-gap">
+            <span class="w-11 h-11 rounded-sm bg-primary text-on-primary font-reading text-headline-md flex items-center justify-center">क</span>
+            <span class="w-11 h-11 rounded-sm bg-soft-coral text-text-primary font-reading text-headline-md flex items-center justify-center">ि</span>
+            <span class="w-11 h-11 rounded-sm bg-secondary text-on-secondary font-reading text-headline-md flex items-center justify-center">ता</span>
+            <span class="w-11 h-11 rounded-sm bg-sage-green text-on-sage-green font-reading text-headline-md flex items-center justify-center">ब</span>
+          </div>
+
+          <!-- COMPONENT: button-icon-speaker -->
+          <button data-component-id="button-icon-speaker" data-component-type="button" data-component-variant="icon" type="button" aria-label="Listen to word kitaab" class="w-10 h-10 rounded-full bg-primary-soft text-primary flex items-center justify-center shrink-0 transition-colors duration-state-change ease-state-change hover:bg-primary hover:text-on-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">volume_up</span>
+          </button>
+        </div>
+
+        <p class="font-label text-label-lg text-text-secondary text-center mt-3">
+          ki  •  taa  •  b
+        </p>
+
+        <!-- Downward pointer arrow -->
+        <div class="absolute left-1/3 -bottom-2 w-4 h-4 bg-surface border-r border-b border-surface-border rotate-45" aria-hidden="true"></div>
+      </section>
+
+      <!-- Active Reading Spotlight Strip (72px clear window) -->
+      <section aria-label="Active textbook line" class="w-full h-[72px] rounded-md bg-background/95 border border-surface-border px-4 flex flex-col justify-center shadow-[0_4px_16px_rgba(31,41,51,0.12)]">
+        <div class="flex items-center gap-2 font-reading text-headline-lg text-text-primary">
+          <span>वह</span>
+          <span class="relative inline-flex items-center px-2 py-0.5 rounded-sm bg-primary-soft border-2 border-primary text-on-primary-soft">
+            किताब
+            <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-primary/40 ring-4 ring-primary/20" aria-hidden="true"></span>
+          </span>
+          <span>पढ़ रहा है।</span>
+        </div>
+        <p class="font-body text-label-sm text-text-secondary">
+          The boy reads his book.
+        </p>
+      </section>
+
+    </main>
+
+    <!-- Bottom Floating Controls -->
+    <footer class="relative z-10 px-screen-padding pb-6 flex items-end justify-between gap-chip-gap">
+      <img src="res/drawable-nodpi/ollie_owl.png" alt="Owl reading buddy peeking up" class="w-[48px] h-[48px] rounded-full object-cover border-2 border-surface shadow-[0_4px_16px_rgba(20,20,20,0.25)] shrink-0">
+
+      <button id="lang-toggle" type="button" class="min-h-touch-target px-3 py-2 rounded-full bg-camera-scrim/75 backdrop-blur-md text-on-primary border border-on-primary/20 font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 transition-colors duration-state-change ease-state-change hover:bg-camera-scrim/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">translate</span>
+        <span>Hindi + English</span>
+      </button>
+
+      <!-- COMPONENT: button-primary -->
+      <button id="lock-page-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-3.5 py-2 rounded-full bg-primary text-on-primary font-label font-medium inline-flex items-center gap-1.5 shrink-0 shadow-[0_4px_16px_rgba(31,41,51,0.18)] transition-colors duration-state-change ease-state-change hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">lock</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Lock Page</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>
