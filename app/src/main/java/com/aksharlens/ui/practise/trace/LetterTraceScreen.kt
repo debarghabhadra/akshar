@@ -119,7 +119,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     var round by remember(key) { mutableIntStateOf(if (done) rounds - 1 else GUIDED) }
     var attempt by remember(key) { mutableIntStateOf(0) }
     val follower = remember(key, round, attempt) {
-        if (round == MEMORY) StrokeFollower(card.strokes, tolerance = 0.11f, startRadius = 0.14f)
+        if (round == MEMORY) StrokeFollower(card.strokes, tolerance = 0.17f, startRadius = 0.2f)
         else StrokeFollower(card.strokes)
     }
     var strokeNow by remember(follower) { mutableIntStateOf(0) }
@@ -305,7 +305,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                             change.consume()
                             if (follower.isComplete) break
                         }
-                        follower.up()
+                        follower.up().let { if (it.strokeDone) handle(it) }
                         live.clear()
                         redraw++
                         if (!anyOn && !follower.isComplete) {

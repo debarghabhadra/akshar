@@ -17,7 +17,7 @@ class LetterTraceTest {
             val pts = densify(st.points)
             out += f.down(pts[0].x + offset, pts[0].y)
             pts.drop(1).forEach { out += f.move(it.x + offset, it.y) }
-            f.up()
+            out += f.up()
         }
         return out
     }
@@ -66,12 +66,30 @@ class LetterTraceTest {
 
     @Test
     fun aFingerAFewMillimetresOffStillCounts() {
-        // The band is finger-wide: 6 % of the box to the side still follows the letter.
-        listOf("b", "d", "s", "m").forEach { l ->
+        // Wiggle room for shaky hands: 10 % of the box to the side still follows the letter.
+        listOf("b", "d", "s", "m", "e", "g").forEach { l ->
             val strokes = TracePaths.forLetter(l)
             val f = StrokeFollower(strokes)
-            traceAll(f, strokes, offset = 0.06f)
+            traceAll(f, strokes, offset = 0.10f)
             assertTrue("$l with a sideways finger", f.isComplete)
+        }
+    }
+
+    @Test
+    fun aWobblyFingerThatStopsShortStillFinishes() {
+        ('a'..'z').forEach { c ->
+            val strokes = TracePaths.forLetter(c.toString())
+            val f = StrokeFollower(strokes)
+            var k = 0
+            strokes.forEach { st ->
+                val pts = densify(st.points)
+                val upTo = if (pts.size > 10) (pts.size * 0.88f).toInt() else pts.size // lifts a little early
+                fun wob(p: GuidePoint) = GuidePoint(p.x + 0.08f * kotlin.math.sin(k * 0.7f), p.y + 0.06f * kotlin.math.cos(k * 0.5f)).also { k++ }
+                f.down(wob(pts[0]).x, wob(pts[0]).y)
+                pts.take(upTo).drop(1).forEach { val w = wob(it); f.move(w.x, w.y) }
+                f.up()
+            }
+            assertTrue("$c wobbly", f.isComplete)
         }
     }
 
