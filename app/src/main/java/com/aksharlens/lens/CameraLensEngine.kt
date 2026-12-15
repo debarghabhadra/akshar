@@ -8,6 +8,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.lifecycle.LifecycleOwner
 import com.aksharlens.core.contracts.DwellDetector
 import com.aksharlens.core.contracts.DwellEvent
@@ -20,17 +22,19 @@ import com.aksharlens.core.contracts.PageText
 import com.aksharlens.core.contracts.WordLocator
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.lens.camera.CameraUseCases
+import com.aksharlens.lens.camera.ExposureControl
 import com.aksharlens.lens.demo.DemoFiles
 import com.aksharlens.lens.hand.HandTracker
 import com.aksharlens.lens.ocr.MlKitPageReader
 import com.aksharlens.lens.pipeline.LensPipeline
 import com.aksharlens.lens.tracking.LumaFrame
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,9 +42,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The live lens (TASKS A8): camera -> OCR once per page -> page tracking -> hand -> line/word -> dwell.
@@ -72,6 +75,8 @@ class CameraLensEngine(
     private var analysis: ImageAnalysis? = null
     private var still: ImageCapture? = null
     private var camera: androidx.camera.core.Camera? = null
+    // Dim-light boost and exposure lock once a page is read (RISKS R1). Set on the main thread.
+    @Volatile private var exposure: ExposureControl? = null
     private val _torchAvailable = MutableStateFlow(false)
     override val torchAvailable: StateFlow<Boolean> = _torchAvailable.asStateFlow()
     private val _torchOn = MutableStateFlow(false)
@@ -100,6 +105,7 @@ class CameraLensEngine(
             if (!closed.get()) {
                 camera = CameraUseCases.bind(context, owner, useCase)
                 _torchAvailable.value = camera?.cameraInfo?.hasFlashUnit() == true
+                exposure = camera?.let { cam -> runCatching { ExposureControl(cam) }.getOrNull() }
                 // Optional high-resolution still for OCR. If this phone can't add it, OCR uses
                 // the analysis frame instead.
                 if (camera != null && !closed.get()) {
@@ -141,18 +147,19 @@ class CameraLensEngine(
                 if (!it.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
             }
             tracker.submit(small)
-            val tiny = Bitmap.createScaledBitmap(small, small.width / 4, small.height / 4, true)
+            val tiny = small.scale(small.width / 4, small.height / 4)
             val px = IntArray(tiny.width * tiny.height)
             tiny.getPixels(px, 0, tiny.width, 0, 0, tiny.width, tiny.height)
             val luma = LumaFrame.fromArgb(tiny.width, tiny.height, px)
             tiny.recycle()
 
-            val wantOcr = synchronized(lock) {
+            val (wantOcr, pageKnown) = synchronized(lock) {
                 val want = pipeline.onFrame(luma, now)
                 if (want) pipeline.onOcrStarted(now)
                 publish()
-                want
+                want to (pipeline.state.status == LensStatus.TRACKING || pipeline.state.status == LensStatus.NO_HAND)
             }
+            exposure?.onFrame(luma.mean(), pageKnown, now)
             if (wantOcr) runOcr(transform(src, rotation, 1f), luma)
         } catch (e: Exception) {
             DevLog.e(TAG, "frame analysis failed", e)
@@ -219,7 +226,7 @@ class CameraLensEngine(
     }
 
     private fun lumaOf(bitmap: Bitmap, width: Int, height: Int): LumaFrame {
-        val tiny = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val tiny = bitmap.scale(width, height)
         val px = IntArray(width * height)
         tiny.getPixels(px, 0, width, 0, 0, width, height)
         if (tiny !== bitmap) tiny.recycle()
@@ -327,6 +334,7 @@ class CameraLensEngine(
         if (!_torchAvailable.value) return
         cam.cameraControl.enableTorch(on)
         _torchOn.value = on
+        exposure?.reset(SystemClock.uptimeMillis())
         DevLog.i(TAG, "torch ${if (on) "on" else "off"}")
     }
 
@@ -340,6 +348,7 @@ class CameraLensEngine(
 
     override fun rescan() {
         DevLog.i(TAG, "rescan requested")
+        exposure?.reset(SystemClock.uptimeMillis())
         synchronized(lock) {
             pipeline.rescan(SystemClock.uptimeMillis())
             publish()
@@ -379,7 +388,7 @@ class CameraLensEngine(
         val h = image.height
         if (plane.pixelStride == 4 && plane.rowStride == w * 4) {
             val bmp = frame?.takeIf { it.width == w && it.height == h }
-                ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { frame = it }
+                ?: createBitmap(w, h).also { frame = it }
             plane.buffer.rewind()
             bmp.copyPixelsFromBuffer(plane.buffer)
             return bmp

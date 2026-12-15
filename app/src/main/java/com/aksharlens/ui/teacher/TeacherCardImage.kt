@@ -14,6 +14,9 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.graphics.withTranslation
 import com.aksharlens.R
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.ui.components.qrBitmap
@@ -51,16 +54,16 @@ object TeacherCardImage {
         val footerLayout = layout(footer, paint(30f, secondary))
         val height = (PAD * 2 + blocks.sumOf { it.height + 28 } + qrSide + 40 + footerLayout.height).toInt()
 
-        val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(W, height)
         val c = Canvas(bmp)
         c.drawColor(AksharColors.Background.toArgb())
         val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AksharColors.Surface.toArgb() }
         c.drawRoundRect(RectF(24f, 24f, W - 24f, height - 24f), 40f, 40f, card)
         var y = PAD
-        blocks.forEach { l -> c.save(); c.translate(PAD, y); l.draw(c); c.restore(); y += l.height + 28 }
-        c.drawBitmap(Bitmap.createScaledBitmap(qr, qrSide, qrSide, false), (W - qrSide) / 2f, y, null)
+        blocks.forEach { l -> c.withTranslation(PAD, y) { l.draw(this) }; y += l.height + 28 }
+        c.drawBitmap(qr.scale(qrSide, qrSide, filter = false), (W - qrSide) / 2f, y, null)
         y += qrSide + 40
-        c.save(); c.translate(PAD, y); footerLayout.draw(c); c.restore()
+        c.withTranslation(PAD, y) { footerLayout.draw(this) }
         return bmp
     }
 
