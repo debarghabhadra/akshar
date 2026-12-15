@@ -26,7 +26,7 @@ import com.aksharlens.ui.parent.ParentGateScreen
 import com.aksharlens.ui.practise.trace.LetterTraceScreen
 import com.aksharlens.ui.pitch.MyStoryScreen
 import com.aksharlens.ui.pitch.PractiseHubScreen
-import com.aksharlens.ui.pitch.SilentReadingScreen
+import com.aksharlens.ui.practise.silent.SilentReadingScreen
 import com.aksharlens.ui.profile.ParentProfileScreen
 import com.aksharlens.ui.screening.QuickCheckDoneScreen
 import com.aksharlens.ui.screening.QuickCheckScreen
