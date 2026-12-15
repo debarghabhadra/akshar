@@ -91,6 +91,8 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
     var step by remember { mutableStateOf(session.step) }
     var selected by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    com.aksharlens.ui.practise.CountPracticeTime()
 
     fun speak(item: ScreeningItem) = graph.speaker.speak(item.spokenPrompt, item.lang)
 
@@ -100,6 +102,12 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
             QuickCheckSession.Step.Finished -> {
                 val result = graph.screeningScorer.score(session.responses, lang, graph.clock.nowMs())
                 graph.profileRepository.saveScreening(result)
+                val memory = com.aksharlens.data.progress.SkillMemory.get(context)
+                session.responses.forEach { r ->
+                    session.items.firstOrNull { it.id == r.itemId }?.let { item ->
+                        com.aksharlens.data.progress.Signals.quickCheck(item, r).forEach { memory.record(it.id, it.outcome, it.detail) }
+                    }
+                }
                 DevLog.i("ui", "quick check finished (${lang.name}, ${session.responses.size} answers)")
                 onFinished()
             }

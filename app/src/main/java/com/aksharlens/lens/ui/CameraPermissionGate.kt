@@ -48,7 +48,10 @@ import com.aksharlens.ui.theme.AksharType
 @Composable
 internal fun CameraPermissionGate(
     onExit: () -> Unit,
-    onUseDemo: () -> Unit,
+    onUseDemo: (() -> Unit)?,
+    title: String = "Live Lens",
+    explainer: String = "I need the camera to see your book. Then I can help you read it!",
+    detail: String = "Put the phone on its stand above the page. Nothing is recorded or sent anywhere.",
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -68,12 +71,12 @@ internal fun CameraPermissionGate(
 
     AksharScreen {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TopBar(title = "Live Lens", onBack = onExit)
+            TopBar(title = title, onBack = onExit)
             Spacer(Modifier.height(24.dp))
             if (!asked) {
-                OllieSays("I need the camera to see your book. Then I can help you read it!")
+                OllieSays(explainer)
                 Text(
-                    "Put the phone on its stand above the page. Nothing is recorded or sent anywhere.",
+                    detail,
                     style = AksharType.BodyMd,
                     color = AksharColors.TextSecondary,
                     textAlign = TextAlign.Center,
@@ -103,13 +106,15 @@ internal fun CameraPermissionGate(
                     icon = Icons.Filled.CameraAlt,
                 )
             }
-            AksharButton(
-                "Try the practice page",
-                onClick = onUseDemo,
-                modifier = Modifier.fillMaxWidth(),
-                style = ButtonStyle.OutlinedAmber,
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-            )
+            if (onUseDemo != null) {
+                AksharButton(
+                    "Try the practice page",
+                    onClick = onUseDemo,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ButtonStyle.OutlinedAmber,
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                )
+            }
         }
     }
 }

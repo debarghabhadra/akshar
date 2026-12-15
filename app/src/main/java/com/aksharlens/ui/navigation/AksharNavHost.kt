@@ -23,10 +23,10 @@ import com.aksharlens.ui.home.HomeScreen
 import com.aksharlens.ui.settings.ParentSettingsScreen
 import com.aksharlens.ui.onboarding.OnboardingScreen
 import com.aksharlens.ui.parent.ParentGateScreen
-import com.aksharlens.ui.pitch.LetterTraceScreen
+import com.aksharlens.ui.practise.trace.LetterTraceScreen
 import com.aksharlens.ui.pitch.MyStoryScreen
 import com.aksharlens.ui.pitch.PractiseHubScreen
-import com.aksharlens.ui.pitch.SilentReadingScreen
+import com.aksharlens.ui.practise.silent.SilentReadingScreen
 import com.aksharlens.ui.profile.ParentProfileScreen
 import com.aksharlens.ui.screening.QuickCheckDoneScreen
 import com.aksharlens.ui.screening.QuickCheckScreen
@@ -64,6 +64,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onQuickCheck = { nav.navigate(Routes.QUICK_CHECK) },
                 onPractise = { nav.navigate(Routes.PRACTISE) },
                 onParent = { nav.navigate(Routes.PARENT_GATE) },
+                onToday = { nav.navigate(Routes.TODAY) },
             )
         }
         composable(Routes.LIVE_LENS) { LiveLensScreen(graph = graph, onExit = back) }
@@ -82,6 +83,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onMyStory = { nav.navigate(Routes.MY_STORY) },
                 onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
                 onSilentReading = { nav.navigate(Routes.SILENT_READING) },
+                onToday = { nav.navigate(Routes.TODAY) },
             )
         }
         composable(Routes.PARENT_GATE) {
@@ -95,6 +97,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onBack = back,
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
                 onSettings = { nav.navigate(Routes.PARENT_SETTINGS) },
+                onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
             )
         }
@@ -104,8 +107,10 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back) }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
         composable(Routes.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) }
-        composable(Routes.LETTER_TRACE) { LetterTraceScreen(onBack = back) }
+        composable(Routes.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) }
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
         composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
+        composable(Routes.PARENT_PROGRESS) { com.aksharlens.ui.profile.ParentProgressScreen(graph, onBack = back) }
+        composable(Routes.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) }
     }
 }

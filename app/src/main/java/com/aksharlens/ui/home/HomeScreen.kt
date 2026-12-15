@@ -50,8 +50,12 @@ fun HomeScreen(
     onQuickCheck: () -> Unit,
     onPractise: () -> Unit,
     onParent: () -> Unit,
+    onToday: () -> Unit = onPractise,
 ) {
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val days by remember { com.aksharlens.data.progress.SkillMemory.get(context).days }.collectAsState()
+    val practisedDays = com.aksharlens.data.progress.PracticeStats.daysThisWeek(days, System.currentTimeMillis())
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
@@ -78,7 +82,12 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                 Box(
                     Modifier.clip(Shapes.Lg).background(AksharColors.PrimarySoft).padding(Spacing.CardPadding),
-                ) { OllieSays(com.aksharlens.ui.copy.ChildCopy.homeHello) }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                        OllieSays(com.aksharlens.ui.copy.ChildCopy.homeHello)
+                        com.aksharlens.ui.components.AksharButton("Start today's practice", onToday, Modifier.fillMaxWidth())
+                    }
+                }
 
                 // Hero: Open Live Lens
                 Row(
@@ -101,13 +110,13 @@ fun HomeScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                     ModeCard("Quick Check", "5-min sound game", Icons.Filled.PlayCircle, AksharColors.Secondary, AksharColors.SecondarySoft, onQuickCheck, Modifier.weight(1f))
-                    ModeCard("Practise", "Trace & stories", Icons.Filled.Draw, AksharColors.SageGreen, AksharColors.PrimarySoft, onPractise, Modifier.weight(1f))
+                    ModeCard("Practise", "Letters & reading", Icons.Filled.Draw, AksharColors.SageGreen, AksharColors.PrimarySoft, onPractise, Modifier.weight(1f))
                 }
             }
 
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (practisedDays > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 PillBadge(
-                    "3-day reading buddy streak",
+                    if (practisedDays == 1) "Practised today with Ollie" else "Practised $practisedDays days this week",
                     icon = Icons.Filled.Star,
                     container = AksharColors.SecondarySoft,
                     content = AksharColors.OnSecondarySoft,
