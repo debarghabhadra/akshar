@@ -78,9 +78,9 @@ Acceptance criteria
 - **S2. Child-as-teacher character**: Ollie "doesn't know" a tricky word and asks the child to teach it (Stitch "Teach Ollie" screen).
 
 ## 3. Pitch-only screens (static UI, no logic, clearly labelled "Coming soon" in the parent area)
-- **Silent Reading Check** (eye tracking) — Stitch `silent_gaze_reading_check`.
+- **Silent Reading Check** (eye tracking) — Stitch `silent_gaze_reading_check`. *Update 2026-12-15: now live (on-device face landmarks, nothing saved).*
 - **My Story** (AI-generated stories) — Stitch `my_story_personalized`.
-- **Letter Trace** with haptics — Stitch `practise_letter_trace`.
+- **Letter Trace** with haptics — Stitch `practise_letter_trace`. *Update 2026-12-15: now live.*
 
 ## 4. Out of scope (explicitly not doing in 12 hours)
 - Any network call, cloud OCR, cloud TTS, analytics, crash reporting, login or accounts.
