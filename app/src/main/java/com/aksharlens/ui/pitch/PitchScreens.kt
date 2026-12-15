@@ -59,7 +59,7 @@ fun PractiseHubScreen(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Practise", onBack)
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
-            HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, false, onLetterTrace)
+            HubRow("Letter Trace", "Every letter, with look-alikes", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
             HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
         }

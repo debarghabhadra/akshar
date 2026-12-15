@@ -136,7 +136,7 @@ private fun MeetOllie() {
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
         Ollie(size = Sizes.OllieLg)
-        Text("Hi! I'm Ollie.", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+        Text("Welcome to Akshar", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
         BilingualText(ChildCopy.meetOllie, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
         OfflineBadge("Works offline • Nothing leaves this phone")
     }
