@@ -81,6 +81,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val tracker = remember { FaceGazeTracker(context, owner) }
     DisposableEffect(tracker) { onDispose { tracker.close() } }
+    com.aksharlens.ui.practise.CountPracticeTime()
     val status by tracker.status.collectAsState()
 
     var phase by remember { mutableStateOf(Phase.INTRO) }
@@ -184,7 +185,14 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     )
                     AksharButton("I've finished", {
                         rhythm = analyzer?.result()
-                        rhythm?.let { DevLog.i("ui", "silent reading: lines=${it.linesFollowed} reReads=${it.reReads} pauses=${it.longPauses} tracked=${"%.2f".format(it.trackedFraction)}") }
+                        rhythm?.let {
+                            DevLog.i("ui", "silent reading: lines=${it.linesFollowed} reReads=${it.reReads} pauses=${it.longPauses} tracked=${"%.2f".format(it.trackedFraction)}")
+                            val m = com.aksharlens.data.progress.SkillMemory.get(context)
+                            com.aksharlens.data.progress.Signals.silentReading(
+                                if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
+                                lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
+                            ).forEach { s -> m.record(s.id, s.outcome, s.detail) }
+                        }
                         phase = Phase.DONE
                     }, Modifier.fillMaxWidth())
                 }
