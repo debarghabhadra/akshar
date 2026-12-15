@@ -207,12 +207,15 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                 detectTapGestures { pos ->
                     val p = page ?: return@detectTapGestures
                     val n = mapper.unmap(pos.x, pos.y)
-                    val line = p.lines.firstOrNull { l ->
+                    // The line under the tap (nearest centre if lines overlap), and only if the
+                    // tap is on or near that line's words; a tap elsewhere closes the card.
+                    val line = p.lines.filter { l ->
                         val pad = l.box.height * 0.3f
-                        n.y in (l.box.top - pad)..(l.box.bottom + pad)
-                    }
+                        n.y in (l.box.top - pad)..(l.box.bottom + pad) &&
+                            n.x in (l.box.left - 0.03f)..(l.box.right + 0.03f)
+                    }.minByOrNull { l -> kotlin.math.abs(n.y - (l.box.top + l.box.bottom) / 2f) }
                     val word = line?.let { AboveFingerWordLocator.nearestWordInX(n.x, it) }
-                    if (word != null) decode(word, "tap")
+                    if (word != null) decode(word, "tap") else decoded = null
                 }
             },
         )
@@ -283,6 +286,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         val torchOn by (torch?.torchOn ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
         BottomControls(
             state = state,
+            cardShown = decoded != null,
             showTorch = torchAvailable && (torchOn || state.status == LensStatus.LOW_LIGHT),
             torchOn = torchOn,
             onToggleTorch = { torch?.setTorch(!torchOn) },
@@ -431,6 +435,7 @@ private const val RECORDING = "Recording the demo page…"
 @Composable
 private fun BottomControls(
     state: LensState,
+    cardShown: Boolean,
     showTorch: Boolean,
     torchOn: Boolean,
     onToggleTorch: () -> Unit,
@@ -439,7 +444,8 @@ private fun BottomControls(
     onToggleLock: () -> Unit,
     onHoldOllie: () -> Unit,
 ) {
-    val hint = note ?: LensHints.forState(state)
+    // While a word card is open, Ollie's hint would only compete with it.
+    val hint = note ?: LensHints.forState(state).takeUnless { cardShown }
     Column(
         modifier
             .navigationBarsPadding()

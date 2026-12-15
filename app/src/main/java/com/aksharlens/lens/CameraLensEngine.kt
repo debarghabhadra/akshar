@@ -95,6 +95,12 @@ class CameraLensEngine(
     private val _recording = MutableStateFlow(false)
     override val recordingDemo: StateFlow<Boolean> = _recording.asStateFlow()
 
+    // Backup finger finder for when MediaPipe sees no hand (only a finger in the picture).
+    private val skinFinder = com.aksharlens.lens.hand.SkinFingerFinder()
+    private val skinGate = com.aksharlens.lens.hand.MotionGate()
+    @Volatile private var lastHandTipMs = 0L
+    private val skinFps = RateCounter("lens.skinTips")
+
     private val fps = RateCounter("lens.fps")
     private val handFps = RateCounter("lens.handFps")
 
@@ -142,7 +148,13 @@ class CameraLensEngine(
             fps.tick(now)
             // Upright half-size copy for the hand model; tiny grey copy for light/stillness/tracking.
             val small = transform(src, rotation, 0.5f)
-            val tracker = hand ?: HandTracker(context) { tip, _ -> onFinger(tip) }.also {
+            val tracker = hand ?: HandTracker(context) { tip, _ ->
+                // A missed hand is not sent here: the backup finder below decides then.
+                if (tip != null) {
+                    lastHandTipMs = SystemClock.uptimeMillis()
+                    onFinger(tip)
+                }
+            }.also {
                 hand = it
                 if (!it.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
             }
@@ -151,7 +163,15 @@ class CameraLensEngine(
             val px = IntArray(tiny.width * tiny.height)
             tiny.getPixels(px, 0, tiny.width, 0, 0, tiny.width, tiny.height)
             val luma = LumaFrame.fromArgb(tiny.width, tiny.height, px)
+            val tw = tiny.width
+            val th = tiny.height
             tiny.recycle()
+            // No hand from MediaPipe lately: look for a finger by its colour instead.
+            if (now - lastHandTipMs > HAND_GRACE_MS) {
+                val tip = skinGate.accept(skinFinder.find(tw, th, px), now)
+                if (tip != null) skinFps.tick(now)
+                onFinger(tip?.let { FingerTip(it, confidence = 0.5f, timestampMs = now) })
+            }
 
             val (wantOcr, pageKnown) = synchronized(lock) {
                 val want = pipeline.onFrame(luma, now)
@@ -422,5 +442,7 @@ class CameraLensEngine(
     private companion object {
         const val TAG = "lens"
         const val STILL_TIMEOUT_MS = 2_500L
+        /** After MediaPipe's last fingertip, wait this long before the colour-based backup takes over. */
+        const val HAND_GRACE_MS = 250L
     }
 }
