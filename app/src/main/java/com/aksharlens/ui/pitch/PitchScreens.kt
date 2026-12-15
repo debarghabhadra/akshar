@@ -43,8 +43,8 @@ import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 
 /*
- * PITCH-ONLY screens (static UI, no logic). Track C polishes them to match Stitch.
- * Each shows a "Coming soon" pill so judges never think it is live.
+ * Practise hub plus the PITCH-ONLY screens (static UI, no logic) that show a "Coming soon" pill.
+ * Letter Trace is live: see ui.practise.trace.LetterTraceScreen.
  */
 
 @Composable
@@ -59,7 +59,7 @@ fun PractiseHubScreen(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Practise", onBack)
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
-            HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, true, onLetterTrace)
+            HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
             HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, true, onSilentReading)
         }
@@ -82,45 +82,6 @@ private fun HubRow(title: String, subtitle: String, icon: ImageVector, comingSoo
 
 @Composable
 private fun ComingSoon() = ComingSoonPill()
-
-/** Stitch "practise_letter_trace". */
-@Composable
-fun LetterTraceScreen(onBack: () -> Unit) {
-    AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
-            TopBar("Letter Trace", onBack) { Text("Card 4 of 8", style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
-            StepProgress(0.5f, Modifier.fillMaxWidth())
-            ComingSoon()
-            PillBadge("b  vs  d", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
-            Text("Trace the letter with your finger", style = AksharType.TitleSm)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap)) {
-                listOf("b" to true, "d" to false).forEach { (letter, active) ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(220.dp)
-                            .clip(Shapes.Lg)
-                            .background(AksharColors.Surface)
-                            .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(letter, style = AksharType.TraceLetter, color = if (active) AksharColors.Primary else AksharColors.TextSecondary.copy(alpha = 0.75f)) }
-                }
-            }
-            PillBadge("(( )) Haptic Pulse Active")
-            AksharCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Practice: 4/10 letters", style = AksharType.LabelLg, modifier = Modifier.weight(1f))
-                    repeat(2) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AksharButton("Hear Sound", {}, Modifier.weight(1f), ButtonStyle.Outlined)
-                AksharButton("Clear", {}, Modifier.weight(1f), ButtonStyle.Outlined)
-                AksharButton("Next", {}, Modifier.weight(1f))
-            }
-        }
-    }
-}
 
 /** Stitch "my_story_personalized". */
 @Composable
