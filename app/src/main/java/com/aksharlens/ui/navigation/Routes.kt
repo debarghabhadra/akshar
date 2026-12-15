@@ -17,5 +17,6 @@ object Routes {
     const val LETTER_TRACE = "letter_trace"      // pitch only
     const val MY_STORY = "my_story"              // pitch only
     const val SILENT_READING = "silent_reading"
+    const val PARENT_PROGRESS = "parent_progress"
     const val TODAY = "today"                    // adaptive "Today with Ollie" lesson
 }

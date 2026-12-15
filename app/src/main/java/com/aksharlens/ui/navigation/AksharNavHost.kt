@@ -97,6 +97,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onBack = back,
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
                 onSettings = { nav.navigate(Routes.PARENT_SETTINGS) },
+                onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
             )
         }
@@ -109,6 +110,7 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) }
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
         composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
+        composable(Routes.PARENT_PROGRESS) { com.aksharlens.ui.profile.ParentProgressScreen(graph, onBack = back) }
         composable(Routes.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) }
     }
 }
