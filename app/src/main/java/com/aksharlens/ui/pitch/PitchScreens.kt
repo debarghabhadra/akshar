@@ -61,7 +61,7 @@ fun PractiseHubScreen(
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
             HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
-            HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, true, onSilentReading)
+            HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
         }
     }
 }
@@ -104,34 +104,6 @@ fun MyStoryScreen(onBack: () -> Unit) {
             }
             AksharButton("Read Along with Ollie", {}, Modifier.fillMaxWidth(), ButtonStyle.Teal)
             AksharButton("New Story (Offline)", {}, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
-        }
-    }
-}
-
-/** Stitch "silent_gaze_reading_check". */
-@Composable
-fun SilentReadingScreen(onBack: () -> Unit) {
-    AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-            TopBar("Silent Reading Check", onBack)
-            PillBadge("Camera Processed On-Device • Not Saved")
-            ComingSoon()
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("सुबह का समय था।", style = AksharType.ReadingWord)
-                    Text("बच्चे स्कूल जा रहे थे।", style = AksharType.ReadingWord)
-                    Text("अध्यापक ने किताब खोली।", style = AksharType.ReadingWord)
-                    Text("The teacher opened the book for the class.", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
-                }
-            }
-            Text(
-                "No need to speak—just read with your eyes at your own pace.",
-                style = AksharType.BodyMd,
-                color = AksharColors.TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            )
-            AksharButton("Finish & View Summary", {}, Modifier.fillMaxWidth())
         }
     }
 }
