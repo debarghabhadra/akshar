@@ -101,5 +101,3 @@ object Signals {
         return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "looked back $reReads, long pauses $longPauses"))
     }
 }
-
-fun SkillMemory.recordAll(signals: List<Signal>) = signals.forEach { record(it.id, it.outcome, it.detail) }

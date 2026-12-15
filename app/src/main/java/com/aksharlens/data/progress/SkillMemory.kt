@@ -98,3 +98,6 @@ class SkillMemory(
         }
     }
 }
+
+/** Records every signal from one activity. */
+fun SkillMemory.recordAll(signals: List<Signal>) = signals.forEach { record(it.id, it.outcome, it.detail) }
