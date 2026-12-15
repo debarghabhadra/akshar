@@ -93,6 +93,9 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
     val rows = remember { mutableStateListOf<PairRow>() }
     var practise by remember { mutableStateOf<List<String>>(emptyList()) }
     var note by remember { mutableStateOf<String?>(null) }
+    // Kept for the whole screen: the camera must stay bound until the photo is taken.
+    val photo = remember { StillPhoto() }
+    var taking by remember { mutableStateOf(false) }
 
     AksharScreen {
         Column(
@@ -121,7 +124,6 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     Text("The photo stays on this phone and is not saved.", style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                 }
                 Stage.PHOTO -> {
-                    val photo = remember { StillPhoto() }
                     Text("Hold the phone above the page so all the words fit.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                     var granted by remember {
                         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -135,10 +137,14 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                         OllieSays("I need the camera to see your writing. The photo stays on this phone.", Modifier.fillMaxWidth())
                         AksharButton("Allow camera", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
                     }
-                    if (granted) AksharButton("Take the photo", {
-                        stage = Stage.READING
+                    if (granted) AksharButton(if (taking) "Taking the photo…" else "Take the photo", {
+                        if (taking) return@AksharButton
+                        taking = true
                         scope.launch {
+                            // Take the photo while the preview (and its camera) is still on screen.
                             val bmp = photo.take()
+                            taking = false
+                            stage = Stage.READING
                             val written = if (bmp == null) emptyList() else readWords(bmp)
                             bmp?.recycle()
                             DevLog.i("ui", "writing photo: ${written.size} words read")
@@ -205,11 +211,31 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
     }
 }
 
-/** OCR the photo with the bundled models; words in reading order. */
+/**
+ * OCR the photo with the bundled models; words in reading order. A notebook is often photographed
+ * sideways, so when the upright pass finds little, the photo is also read turned 90° each way and
+ * the reading with the most letters wins.
+ */
 private suspend fun readWords(bmp: Bitmap): List<String> = withContext(Dispatchers.Default) {
     val reader = MlKitPageReader()
+    fun letters(words: List<String>) = words.sumOf { w -> w.count { it.isLetter() } }
+    suspend fun readAt(deg: Float): List<String> {
+        val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+        return try {
+            reader.read(img, System.currentTimeMillis()).lines.flatMap { l -> l.words.map { it.text } }
+        } finally {
+            if (img !== bmp) img.recycle()
+        }
+    }
     try {
-        reader.read(bmp, System.currentTimeMillis()).lines.flatMap { l -> l.words.map { it.text } }
+        var best = readAt(0f)
+        if (letters(best) < 12) {
+            for (deg in listOf(90f, 270f, 180f)) {
+                val words = readAt(deg)
+                if (letters(words) > letters(best)) best = words
+            }
+        }
+        best
     } catch (e: Exception) {
         DevLog.w("ui", "writing OCR stopped: ${e.message}")
         emptyList()
