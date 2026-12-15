@@ -212,10 +212,10 @@ fun BilingualText(
     align: Alignment.Horizontal = Alignment.Start,
 ) {
     Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(say.en, style = style, color = color, textAlign = if (align == Alignment.CenterHorizontally) androidx.compose.ui.text.style.TextAlign.Center else null)
-        if (say.hi != null) {
-            Text(say.hi, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = if (align == Alignment.CenterHorizontally) androidx.compose.ui.text.style.TextAlign.Center else null)
-        }
+        val (main, second) = bilingualLines(say.en, say.hi, LocalAppLanguage.current)
+        val center = if (align == Alignment.CenterHorizontally) androidx.compose.ui.text.style.TextAlign.Center else null
+        Text(main, style = if (main == say.hi) AksharType.BodyHindi.copy(fontSize = style.fontSize, lineHeight = style.lineHeight) else style, color = color, textAlign = center)
+        if (second != null) Text(second, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = center)
     }
 }
 
