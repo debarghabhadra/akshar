@@ -149,6 +149,7 @@ private fun StepView(graph: AppGraph, step: LessonStep, key: Int, onDone: (StepR
                 lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) "ि is short, ी is long. Listen for the length." else null, onDone = onDone,
             )
             is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
+            is LessonStep.WriteWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
         }
     }
 }
