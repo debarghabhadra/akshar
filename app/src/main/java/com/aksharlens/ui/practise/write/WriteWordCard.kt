@@ -1,0 +1,243 @@
+package com.aksharlens.ui.practise.write
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.progress.Outcome
+import com.aksharlens.data.progress.Signal
+import com.aksharlens.data.progress.Signals
+import com.aksharlens.data.progress.WordCheck
+import com.aksharlens.data.progress.WritingCheck
+import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.ButtonStyle
+import com.aksharlens.ui.components.OllieSays
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Spacing
+
+/** What one Write-what-you-hear word gave: how it went and the skill signals to remember. */
+data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals: List<Signal>)
+
+/**
+ * Write what you hear (plan W7): Ollie says [word], the child writes it one letter (English) or
+ * one akshara (Hindi) at a time on a big pad. The on-device recogniser reads each box; Ollie then
+ * writes the word neatly underneath. Matching letters get a soft sage tick; nothing is marked as
+ * a mistake. No timers: the child moves on with "Next letter".
+ */
+@Composable
+fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone: (WriteResult) -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val hindi = lang == Lang.HINDI
+    val units = remember(word) {
+        val u = if (hindi) graph.wordDecoder.decode(word).syllables.map { it.text }.filter { it.isNotBlank() } else WriteCandidates.englishUnits(word)
+        u.ifEmpty { listOf(word) }
+    }
+    val boxes = remember(word) { mutableStateListOf<List<List<Pt>>>() }
+    val current = remember(word) { mutableStateListOf<List<Pt>>() }
+    var redraw by remember(word) { mutableIntStateOf(0) }
+    var replays by remember(word) { mutableIntStateOf(0) }
+    var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
+    var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
+
+    fun hear() = graph.speaker.speak(word, lang)
+    LaunchedEffect(word) {
+        hear()
+        recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
+    }
+
+    fun finish() {
+        val rec = recognizer
+        val read: List<String?> = boxes.mapIndexed { i, strokes ->
+            val expected = units.getOrNull(i)
+            if (rec == null || strokes.isEmpty()) return@mapIndexed null
+            val r = rec.recognise(strokes, WriteCandidates.forUnit(expected ?: "", hindi).takeIf { hindi }, expected)
+            if (r.sure) r.best else null
+        }
+        // Learn this child's handwriting from letters read clearly as the one they meant.
+        val ink = WritingModels.personal(context)
+        boxes.forEachIndexed { i, strokes -> if (read.getOrNull(i) != null && read[i] == units.getOrNull(i)) ink.add(units[i], strokes) }
+        WritingModels.save(context)
+        val unsure = boxes.indices.count { boxes[it].isNotEmpty() && read.getOrNull(it) == null }
+        // An empty box is a letter left out; an unclear one gets the benefit of the doubt.
+        val written = units.indices.joinToString("") { i ->
+            when {
+                boxes.getOrNull(i).isNullOrEmpty() -> ""
+                read.getOrNull(i) == null -> units[i]
+                else -> read[i]!!
+            }
+        }
+        val check = if (unsure * 2 > units.size) WordCheck(word, written, WordCheck.Status.UNREADABLE) else WritingCheck.check(word, written)
+        val signals = Signals.writing(listOf(check), dictation = true)
+        DevLog.i("ui", "write what you hear: ${units.size} boxes, $unsure not sure, ${check.status}")
+        result = Triple(read, check, signals)
+        hear()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Write what you hear", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
+        Box(
+            Modifier.size(64.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
+                .clickable(role = Role.Button) { replays++; hear() }
+                .semantics { contentDescription = "Hear the word again" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
+
+        // The child's boxes so far (small), then Ollie's neat version once done.
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+            units.indices.forEach { i ->
+                val active = result == null && i == boxes.size
+                Box(
+                    Modifier.size(52.dp).clip(Shapes.Sm)
+                        .background(AksharColors.Surface)
+                        .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
+                ) { boxes.getOrNull(i)?.let { InkView(it, Modifier.fillMaxSize()) } }
+            }
+        }
+        val done = result
+        if (done != null) {
+            val (read, check, signals) = done
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                units.forEachIndexed { i, u ->
+                    Column(Modifier.size(width = 52.dp, height = 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
+                        if (read.getOrNull(i) == u) Icon(Icons.Filled.Check, "Matches", tint = AksharColors.SageGreen, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            val same = check.status == WordCheck.Status.SAME
+            OllieSays(
+                if (same) "You wrote $word! Lovely." else "Here's how Ollie writes $word. Let's look at it together.",
+                Modifier.fillMaxWidth(), ollieSize = 44.dp,
+            )
+            AksharButton("Continue", {
+                val outcome = when {
+                    same && replays == 0 && !easier -> Outcome.EASY
+                    same -> Outcome.OK
+                    else -> Outcome.HELPED
+                }
+                onDone(WriteResult(outcome, check, signals))
+            }, Modifier.fillMaxWidth())
+        } else {
+            val unit = units.getOrNull(boxes.size)
+            // The writing pad for the current box.
+            Box(
+                Modifier.fillMaxWidth(0.8f).aspectRatio(1f).clip(Shapes.Md)
+                    .background(AksharColors.Surface)
+                    .border(2.dp, AksharColors.SurfaceBorder, Shapes.Md)
+                    .semantics { contentDescription = "Writing pad, box ${boxes.size + 1} of ${units.size}" }
+                    .pointerInput(word) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val stroke = mutableListOf(Pt(down.position.x, down.position.y))
+                            current += stroke.toList()
+                            down.consume()
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val change = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                stroke += Pt(change.position.x, change.position.y)
+                                current[current.lastIndex] = stroke.toList()
+                                change.consume()
+                            }
+                            redraw++
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (easier && boxes.isEmpty() && unit != null) {
+                    Text(unit, style = if (hindi) AksharType.DisplayReading.copy(fontSize = 120.sp, lineHeight = 140.sp) else AksharType.TraceLetter, color = AksharColors.SurfaceBorder)
+                }
+                check(redraw >= 0)
+                InkView(current.toList(), Modifier.fillMaxSize(), width = 10f, fit = false)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AksharButton("Clear", { current.clear() }, Modifier.weight(1f), ButtonStyle.Outlined)
+                val last = boxes.size == units.size - 1
+                AksharButton(if (last) "Done" else "Next letter", {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    boxes += current.toList()
+                    current.clear()
+                    if (boxes.size >= units.size) finish()
+                }, Modifier.weight(1f))
+            }
+            if (boxes.isNotEmpty()) {
+                AksharButton("Back one letter", {
+                    current.clear()
+                    current.addAll(boxes.removeAt(boxes.lastIndex))
+                }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+            }
+            AksharButton("Skip for now", { onDone(WriteResult(Outcome.HELPED, null, emptyList())) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+        }
+    }
+}
+
+/** Draws strokes; [fit] scales them into the box (small previews), else draws them as touched. */
+@Composable
+private fun InkView(strokes: List<List<Pt>>, modifier: Modifier, width: Float = 4f, fit: Boolean = true) {
+    Canvas(modifier) {
+        val all = strokes.flatten()
+        if (all.isEmpty()) return@Canvas
+        val (sx, sy, s) = if (fit) {
+            val x0 = all.minOf { it.x }
+            val y0 = all.minOf { it.y }
+            val w = (all.maxOf { it.x } - x0).coerceAtLeast(1f)
+            val h = (all.maxOf { it.y } - y0).coerceAtLeast(1f)
+            val scale = minOf(size.width * 0.75f / w, size.height * 0.75f / h)
+            Triple(size.width / 2f - (x0 + w / 2f) * scale, size.height / 2f - (y0 + h / 2f) * scale, scale)
+        } else Triple(0f, 0f, 1f)
+        for (st in strokes) {
+            if (st.size == 1) {
+                drawCircle(AksharColors.TextPrimary, width / 2f, Offset(sx + st[0].x * s, sy + st[0].y * s))
+                continue
+            }
+            val path = androidx.compose.ui.graphics.Path()
+            st.forEachIndexed { i, p -> if (i == 0) path.moveTo(sx + p.x * s, sy + p.y * s) else path.lineTo(sx + p.x * s, sy + p.y * s) }
+            drawPath(path, AksharColors.TextPrimary, style = Stroke(width, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
+}

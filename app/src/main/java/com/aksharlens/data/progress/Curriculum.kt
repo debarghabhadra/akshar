@@ -27,6 +27,21 @@ object Curriculum {
         Lang.ENGLISH to listOf("bed", "dog", "pen", "map", "bus", "sun", "frog", "duck"),
     )
 
+    /**
+     * Words to practise an English sound-spelling pattern from writing ("ph|f" = wrote f for ph).
+     * Key = the spelling in the word.
+     */
+    val soundWords: Map<String, List<String>> = mapOf(
+        "ph" to listOf("phone", "photo", "elephant"), "ck" to listOf("duck", "back", "sock"),
+        "c" to listOf("cat", "cup", "city"), "k" to listOf("kite", "milk", "book"), "s" to listOf("sun", "bus", "sit"),
+        "sch" to listOf("school"), "ch" to listOf("school", "chair", "lunch"), "ee" to listOf("tree", "see", "green"),
+        "ea" to listOf("eat", "sea", "read"), "oo" to listOf("moon", "book", "food"), "ai" to listOf("rain", "train", "tail"),
+        "ay" to listOf("day", "play", "say"), "igh" to listOf("night", "light", "high"), "wh" to listOf("when", "what", "white"),
+        "x" to listOf("box", "fox", "six"), "qu" to listOf("queen", "quick"), "y" to listOf("happy", "my"),
+        "ie" to listOf("pie", "tie"), "ou" to listOf("out", "house"), "ow" to listOf("cow", "now", "snow"),
+        "ss" to listOf("dress", "glass"), "ll" to listOf("ball", "bell", "doll"), "silent e" to listOf("make", "cake", "bike", "home"),
+    )
+
     /** Unit order for new items, per language. */
     fun newItems(lang: Lang): List<SkillId> = buildList {
         // Look-alike letters first: shape + pair (the core of the app), then other letters.
