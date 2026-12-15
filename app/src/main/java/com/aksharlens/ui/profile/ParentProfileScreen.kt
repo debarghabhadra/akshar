@@ -122,6 +122,7 @@ fun ParentProfileScreen(
                     scope.launch {
                         graph.profileRepository.deleteAll()
                         LocalSettings.get(context).clear()
+                        com.aksharlens.data.progress.SkillMemory.get(context).clear()
                         graph.demoSafeMode.value = false
                         onDeleted()
                     }
