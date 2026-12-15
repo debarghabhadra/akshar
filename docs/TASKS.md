@@ -66,17 +66,17 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 
 | # | Task | Acceptance criteria |
 |---|---|---|
-| C1 | Design-system polish | Every token in `design_system_tokens.md` available; components match Stitch (cards, pills, buttons, progress, Ollie bubble). Additive only — A and B use them. |
-| C2 | Onboarding | 3 steps: meet Ollie, child first name + age (parent), stand setup tip. Saves `ChildProfile`. Skipped on next launch if a child exists. |
-| C3 | Room storage (`data/db`) + `RoomProfileRepository` | Child, screening results, reading events persist across restarts; `observeProfile()` combines them; `deleteAll()` works. |
-| C4 | Screening game polish (`ui/screening`, `data/screening`) | 3 rounds × 3 items Hindi (+ English set), round intro card, illustrations for iconKeys, unlimited replays, no timer, same response for every answer, result saved. |
-| C5 | Parent gate | Simple grown-up check; child can't pass by tapping randomly. |
-| C6 | Parent Profile + QR | Matches Stitch "Share"; real QR (ZXing `QRCodeWriter` → Bitmap, 160 dp, owl in centre with high error correction); flag text + "This is not a diagnosis…" footer; tricky words list; Delete all data. |
-| C7 | Teacher View | Matches Stitch "Teacher View"; same text as the QR; "Save to Phone" saves a PNG to Pictures (MediaStore, no permission on API 29+). |
-| C8 | Pitch screens polish | Letter Trace, My Story, Silent Reading match Stitch, each with "Coming soon". |
-| C9 | Settings in parent area | Demo safe mode toggle (`graph.demoSafeMode`), voice check (Track B's helper), language default. |
-| C10 (stretch) | Teach Ollie | Mic → `readAloudChecker.check()`; MATCHED → "Ollie learned it!", else "Let's listen once more together". |
-| C11 | Developer mode (parent area) | Hidden switch (tap the version line 7 times in parent Settings). Shows a live log screen from `core.debug.DevLog.entries` (newest first, filter by tag, clear, copy to clipboard), the `DevLog.metrics` values (e.g. lens fps, OCR ms), and the demo safe mode toggle. Grown-up only, behind the parent gate. Nothing leaves the phone: no file export, no sharing intents. |
+| C1 ✅ | Design-system polish | Every token in `design_system_tokens.md` available; components match Stitch (cards, pills, buttons, progress, Ollie bubble). Additive only — A and B use them. |
+| C2 ✅ | Onboarding | 3 steps: meet Ollie, child first name + age (parent), stand setup tip. Saves `ChildProfile`. Skipped on next launch if a child exists. |
+| C3 ✅ | Room storage (`data/db`) + `RoomProfileRepository` | Child, screening results, reading events persist across restarts; `observeProfile()` combines them; `deleteAll()` works. |
+| C4 ✅ | Screening game polish (`ui/screening`, `data/screening`) | 3 rounds × 3 items Hindi (+ English set), round intro card, illustrations for iconKeys, unlimited replays, no timer, same response for every answer, result saved. |
+| C5 ✅ | Parent gate | Simple grown-up check; child can't pass by tapping randomly. |
+| C6 ✅ | Parent Profile + QR | Matches Stitch "Share"; real QR (ZXing `QRCodeWriter` → Bitmap, 160 dp, owl in centre with high error correction); flag text + "This is not a diagnosis…" footer; tricky words list; Delete all data. |
+| C7 ✅ | Teacher View | Matches Stitch "Teacher View"; same text as the QR; "Save to Phone" saves a PNG to Pictures (MediaStore, no permission on API 29+). |
+| C8 ✅ | Pitch screens polish | Letter Trace, My Story, Silent Reading match Stitch, each with "Coming soon". |
+| C9 ✅ | Settings in parent area | Demo safe mode toggle (`graph.demoSafeMode`), voice check (Track B's helper), language default. |
+| C10 (stretch) ✅ | Teach Ollie | Mic → `readAloudChecker.check()`; MATCHED → "Ollie learned it!", else "Let's listen once more together". |
+| C11 ✅ | Developer mode (parent area) | Hidden switch (tap the version line 7 times in parent Settings). Shows a live log screen from `core.debug.DevLog.entries` (newest first, filter by tag, clear, copy to clipboard), the `DevLog.metrics` values (e.g. lens fps, OCR ms), and the demo safe mode toggle. Grown-up only, behind the parent gate. Nothing leaves the phone: no file export, no sharing intents. |
 
 **Milestones**
 - **H5:** C1–C3 done; full navigation clickable on a phone; screening playable end-to-end on fakes.

@@ -46,6 +46,13 @@ object AksharType {
     val LabelLg = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = Tracking)
     val LabelMd = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = Tracking)
     val LabelSm = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = Tracking)
+
+    /** Hindi helper line under an English one (Ollie bubbles, buttons). Same size as BodyMd. */
+    val BodyHindi = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 24.sp, letterSpacing = Tracking)
+    /** Small Hindi caption under a label. */
+    val LabelHindi = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = Tracking)
+    /** Giant letter for Letter Trace (pitch screen). */
+    val TraceLetter = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Normal, fontSize = 140.sp, lineHeight = 160.sp)
 }
 
 val AksharMaterialTypography = Typography(

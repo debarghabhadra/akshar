@@ -1,0 +1,78 @@
+package com.aksharlens.ui.screening
+
+import com.aksharlens.core.contracts.Clock
+import com.aksharlens.core.contracts.ItemResponse
+import com.aksharlens.core.contracts.ScreeningItem
+import com.aksharlens.core.contracts.ScreeningRound
+
+/**
+ * Plain state machine for the Quick Check game, so the flow is unit-tested without a phone.
+ *
+ * Flow: round intro -> 3 items -> next round intro -> ... -> finished.
+ * Child-safe: [answer] returns nothing about matching; the UI shows the same "Nice listening!"
+ * for every answer. Response time starts when the item is shown and is never displayed.
+ */
+class QuickCheckSession(val items: List<ScreeningItem>, private val clock: Clock) {
+
+    sealed interface Step {
+        data class RoundIntro(val round: ScreeningRound, val roundNumber: Int) : Step
+        data class Item(val item: ScreeningItem, val index: Int) : Step
+        data object Finished : Step
+    }
+
+    val rounds: List<ScreeningRound> = items.map { it.round }.distinct()
+    val roundCount: Int get() = rounds.size
+
+    private val _responses = mutableListOf<ItemResponse>()
+    val responses: List<ItemResponse> get() = _responses.toList()
+
+    var step: Step = if (items.isEmpty()) Step.Finished else Step.RoundIntro(items.first().round, 1)
+        private set
+
+    private var shownAtMs = 0L
+    private var replays = 0
+
+    /** Fraction of items answered: progress through steps, never time. */
+    val progress: Float get() = if (items.isEmpty()) 1f else _responses.size.toFloat() / items.size
+
+    fun roundNumberOf(round: ScreeningRound) = rounds.indexOf(round) + 1
+
+    /** Child tapped "Let's go" on a round intro. */
+    fun startRound() {
+        val s = step as? Step.RoundIntro ?: return
+        val first = items.indexOfFirst { it.round == s.round }
+        showItem(first)
+    }
+
+    /** Play / speaker button. Unlimited, counted silently. */
+    fun replay() {
+        if (step is Step.Item) replays++
+    }
+
+    /** Records the answer and moves on. Same behaviour whatever was chosen. */
+    fun answer(optionId: String) {
+        val s = step as? Step.Item ?: return
+        val item = s.item
+        if (item.options.none { it.id == optionId }) return
+        _responses += ItemResponse(
+            itemId = item.id,
+            round = item.round,
+            chosenOptionId = optionId,
+            matchedExpected = optionId == item.expectedOptionId,
+            responseMs = (clock.nowMs() - shownAtMs).coerceAtLeast(0),
+            replays = replays,
+        )
+        val next = s.index + 1
+        step = when {
+            next > items.lastIndex -> Step.Finished
+            items[next].round != item.round -> Step.RoundIntro(items[next].round, roundNumberOf(items[next].round))
+            else -> { showItem(next); step }
+        }
+    }
+
+    private fun showItem(index: Int) {
+        step = Step.Item(items[index], index)
+        shownAtMs = clock.nowMs()
+        replays = 0
+    }
+}

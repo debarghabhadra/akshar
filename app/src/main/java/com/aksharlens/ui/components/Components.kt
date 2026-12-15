@@ -203,9 +203,14 @@ fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier) {
     )
 }
 
+/** Ollie + white speech bubble with an English line and an optional simple Hindi line. */
+@Composable
+fun OllieSays(say: com.aksharlens.ui.copy.Say, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp) =
+    OllieSays(say.en, modifier, ollieSize, hindi = say.hi)
+
 /** Ollie + white speech bubble (Find screen bottom bar, Home banner). */
 @Composable
-fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp) {
+fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp, hindi: String? = null) {
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +225,12 @@ fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp
                 .background(AksharColors.Surface)
                 .border(1.dp, AksharColors.SurfaceBorder, Shapes.Md)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) { Text(text, style = AksharType.BodyMd, color = AksharColors.TextPrimary) }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                if (hindi != null) Text(hindi, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
+            }
+        }
     }
 }
 

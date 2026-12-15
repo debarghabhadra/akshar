@@ -1,0 +1,68 @@
+package com.aksharlens.ui.copy
+
+/**
+ * All child-facing words in one place, in simple English with a simple Hindi line.
+ * Child-safe rules (docs/TEAM_RULES.md): warm, short, sentence case; never "wrong", "incorrect", "fail",
+ * "test", "score", "dyslexia" or "diagnosis". `ChildSafeCopyTest` scans this file.
+ *
+ * Pure Kotlin so the copy check runs as a JVM unit test.
+ */
+data class Say(val en: String, val hi: String? = null)
+
+object ChildCopy {
+    // Onboarding
+    val meetOllie = Say("Hi! I'm Ollie. Let's read your own books together, one word at a time.", "नमस्ते! मैं ऑली हूँ। चलो, साथ में पढ़ते हैं।")
+    val askName = Say("What should I call you?", "मैं तुम्हें क्या बुलाऊँ?")
+    val standTip = Say("Put your book under the phone. Point under a word and rest your finger. I'll help!", "किताब फ़ोन के नीचे रखो। शब्द के नीचे उंगली रखो। मैं मदद करूँगा!")
+
+    // Home
+    val homeHello = Say("Ready to read together today?", "आज साथ में पढ़ें?")
+
+    // Quick Check (screening game). Same words for every answer.
+    val quickCheckHello = Say("Let's play a sound game. Listen, then tap what you hear.", "चलो, आवाज़ वाला खेल खेलें। सुनो और छुओ।")
+    val takeYourTime = Say("You're doing great! Take your time.", "बहुत बढ़िया! आराम से सोचो।")
+    val niceListening = Say("Nice listening!", "बहुत अच्छे से सुना!")
+    val listenAgain = Say("Let's listen once more together.", "चलो, एक बार और साथ में सुनें।")
+    val roundIntro = mapOf(
+        "LETTER_NAMING" to Say("Listen to the sound, then find the letter.", "आवाज़ सुनो, फिर अक्षर ढूँढो।"),
+        "RHYME" to Say("Listen, then find the word that sounds the same at the end.", "सुनो, फिर तुक वाला शब्द ढूँढो।"),
+        "SOUND_MATCH" to Say("Listen, then find the word that matches the sound.", "सुनो, फिर वही आवाज़ वाला शब्द ढूँढो।"),
+    )
+    /** Hindi helper line under each English item prompt, by round. */
+    val promptHindi = mapOf(
+        "LETTER_NAMING" to "यह आवाज़ किस अक्षर की है?",
+        "RHYME" to "कौन सा शब्द तुक मिलाता है?",
+        "SOUND_MATCH" to "कौन सा शब्द इस आवाज़ से मिलता है?",
+    )
+    val chooseLanguage = Say("Which language shall we play in?", "किस भाषा में खेलें?")
+    val allDone = Say("You did it! Thank you for playing with me.", "शाबाश! मेरे साथ खेलने के लिए धन्यवाद।")
+
+    // Teach Ollie (stretch)
+    val teachAsk = Say("Ooh, this word is tricky! Can you read it slowly for me?", "यह शब्द मुश्किल है! मुझे धीरे से पढ़कर सुनाओगे?")
+    val teachListening = Say("I'm listening…", "मैं सुन रहा हूँ…")
+    val teachLearned = Say("Ollie learned it! Thank you, teacher!", "ऑली ने सीख लिया! धन्यवाद!")
+    val teachNoMic = Say("Tap Hear Hint and we'll say it together.", "\"सुनो\" दबाओ, साथ में बोलेंगे।")
+
+    // Pitch screens
+    val comingSoon = Say("Coming soon", "जल्द आ रहा है")
+
+    /** Every child-facing line, for the copy check. */
+    val all: List<Say> get() = listOf(
+        meetOllie, askName, standTip, homeHello, quickCheckHello, takeYourTime, niceListening, listenAgain,
+        allDone, teachAsk, teachListening, teachLearned, teachNoMic, comingSoon, chooseLanguage,
+    ) + roundIntro.values + promptHindi.values.map { Say(it) }
+}
+
+/** Parent-only copy. "Not a diagnosis" is allowed here and nowhere child-facing. */
+object ParentCopy {
+    const val NOT_A_DIAGNOSIS = "This is not a diagnosis. Talk to a teacher or specialist if you are worried."
+    const val GATE_TITLE = "For grown-ups"
+    const val GATE_HINT = "Grown-ups only. Type the answer."
+    const val GATE_RETRY = "Let's try another one."
+    const val NO_SCREENING_YET = "Play Quick Check together to see strengths and support areas."
+    const val NO_TRICKY_WORDS = "Words your child asks Ollie about will show here."
+    const val DELETE_CONFIRM = "Delete the child's name, Quick Check results and reading history from this phone? This cannot be undone."
+    /** Teacher View badge (Stitch). Grown-up screen only. */
+    const val NON_DIAGNOSTIC_BADGE = "Non-Diagnostic • Shared by Parent"
+    const val PRIVATE_FOOTER = "100% Private • Stored Locally"
+}
