@@ -15,8 +15,8 @@ import kotlin.math.min
  */
 class StrokeFollower(
     strokes: List<StrokeGuide>,
-    private val tolerance: Float = 0.09f,
-    private val startRadius: Float = 0.11f,
+    private val tolerance: Float = 0.14f,
+    private val startRadius: Float = 0.16f,
 ) {
     data class Feedback(
         val onPath: Boolean,
@@ -106,10 +106,19 @@ class StrokeFollower(
         return fb.copy(moved = moved, tick = tick, strokeDone = strokeDone)
     }
 
-    /** Finger lifted. Progress on the current stroke is kept; the child can carry on from there. */
-    fun up() {
+    /**
+     * Finger lifted. Progress on the current stroke is kept; the child can carry on from there.
+     * A stroke that is mostly done (shaky hands stop short) counts as finished.
+     */
+    fun up(): Feedback {
+        val wasEngaged = engaged
         engaged = false
         lastX = Float.NaN; lastY = Float.NaN
+        if (!isComplete && wasEngaged) {
+            val line = lines[strokeIndex]
+            if (progress >= line.length * FORGIVE_END) return finishStroke()
+        }
+        return Feedback(onPath = false)
     }
 
     /** Start the letter again. */
@@ -185,7 +194,9 @@ class StrokeFollower(
 
     companion object {
         /** How far ahead along the stroke the finger may be matched (stops loops jumping to the end). */
-        const val LOOKAHEAD = 0.2f
+        const val LOOKAHEAD = 0.25f
+        /** On lifting, a stroke this far along counts as done. */
+        const val FORGIVE_END = 0.8f
         /** A stroke counts as done this close to its end. */
         const val END_SLACK = 0.035f
         /** A soft haptic tick every so often while the stroke fills. */
