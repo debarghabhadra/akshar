@@ -11,33 +11,68 @@ data class StrokeGuide(val points: List<GuidePoint>) {
 }
 
 /**
- * One Letter Trace card: the child traces [letter]; [lookalike] is shown muted beside it
- * (design: "b vs d"). [sound] is what the speaker says for Hear Sound and when the card is done.
+ * One Letter Trace card: the child traces [letter]. [lookalike] is set only for letters that
+ * children commonly mix up; it is then shown muted beside the letter (design: "b vs d").
+ * [sound] is what the speaker says. [strokes] is empty when we have no stroke-order guide.
  */
 data class TraceCard(
     val letter: String,
-    val lookalike: String,
+    val lookalike: String?,
     val lang: Lang,
     val sound: String,
     val strokes: List<StrokeGuide>,
 )
 
-private fun s(vararg xy: Float) = StrokeGuide(xy.toList().chunked(2).map { GuidePoint(it[0], it[1]) })
+/** The letter sets a child can pick. Labels are short so all four chips fit on a phone. */
+enum class TraceSet(val label: String) {
+    MIXED_UP("Mix-ups"),
+    ENGLISH("a – z"),
+    HINDI_VOWELS("अ – औ"),
+    HINDI_CONSONANTS("क – ज्ञ"),
+}
 
 /**
- * The 8 cards (design: "Card 4 of 8"): letters children commonly mix up. Stroke guides are
- * approximate and only steer the start and direction; coverage is checked on the real glyph.
- * Devanagari: body first, then the head line (shirorekha) left to right, as taught in class 1.
+ * Every letter, with side-by-side look-alikes only for the pairs most often confused.
+ *
+ * English: b/d and p/q are the most common reversals; m/w and n/u are the usual upside-down
+ * ones (Understood.org, "FAQs about reversing letters"). Hindi: the classic look-alike shapes
+ * taught apart in class 1–2: घ/ध, भ/म, ब/व, प/ष, थ/य (they differ by one small stroke or loop).
  */
 object TraceCards {
-    val all: List<TraceCard> = listOf(
-        TraceCard("b", "d", Lang.ENGLISH, "b", listOf(s(0.12f, 0f, 0.12f, 1f), s(0.12f, 0.55f, 0.6f, 0.42f, 0.92f, 0.7f, 0.6f, 0.98f, 0.12f, 0.9f))),
-        TraceCard("d", "b", Lang.ENGLISH, "d", listOf(s(0.88f, 0.55f, 0.4f, 0.42f, 0.08f, 0.7f, 0.4f, 0.98f, 0.88f, 0.9f), s(0.88f, 0f, 0.88f, 1f))),
-        TraceCard("p", "q", Lang.ENGLISH, "p", listOf(s(0.12f, 0f, 0.12f, 1f), s(0.12f, 0.1f, 0.6f, 0f, 0.92f, 0.28f, 0.6f, 0.56f, 0.12f, 0.45f))),
-        TraceCard("q", "p", Lang.ENGLISH, "q", listOf(s(0.88f, 0.1f, 0.4f, 0f, 0.08f, 0.28f, 0.4f, 0.56f, 0.88f, 0.45f), s(0.88f, 0f, 0.88f, 1f))),
-        TraceCard("घ", "ध", Lang.HINDI, "घ", listOf(s(0.15f, 0.2f, 0.3f, 0.55f, 0.55f, 0.4f, 0.75f, 0.2f, 0.75f, 1f), s(0f, 0.04f, 1f, 0.04f))),
-        TraceCard("ध", "घ", Lang.HINDI, "ध", listOf(s(0.2f, 0.12f, 0.15f, 0.5f, 0.5f, 0.55f, 0.75f, 0.35f, 0.75f, 1f), s(0.2f, 0.04f, 0.6f, 0.04f))),
-        TraceCard("ब", "व", Lang.HINDI, "ब", listOf(s(0.1f, 0.2f, 0.2f, 0.75f, 0.55f, 0.55f, 0.72f, 0.3f, 0.72f, 0.1f, 0.72f, 1f), s(0f, 0.04f, 1f, 0.04f))),
-        TraceCard("भ", "म", Lang.HINDI, "भ", listOf(s(0.15f, 0.2f, 0.25f, 0.6f, 0.5f, 0.45f, 0.7f, 0.2f, 0.7f, 1f), s(0f, 0.04f, 1f, 0.04f))),
+    /** Look-alike pairs, both ways round. */
+    val lookalikes: Map<String, String> = listOf(
+        "b" to "d", "p" to "q", "m" to "w", "n" to "u",
+        "घ" to "ध", "भ" to "म", "ब" to "व", "प" to "ष", "थ" to "य",
+    ).flatMap { (a, b) -> listOf(a to b, b to a) }.toMap()
+
+    private val englishLetters = ('a'..'z').map { it.toString() }
+    private val hindiVowels = listOf("अ", "आ", "इ", "ई", "उ", "ऊ", "ऋ", "ए", "ऐ", "ओ", "औ")
+    private val hindiConsonants = listOf(
+        "क", "ख", "ग", "घ", "ङ", "च", "छ", "ज", "झ", "ञ",
+        "ट", "ठ", "ड", "ढ", "ण", "त", "थ", "द", "ध", "न",
+        "प", "फ", "ब", "भ", "म", "य", "र", "ल", "व",
+        "श", "ष", "स", "ह", "क्ष", "त्र", "ज्ञ",
     )
+
+    private fun card(letter: String, lang: Lang) =
+        TraceCard(letter, lookalikes[letter], lang, letter, TraceGuides.forLetter(letter))
+
+    val english: List<TraceCard> = englishLetters.map { card(it, Lang.ENGLISH) }
+    val hindiVowelCards: List<TraceCard> = hindiVowels.map { card(it, Lang.HINDI) }
+    val hindiConsonantCards: List<TraceCard> = hindiConsonants.map { card(it, Lang.HINDI) }
+
+    /** Only the mixed-up letters, each pair next to each other (b, d, p, q, …). */
+    val mixedUp: List<TraceCard> =
+        (english + hindiConsonantCards).filter { it.lookalike != null }
+            .sortedBy { c -> listOf("b", "d", "p", "q", "m", "w", "n", "u", "घ", "ध", "भ", "म", "ब", "व", "प", "ष", "थ", "य").indexOf(c.letter) }
+
+    fun forSet(set: TraceSet): List<TraceCard> = when (set) {
+        TraceSet.MIXED_UP -> mixedUp
+        TraceSet.ENGLISH -> english
+        TraceSet.HINDI_VOWELS -> hindiVowelCards
+        TraceSet.HINDI_CONSONANTS -> hindiConsonantCards
+    }
+
+    /** The default set (kept for older callers). */
+    val all: List<TraceCard> get() = mixedUp
 }

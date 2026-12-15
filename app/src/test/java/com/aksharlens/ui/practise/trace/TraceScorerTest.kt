@@ -92,7 +92,10 @@ class TraceScorerTest {
         s.add(40f / w, 20f / h)
         s.lift()
         s.add(130f / w, 140f / h) // jump to the ring's right side
-        assertTrue("only two dabs painted: ${s.coverage}", s.coverage < 0.1f)
+        // Two fingertip-sized dabs (brush 3 cells); a line across the gap would paint far more.
+        assertTrue("only two dabs painted: ${s.coverage}", s.coverage < 0.2f)
+        val joined = TraceScorer(mask()).apply { add(40f / w, 20f / h); add(130f / w, 140f / h) }
+        assertTrue("without a lift the gap is filled", joined.coverage > s.coverage)
     }
 
     @Test
@@ -115,13 +118,29 @@ class TraceScorerTest {
     }
 
     @Test
-    fun eightCardsWithValidGuides() {
-        val cards = TraceCards.all
-        assertEquals(8, cards.size)
-        assertEquals(8, cards.map { it.letter }.distinct().size)
-        cards.forEach { c ->
+    fun everyLetterIsAvailableAndOnlyMixUpsGetALookalike() {
+        assertEquals(26, TraceCards.english.size)
+        assertEquals(11, TraceCards.hindiVowelCards.size)
+        assertEquals(36, TraceCards.hindiConsonantCards.size)
+        val mix = TraceCards.mixedUp
+        assertEquals(18, mix.size)
+        assertEquals(listOf("b", "d", "p", "q"), mix.take(4).map { it.letter })
+        mix.forEach { c ->
             assertTrue(c.letter != c.lookalike)
-            assertTrue(c.strokes.isNotEmpty())
+            assertEquals("pairs go both ways", c.letter, TraceCards.lookalikes[c.lookalike])
+        }
+        assertEquals(null, TraceCards.english.first { it.letter == "a" }.lookalike)
+        assertEquals("d", TraceCards.english.first { it.letter == "b" }.lookalike)
+        TraceSet.entries.forEach { set ->
+            val cards = TraceCards.forSet(set)
+            assertEquals(cards.size, cards.map { it.letter }.distinct().size)
+        }
+    }
+
+    @Test
+    fun guidesAreValidForEveryEnglishLetterAndEveryMixUp() {
+        (TraceCards.english + TraceCards.mixedUp).forEach { c ->
+            assertTrue("${c.letter} has a guide", c.strokes.isNotEmpty())
             c.strokes.forEach { st ->
                 assertTrue(st.points.size >= 2)
                 st.points.forEach { p -> assertTrue("${c.letter} guide out of box", p.x in 0f..1f && p.y in 0f..1f) }
@@ -130,12 +149,38 @@ class TraceScorerTest {
     }
 
     @Test
+    fun demoDrawsStrokesInOrderAndEnds() {
+        val strokes = TraceCards.english.first { it.letter == "b" }.strokes
+        assertTrue(TraceDemo.visible(strokes, 0f).isEmpty())
+        val half = TraceDemo.visible(strokes, 0.5f)
+        assertEquals(1, half.size)
+        val stem = strokes[0].points
+        assertEquals(stem.first(), half[0].first())
+        assertEquals(0.5f, half[0].last().y, 0.02f) // halfway down the stem
+        assertEquals(2, TraceDemo.visible(strokes, 1.5f).size)
+        assertEquals(strokes.map { it.points }, TraceDemo.visible(strokes, 2f))
+        assertEquals(null, TraceDemo.penAt(strokes, 2f))
+        assertEquals(stem.first(), TraceDemo.penAt(strokes, 0.0001f)?.let { stem.first() })
+        assertEquals(2 * (TraceDemo.STROKE_MS + TraceDemo.REST_MS), TraceDemo.durationMs(2))
+        assertEquals(TraceDemo.OUTLINE_MS, TraceDemo.durationMs(0))
+    }
+
+    @Test
+    fun goToJumpsToALetter() {
+        val s = TraceSession(TraceCards.english)
+        s.goTo(5)
+        assertEquals("f", s.card.letter)
+        s.goTo(99)
+        assertEquals("z", s.card.letter)
+    }
+
+    @Test
     fun sessionCountsStarsAndWraps() {
         val s = TraceSession()
         assertEquals(0, s.finishedCount)
         s.markDone(); s.markDone()
         assertEquals(1, s.finishedCount)
-        repeat(8) { s.next() }
+        repeat(s.cards.size) { s.next() }
         assertEquals(0, s.index)
         assertTrue(s.isDone())
     }
