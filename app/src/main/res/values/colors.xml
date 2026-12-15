@@ -1,4 +1,5 @@
 <resources>
     <color name="warm_cream">#FAF7F0</color>
-    <color name="calm_teal">#1D7A74</color>
+    <!-- Launcher icon background: the cream around Ollie in ollie_owl.png. -->
+    <color name="ollie_icon_bg">#F8F2E7</color>
 </resources>
