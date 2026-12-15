@@ -107,7 +107,9 @@ class LensPipeline(
                     val t = r.transform
                     setTransform(PageTransform(transform.dx + a * (t.dx - transform.dx), transform.dy + a * (t.dy - transform.dy)))
                 }
-                PageTracker.Result.Lost -> if (lostSince == null) lostSince = nowMs
+                // A hand over the page is the usual reason tracking fails. The book is still
+                // where it was, so keep the last position instead of hiding the highlight.
+                PageTracker.Result.Lost -> if (finger == null && lostSince == null) lostSince = nowMs
                 PageTracker.Result.NoKeyframe -> Unit
             }
         }

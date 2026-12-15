@@ -179,7 +179,8 @@ class LensPipelineTest {
             t += 33
         }
         assertNull(askedAgain)
-        assertEquals(LensStatus.PAGE_LOST, p.state.status)
+        // The hand over the page is what breaks tracking: keep the page and its highlight.
+        assertEquals(LensStatus.TRACKING, p.state.status)
         // Hand leaves (past the 400 ms hold): now it reads the page again.
         p.onFinger(null, t)
         p.onFinger(null, t + 450)

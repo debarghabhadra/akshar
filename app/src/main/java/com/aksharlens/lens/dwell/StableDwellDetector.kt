@@ -20,8 +20,8 @@ import kotlin.math.abs
  */
 class StableDwellDetector(
     override val dwellMs: Long = DwellDetector.DEFAULT_DWELL_MS,
-    private val jitterTolerance: Float = 0.04f,
-    private val maxDropoutMs: Long = 200L,
+    private val jitterTolerance: Float = 0.06f,
+    private val maxDropoutMs: Long = 300L,
 ) : DwellDetector {
 
     private var word: WordBox? = null
