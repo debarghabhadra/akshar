@@ -13,7 +13,7 @@ class TraceScorer(
     private val config: Config = Config(),
 ) {
     data class Config(
-        val brushCells: Int = 2,          // cells around the fingertip counted as covered
+        val brushCells: Int = 3,          // cells around the fingertip counted as covered (a fingertip is ~10 cells wide)
         val onLetterTolerance: Int = 1,   // cells of slack for "on the letter"
         val completeCoverage: Float = 0.7f,
         val tickSpacing: Float = 0.05f,   // normalised distance on the letter between haptic ticks
@@ -105,7 +105,7 @@ class TraceScorer(
     }
 }
 
-/** Progress through the 8 cards. Stars count finished cards; there is no score. */
+/** Progress through one set of cards. Stars count finished cards; there is no score. */
 class TraceSession(val cards: List<TraceCard> = TraceCards.all) {
     var index: Int = 0
         private set
@@ -120,6 +120,11 @@ class TraceSession(val cards: List<TraceCard> = TraceCards.all) {
     }
 
     fun isDone(i: Int = index) = i in done
+
+    /** Jump straight to card [i] (the letter strip). */
+    fun goTo(i: Int) {
+        index = i.coerceIn(0, cards.size - 1)
+    }
 
     /** Next card, wrapping to the first after the last. */
     fun next() {
