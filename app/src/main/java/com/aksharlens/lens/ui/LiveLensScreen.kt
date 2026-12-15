@@ -165,11 +165,13 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     LaunchedEffect(engine) {
         engine.dwellEvents.collect { e -> if (e is DwellEvent.Completed) decode(e.word, "dwell") }
     }
-    // Hide the popover when the finger moves to another line.
-    LaunchedEffect(state.activeLine?.index) {
-        val shown = decoded
+    // Hide the card as soon as the finger points at another word, so an old word never
+    // stays up while the child is already on the next one.
+    LaunchedEffect(state.focusedWord?.id, state.activeLine?.index) {
+        val shown = decoded ?: return@LaunchedEffect
+        val word = state.focusedWord
         val line = state.activeLine
-        if (shown != null && line != null && shown.first.lineIndex != line.index) decoded = null
+        if ((word != null && word.id != shown.first.id) || (line != null && shown.first.lineIndex != line.index)) decoded = null
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(AksharColors.CameraScrim)) {
