@@ -42,14 +42,14 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 
 | # | Task | Acceptance criteria |
 |---|---|---|
-| B1 | `DevanagariAksharaSplitter` (`language/akshara`) + tests | Splits per Unicode: C(+nukta)(+्C)*(+matra)(+ं/ँ/ः); independent vowels; final halant; ZWJ/ZWNJ ignored; strips । and punctuation. Golden list (TESTING §1.1) 100 % pass. |
-| B2 | Romanisation for the phonetic line | `कि→ki`, `ता→taa`, `ब→b` (word-final schwa deletion), `क्ष→ksh`, `ज्ञ→gy`. Output like design: `ki • taa • b`. |
-| B3 | `HeuristicEnglishSyllableSplitter` (`language/syllable`) + tests | Vowel-group heuristic, silent-e, -le, common prefixes/suffixes (re-, -ing, -ed, -tion), exception map. ≥ 90 % of the golden list (TESTING §1.2). |
-| B4 | `MatraWordDecoder` (`language/matra`) | Detects script; builds `DecodedWord` with Glyphs: consonant/conjunct + matra apart, `colourSlot` per akshara, `writtenIndex`/`spokenIndex` (ि written first), modifiers as MODIFIER. Same output as `FakeWordDecoder.KITAAB` for किताब (test it). |
-| B5 | `MatraBreakdownCard` body | 44 dp blocks, `MatraSpec` colours, dashed outline for CONJUNCT, staggered 60 ms entry, ि slide ≤ 400 ms + caption "written first, said after", reduced-motion respected, tap block → `onSpeakGlyph`. Signature unchanged. |
-| B6 | `AndroidTtsSpeaker` (`language/speech`) | hi-IN / en-IN voices, rate 0.8, `speakParts` with gaps, status `VOICE_MISSING` when a voice isn't installed (no crash), works in airplane mode with pre-installed voices. |
-| B7 | Voice check helper | Function used by Track C's parent area: lists installed hi-IN / en-IN voices and opens TTS settings to install. |
-| B8 (stretch) | `OfflineReadAloudChecker` (`language/readaloud`) | `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE`, expected-word match after normalisation (strip matras' nukta variants, case), returns MATCHED/CLOSE/TRY_AGAIN/NOTHING_HEARD/UNAVAILABLE. Never "wrong". |
+| B1 ✅ | `DevanagariAksharaSplitter` (`language/akshara`) + tests | Splits per Unicode: C(+nukta)(+्C)*(+matra)(+ं/ँ/ः); independent vowels; final halant; ZWJ/ZWNJ ignored; strips । and punctuation. Golden list (TESTING §1.1) 100 % pass. |
+| B2 ✅ | Romanisation for the phonetic line | `कि→ki`, `ता→taa`, `ब→b` (word-final schwa deletion), `क्ष→ksh`, `ज्ञ→gy`. Output like design: `ki • taa • b`. |
+| B3 ✅ | `HeuristicEnglishSyllableSplitter` (`language/syllable`) + tests | Vowel-group heuristic, silent-e, -le, common prefixes/suffixes (re-, -ing, -ed, -tion), exception map. ≥ 90 % of the golden list (TESTING §1.2). |
+| B4 ✅ | `MatraWordDecoder` (`language/matra`) | Detects script; builds `DecodedWord` with Glyphs: consonant/conjunct + matra apart, `colourSlot` per akshara, `writtenIndex`/`spokenIndex` (ि written first), modifiers as MODIFIER. Same output as `FakeWordDecoder.KITAAB` for किताब (test it). |
+| B5 ✅ | `MatraBreakdownCard` body | 44 dp blocks, `MatraSpec` colours, dashed outline for CONJUNCT, staggered 60 ms entry, ि slide ≤ 400 ms + caption "written first, said after", reduced-motion respected, tap block → `onSpeakGlyph`. Signature unchanged. |
+| B6 ✅ | `AndroidTtsSpeaker` (`language/speech`) | hi-IN / en-IN voices, rate 0.8, `speakParts` with gaps, status `VOICE_MISSING` when a voice isn't installed (no crash), works in airplane mode with pre-installed voices. |
+| B7 ✅ | Voice check helper | Function used by Track C's parent area: lists installed hi-IN / en-IN voices and opens TTS settings to install. |
+| B8 (stretch) ✅ | `OfflineReadAloudChecker` (`language/readaloud`) | `SpeechRecognizer` with `EXTRA_PREFER_OFFLINE`, expected-word match after normalisation (strip matras' nukta variants, case), returns MATCHED/CLOSE/TRY_AGAIN/NOTHING_HEARD/UNAVAILABLE. Never "wrong". |
 
 **Milestones**
 - **H5:** B1, B3, B4 done with tests green; `LanguageModule.wordDecoder()` returns the real decoder; B6 speaking on a phone.
