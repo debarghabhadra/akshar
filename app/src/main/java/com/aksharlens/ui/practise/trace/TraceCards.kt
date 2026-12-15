@@ -65,6 +65,9 @@ object TraceCards {
         TraceSet.HINDI_CONSONANTS -> hindiConsonantCards
     }
 
+    /** The card for any letter (used by lessons). */
+    fun forLetter(letter: String, lang: Lang): TraceCard = (english + hindiVowelCards + hindiConsonantCards).firstOrNull { it.letter == letter } ?: card(letter, lang)
+
     /** The default set (kept for older callers). */
     val all: List<TraceCard> get() = mixedUp
 }

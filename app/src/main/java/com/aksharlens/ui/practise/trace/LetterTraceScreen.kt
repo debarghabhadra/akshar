@@ -82,6 +82,7 @@ import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
 import com.aksharlens.data.progress.Signals
+import com.aksharlens.data.progress.Outcome
 import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.practise.CountPracticeTime
@@ -96,13 +97,22 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
+    AksharScreen { LetterTraceContent(graph, onBack, lesson = null) }
+}
+
+/** One letter inside a "Today with Ollie" lesson: no set chips or letter strip; Continue reports how it went. */
+data class TraceLesson(val card: TraceCard, val easier: Boolean, val onFinish: (Outcome) -> Unit)
+
+@Composable
+fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?) {
     var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
     val sessions = remember { mutableMapOf<TraceSet, TraceSession>() }
-    val session = sessions.getOrPut(set) { TraceSession(TraceCards.forSet(set)) }
+    val session = if (lesson != null) remember(lesson.card) { TraceSession(listOf(lesson.card)) }
+    else sessions.getOrPut(set) { TraceSession(TraceCards.forSet(set)) }
     var cardIndex by remember(set) { mutableIntStateOf(session.index) }
     var stars by remember(set) { mutableIntStateOf(session.finishedCount) }
     val card = session.cards[cardIndex]
-    val key = set to cardIndex
+    val key: Any = if (lesson != null) lesson.card else set to cardIndex
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -120,7 +130,8 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
     val strokes = remember(key) { mutableListOf<MutableList<Offset>>() }
     var redraw by remember { mutableIntStateOf(0) }
     var done by remember(key) { mutableStateOf(session.isDone(cardIndex)) }
-    var hint by remember(key) { mutableStateOf<String?>(null) }
+    var hint by remember(key) { mutableStateOf<String?>(if (lesson?.easier == true && card.strokes.isNotEmpty()) "Start at the green dot and follow the arrows." else null) }
+    var lastOutcome by remember(key) { mutableStateOf<Outcome?>(null) }
 
     // What we remember about this card for the skill memory (never shown to the child).
     val memory = remember { SkillMemory.get(context) }
@@ -133,10 +144,12 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
         if (recorded || onSamples + offSamples < 5) return
         recorded = true
         val total = (onSamples + offSamples).coerceAtLeast(1)
-        memory.recordAll(Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), scorer?.coverage ?: 0f))
+        val signals = Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), scorer?.coverage ?: 0f)
+        lastOutcome = signals.first().outcome
+        memory.recordAll(signals)
     }
     DisposableEffect(key) { onDispose { saveToMemory(completed = false) } }
-    CountPracticeTime()
+    if (lesson == null) CountPracticeTime()
 
     // "Watch me" animation: progress runs 0..strokes (or 0..1 for the outline animation).
     val demoEnd = if (card.strokes.isEmpty()) 1f else card.strokes.size.toFloat()
@@ -175,17 +188,17 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
         }
     }
 
-    AksharScreen {
+    run {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().then(if (lesson == null) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier),
             verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopBar("Letter Trace", onBack) {
+            if (lesson == null) TopBar("Letter Trace", onBack) {
                 Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
             // Letter sets.
-            Row(
+            if (lesson == null) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -196,11 +209,13 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                     )
                 }
             }
-            LetterStrip(session, cardIndex, stars) { i ->
-                session.goTo(i)
-                cardIndex = session.index
+            if (lesson == null) {
+                LetterStrip(session, cardIndex, stars) { i ->
+                    session.goTo(i)
+                    cardIndex = session.index
+                }
+                StepProgress((cardIndex + 1f) / session.cards.size, Modifier.fillMaxWidth())
             }
-            StepProgress((cardIndex + 1f) / session.cards.size, Modifier.fillMaxWidth())
             card.lookalike?.let { other ->
                 PillBadge("${card.letter}  vs  $other", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
             }
@@ -363,7 +378,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
             }
 
-            PillBadge("(( )) Haptic Pulse Active", container = AksharColors.PrimarySoft, content = AksharColors.Primary)
+            if (lesson == null) PillBadge("(( )) Haptic Pulse Active", container = AksharColors.PrimarySoft, content = AksharColors.Primary)
 
             when {
                 done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
@@ -374,7 +389,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
 
             AksharCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lesson == null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Practice: $stars/${session.cards.size} letters", style = AksharType.LabelLg, color = AksharColors.TextPrimary, modifier = Modifier.weight(1f))
                         Icon(Icons.Filled.Star, contentDescription = null, tint = if (stars > 0) AksharColors.Secondary else AksharColors.SurfaceBorder, modifier = Modifier.size(18.dp))
                     }
@@ -397,7 +412,12 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                             hint = null
                             redraw++
                         }, Modifier.weight(1f), ButtonStyle.Outlined)
-                        AksharButton("Next", {
+                        if (lesson != null) {
+                            AksharButton(if (done) "Continue" else "Skip for now", {
+                                saveToMemory(completed = done)
+                                lesson.onFinish(lastOutcome ?: if (done) Outcome.EASY else Outcome.HELPED)
+                            }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
+                        } else AksharButton("Next", {
                             session.next()
                             cardIndex = session.index
                         }, Modifier.weight(1f))
