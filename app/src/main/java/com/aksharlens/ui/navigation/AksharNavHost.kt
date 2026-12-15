@@ -64,6 +64,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onQuickCheck = { nav.navigate(Routes.QUICK_CHECK) },
                 onPractise = { nav.navigate(Routes.PRACTISE) },
                 onParent = { nav.navigate(Routes.PARENT_GATE) },
+                onToday = { nav.navigate(Routes.TODAY) },
             )
         }
         composable(Routes.LIVE_LENS) { LiveLensScreen(graph = graph, onExit = back) }
@@ -82,6 +83,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onMyStory = { nav.navigate(Routes.MY_STORY) },
                 onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
                 onSilentReading = { nav.navigate(Routes.SILENT_READING) },
+                onToday = { nav.navigate(Routes.TODAY) },
             )
         }
         composable(Routes.PARENT_GATE) {
@@ -107,5 +109,6 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) }
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
         composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
+        composable(Routes.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) }
     }
 }

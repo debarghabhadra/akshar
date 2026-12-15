@@ -1,6 +1,8 @@
 package com.aksharlens.ui.pitch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,14 +56,39 @@ fun PractiseHubScreen(
     onMyStory: () -> Unit,
     onTeachOllie: () -> Unit,
     onSilentReading: () -> Unit,
+    onToday: () -> Unit = {},
 ) {
     AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Practise", onBack)
+            TodayCard(onToday)
+            Text("Or pick a game", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
             HubRow("Letter Trace", "Every letter, with look-alikes", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
             HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
+        }
+    }
+}
+
+/** "Today with Ollie": the adaptive lesson, on top of the hub (free play stays below). */
+@Composable
+fun TodayCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp)
+            .clip(Shapes.Lg)
+            .background(AksharColors.Primary)
+            .clickable(onClick = onClick)
+            .padding(Spacing.CardPaddingLg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        com.aksharlens.ui.components.Ollie(56.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Today with Ollie", style = AksharType.HeadlineMd, color = AksharColors.OnPrimary)
+            Text("A few short games picked just for you", style = AksharType.LabelLg, color = AksharColors.PrimarySoft)
         }
     }
 }
