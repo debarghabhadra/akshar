@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -134,7 +134,7 @@ fun PillBadge(
 }
 
 @Composable
-fun OfflineBadge(text: String = "Offline • On-Device Private", modifier: Modifier = Modifier) =
+fun OfflineBadge(modifier: Modifier = Modifier, text: String = "Offline • On-Device Private") =
     PillBadge(text, modifier, icon = Icons.Filled.AirplanemodeActive)
 
 /** Full-width 14dp-radius button. Amber = primary CTA, outlined = secondary. */
