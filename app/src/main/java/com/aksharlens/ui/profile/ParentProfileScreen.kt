@@ -77,6 +77,7 @@ fun ParentProfileScreen(
     onTeacherView: () -> Unit,
     onSettings: () -> Unit,
     onDeleted: () -> Unit,
+    onProgress: () -> Unit = {},
 ) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -92,12 +93,18 @@ fun ParentProfileScreen(
         ) {
             TopBar("Parent Reading Profile", onBack)
             OfflineBadge()
+            val memory = remember { com.aksharlens.data.progress.SkillMemory.get(context) }
+            val skills by memory.skills.collectAsState()
+            val report = remember(skills, profile) {
+                com.aksharlens.data.progress.ParentReportBuilder.build(skills, memory.days.value, profile?.trickyWords.orEmpty(), System.currentTimeMillis())
+            }
+            ProgressTeaser(report, onProgress)
             val p = profile
             if (p == null) {
                 Text("No reading profile on this phone yet.", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
             } else {
                 SummaryCard(p)
-                QrCard(graph.teacherCardEncoder.encode(graph.teacherCardEncoder.toCard(p)))
+                QrCard(graph.teacherCardEncoder.encode(graph.teacherCardEncoder.toCard(p).let { c -> c.copy(tips = com.aksharlens.data.progress.TeacherCardExtras.tips(report, c.tips)) }))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 AksharButton("Export PDF", { pdfTapped = true }, Modifier.weight(1f), ButtonStyle.OutlinedAmber)
@@ -216,6 +223,26 @@ private fun QrCard(text: String) {
                 color = AksharColors.TextSecondary,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+/** Top of the profile: the one or two biggest support areas, and the way into the full Progress page. */
+@Composable
+private fun ProgressTeaser(report: com.aksharlens.data.progress.ParentReport, onOpen: () -> Unit) {
+    AksharCard(Modifier.fillMaxWidth().clip(Shapes.Lg).clickable(onClick = onOpen)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Progress and support", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+            val lines = report.support.take(2).map { it.title }
+            Text(
+                when {
+                    !report.hasData -> "Fills in as your child practises. See how it works."
+                    lines.isEmpty() -> "Nothing needs extra support right now. See area by area."
+                    else -> "Needs more support: " + lines.joinToString("; ")
+                },
+                style = AksharType.BodyMd, color = AksharColors.TextSecondary,
+            )
+            Text("Open progress  ›", style = AksharType.LabelLg, color = AksharColors.Primary)
         }
     }
 }
