@@ -8,6 +8,7 @@ data class PxRect(val left: Float, val top: Float, val right: Float, val bottom:
     val width get() = right - left
     val height get() = bottom - top
     val centerX get() = (left + right) / 2f
+    val centerY get() = (top + bottom) / 2f
     fun inset(d: Float) = PxRect(left - d, top - d, right + d, bottom + d)
 }
 
@@ -55,15 +56,41 @@ class ImageToViewMapper(
 
 object PopoverPlacement {
     /**
-     * Top-left of a popover of size [w]x[h] anchored above [anchor] with a [gap], kept fully
-     * on-screen inside [margin]. If there is no room above, it goes below the anchor.
+     * Top-left of a popover of size [w]x[h] for the word at [anchor], kept fully on-screen
+     * inside [margin] (and below [topInset]). Tried in order: above the word, beside it, below
+     * it, at the top of the screen. A place that would cover [avoid] (the fingertip and the
+     * finger under it) is skipped, so the card never hides the child's finger.
      */
-    fun place(anchor: PxRect, w: Float, h: Float, viewW: Float, viewH: Float, gap: Float, margin: Float, topInset: Float = 0f): PxPoint {
-        val x = (anchor.centerX - w / 2f).coerceIn(margin, maxOf(margin, viewW - w - margin))
+    fun place(
+        anchor: PxRect,
+        w: Float,
+        h: Float,
+        viewW: Float,
+        viewH: Float,
+        gap: Float,
+        margin: Float,
+        topInset: Float = 0f,
+        avoid: PxRect? = null,
+    ): PxPoint {
+        val minY = margin + topInset
+        val maxY = maxOf(minY, viewH - h - margin)
+        val centredX = (anchor.centerX - w / 2f).coerceIn(margin, maxOf(margin, viewW - w - margin))
+        val sideY = ((anchor.top + anchor.bottom) / 2f - h / 2f).coerceIn(minY, maxY)
+        fun clear(x: Float, y: Float) = avoid == null || !overlaps(PxRect(x, y, x + w, y + h), avoid)
+
         val above = anchor.top - gap - h
-        val y = if (above >= margin + topInset) above else {
-            (anchor.bottom + gap).coerceAtMost(maxOf(margin + topInset, viewH - h - margin))
-        }
-        return PxPoint(x, y)
+        if (above >= minY && clear(centredX, above)) return PxPoint(centredX, above)
+        val right = anchor.right + gap
+        if (right + w <= viewW - margin && clear(right, sideY)) return PxPoint(right, sideY)
+        val left = anchor.left - gap - w
+        if (left >= margin && clear(left, sideY)) return PxPoint(left, sideY)
+        val below = (anchor.bottom + gap).coerceAtMost(maxY)
+        if (below >= anchor.bottom && clear(centredX, below)) return PxPoint(centredX, below)
+        if (clear(centredX, minY)) return PxPoint(centredX, minY)
+        // Nothing near the word is clear: the far end of the screen from the finger.
+        return PxPoint(centredX, if (avoid != null && avoid.centerY < viewH / 2f) maxY else minY)
     }
+
+    private fun overlaps(a: PxRect, b: PxRect) =
+        a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
