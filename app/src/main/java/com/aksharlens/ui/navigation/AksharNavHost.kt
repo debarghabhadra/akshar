@@ -23,7 +23,7 @@ import com.aksharlens.ui.home.HomeScreen
 import com.aksharlens.ui.settings.ParentSettingsScreen
 import com.aksharlens.ui.onboarding.OnboardingScreen
 import com.aksharlens.ui.parent.ParentGateScreen
-import com.aksharlens.ui.pitch.LetterTraceScreen
+import com.aksharlens.ui.practise.trace.LetterTraceScreen
 import com.aksharlens.ui.pitch.MyStoryScreen
 import com.aksharlens.ui.pitch.PractiseHubScreen
 import com.aksharlens.ui.pitch.SilentReadingScreen
@@ -104,7 +104,7 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back) }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
         composable(Routes.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) }
-        composable(Routes.LETTER_TRACE) { LetterTraceScreen(onBack = back) }
+        composable(Routes.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) }
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
         composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
     }
