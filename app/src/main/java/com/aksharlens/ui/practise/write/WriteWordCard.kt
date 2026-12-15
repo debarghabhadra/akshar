@@ -90,7 +90,17 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
         recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
     }
 
+    // Hindi: the offline reader cannot tell aksharas apart reliably (tested on real writing,
+    // 2026-12-15), so the child compares their writing with Ollie's and says if it matches.
+    var selfCheck by remember(word) { mutableStateOf(false) }
+
     fun finish() {
+        if (hindi) {
+            selfCheck = true
+            DevLog.i("ui", "write what you hear: ${units.size} boxes, Hindi self check")
+            hear()
+            return
+        }
         val rec = recognizer
         val read: List<String?> = boxes.mapIndexed { i, strokes ->
             val expected = units.getOrNull(i)
@@ -98,6 +108,7 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
             val r = rec.recognise(strokes, WriteCandidates.forUnit(expected ?: "", hindi).takeIf { hindi }, expected)
             if (r.sure) r.best else null
         }
+        // Not sure but closest to the meant letter: counted as meant, never learned from.
         // Learn this child's handwriting from letters read clearly as the one they meant.
         val ink = WritingModels.personal(context)
         boxes.forEachIndexed { i, strokes -> if (read.getOrNull(i) != null && read[i] == units.getOrNull(i)) ink.add(units[i], strokes) }
@@ -130,7 +141,7 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
         // The child's boxes so far (small), then Ollie's neat version once done.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
             units.indices.forEach { i ->
-                val active = result == null && i == boxes.size
+                val active = result == null && !selfCheck && i == boxes.size
                 Box(
                     Modifier.size(52.dp).clip(Shapes.Sm)
                         .background(AksharColors.Surface)
@@ -139,7 +150,25 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
             }
         }
         val done = result
-        if (done != null) {
+        if (selfCheck) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                units.forEach { u ->
+                    Box(Modifier.size(width = 52.dp, height = 64.dp), contentAlignment = Alignment.Center) {
+                        Text(u, style = AksharType.ReadingWord, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AksharButton("Not quite", {
+                    onDone(WriteResult(Outcome.HELPED, null, emptyList()))
+                }, Modifier.weight(1f), ButtonStyle.Outlined)
+                AksharButton("Yes, it matches", {
+                    val check = WordCheck(word, word, WordCheck.Status.SAME)
+                    onDone(WriteResult(if (replays == 0 && !easier) Outcome.OK else Outcome.HELPED, check, Signals.writing(listOf(check), dictation = true)))
+                }, Modifier.weight(1f))
+            }
+        } else if (done != null) {
             val (read, check, signals) = done
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                 units.forEachIndexed { i, u ->
