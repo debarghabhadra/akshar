@@ -98,8 +98,9 @@ class LensPipeline(
         stillSince = if (still) (stillSince ?: nowMs) else null
         prevFrame = frame
 
-        // Page tracking (skipped while locked: the overlay stays exactly where it is).
-        if (refPage != null && !locked && tracker.hasKeyframe) {
+        // Page tracking, also while locked: Lock Page only stops re-reading the page; the
+        // highlight still follows the book (or a hand-held phone) as it shifts.
+        if (refPage != null && tracker.hasKeyframe) {
             when (val r = tracker.track(frame)) {
                 is PageTracker.Result.Tracked -> {
                     lostSince = null
@@ -107,7 +108,10 @@ class LensPipeline(
                     val t = r.transform
                     setTransform(PageTransform(transform.dx + a * (t.dx - transform.dx), transform.dy + a * (t.dy - transform.dy)))
                 }
-                PageTracker.Result.Lost -> if (lostSince == null) lostSince = nowMs
+                // A hand over the page is the usual reason tracking fails. The book is still
+                // where it was, so keep the last position instead of hiding the highlight.
+                // Locked: never "lost" (there is no re-read); keep the last position.
+                PageTracker.Result.Lost -> if (!locked && finger == null && lostSince == null) lostSince = nowMs
                 PageTracker.Result.NoKeyframe -> Unit
             }
         }

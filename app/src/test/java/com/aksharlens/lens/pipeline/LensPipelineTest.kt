@@ -131,6 +131,19 @@ class LensPipelineTest {
     }
 
     @Test
+    fun lockedPageStillFollowsTheBookWhenItShifts() {
+        // A hand-held phone or a nudged book: the highlight moves with the page, no re-read.
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        p.onOcrResult(page, pageFrame(), asked)
+        p.setLocked(true, asked)
+        assertNull(feed(p, asked + 33, asked + 1_000) { pageFrame(shift = 3) })
+        assertEquals(3f / 120f, p.pageTransform.dx, 0.004f)
+        assertEquals(page.lines[0].box.left + 3f / 120f, p.state.page!!.lines[0].box.left, 0.004f)
+    }
+
+    @Test
     fun unlockingRescans() {
         val p = pipeline()
         val asked = feed(p, 0, 1_000)!!
@@ -179,10 +192,11 @@ class LensPipelineTest {
             t += 33
         }
         assertNull(askedAgain)
-        assertEquals(LensStatus.PAGE_LOST, p.state.status)
-        // Hand leaves (past the 200 ms hold): now it reads the page again.
+        // The hand over the page is what breaks tracking: keep the page and its highlight.
+        assertEquals(LensStatus.TRACKING, p.state.status)
+        // Hand leaves (past the 400 ms hold): now it reads the page again.
         p.onFinger(null, t)
-        p.onFinger(null, t + 250)
-        assertNotNull(feed(p, t + 283, t + 1_500) { pageFrame(seed = 99) })
+        p.onFinger(null, t + 450)
+        assertNotNull(feed(p, t + 483, t + 1_700) { pageFrame(seed = 99) })
     }
 }

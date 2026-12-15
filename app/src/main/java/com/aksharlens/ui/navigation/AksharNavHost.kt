@@ -37,9 +37,16 @@ import com.aksharlens.ui.teacher.TeacherCardScreen
 fun AksharNavHost(graph: AppGraph) {
     // Decide the first screen once: onboarding only when no child is saved on this phone.
     var start by remember { mutableStateOf<String?>(null) }
+    var hasChild by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val child = graph.profileRepository.observeChild().first()
-        start = if (child == null) Routes.ONBOARDING else Routes.HOME
+        hasChild = child != null
+        val chosen = com.aksharlens.data.settings.LocalSettings.get(graph.app).appLanguage.value != null
+        start = when {
+            !chosen -> Routes.LANGUAGE
+            child == null -> Routes.ONBOARDING
+            else -> Routes.HOME
+        }
         DevLog.i("ui", "start at $start")
     }
     val startDestination = start
@@ -52,6 +59,12 @@ fun AksharNavHost(graph: AppGraph) {
     val back: () -> Unit = { nav.popBackStack() }
 
     NavHost(navController = nav, startDestination = startDestination) {
+        composable(Routes.LANGUAGE) {
+            com.aksharlens.ui.onboarding.LanguageChoiceScreen(graph, onDone = {
+                val next = if (hasChild) Routes.HOME else Routes.ONBOARDING
+                nav.navigate(next) { popUpTo(Routes.LANGUAGE) { inclusive = true } }
+            })
+        }
         composable(Routes.ONBOARDING) {
             OnboardingScreen(graph, onDone = {
                 nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }

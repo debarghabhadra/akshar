@@ -1,9 +1,5 @@
 package com.aksharlens.ui.practise.trace
 
-import android.graphics.DashPathEffect
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +25,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,53 +41,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.progress.Outcome
+import com.aksharlens.data.progress.Signals
+import com.aksharlens.data.progress.SkillMemory
+import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.components.AksharButton
-import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.ChoiceChip
 import com.aksharlens.ui.components.OllieSays
-import com.aksharlens.ui.components.PillBadge
-import com.aksharlens.ui.components.StepProgress
 import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.practise.CountPracticeTime
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
-import com.aksharlens.data.progress.Signals
-import com.aksharlens.data.progress.Outcome
-import com.aksharlens.data.progress.SkillMemory
-import com.aksharlens.data.progress.recordAll
-import com.aksharlens.ui.practise.CountPracticeTime
-import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.min
 
 /**
- * Stitch "practise_letter_trace": every English and Hindi letter. Each card first shows Ollie's
- * pen writing the letter stroke by stroke ("watch me"), then the child traces it with gentle
- * haptics and sound. Letters children often mix up show their look-alike muted beside them.
+ * Letter Trace, Duolingo style (English a–z). The letter is drawn from its strokes as a thick
+ * track on notebook lines, and the finger is checked against that same track, so what the
+ * child sees is what counts. One stroke at a time, in three rounds:
+ *  1. guided: start dot, dotted path and arrow for the current stroke only;
+ *  2. start dot only;
+ *  3. from memory: just the notebook lines.
+ * Only the current stroke animates, once and briefly; "Show me" replays the whole letter.
  */
 @Composable
 fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
@@ -102,6 +92,10 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
 
 /** One letter inside a "Today with Ollie" lesson: no set chips or letter strip; Continue reports how it went. */
 data class TraceLesson(val card: TraceCard, val easier: Boolean, val onFinish: (Outcome) -> Unit)
+
+private const val GUIDED = 0
+private const val DOT_ONLY = 1
+private const val MEMORY = 2
 
 @Composable
 fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?) {
@@ -113,25 +107,27 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     var stars by remember(set) { mutableIntStateOf(session.finishedCount) }
     val card = session.cards[cardIndex]
     val key: Any = if (lesson != null) lesson.card else set to cardIndex
+    // A child who needed help last time gets the two easier rounds only.
+    val rounds = if (lesson?.easier == true) 2 else 3
 
     val context = LocalContext.current
     val view = LocalView.current
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()
-    val typeface = remember(card.lang) { GlyphRender.typefaceFor(context, card.lang) }
-    val glyph = remember(card.letter, typeface) { GlyphRender(card.letter, typeface) }
-    val lookalike = remember(card.lookalike, typeface) { card.lookalike?.let { GlyphRender(it, typeface) } }
 
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    val mask = remember(card.letter, boxSize) {
-        if (boxSize.width > 0) glyph.mask(boxSize.width.toFloat(), boxSize.height.toFloat()) else null
-    }
-    val scorer = remember(mask, key) { mask?.let { TraceScorer(it) } }
-    val strokes = remember(key) { mutableListOf<MutableList<Offset>>() }
-    var redraw by remember { mutableIntStateOf(0) }
     var done by remember(key) { mutableStateOf(session.isDone(cardIndex)) }
-    var hint by remember(key) { mutableStateOf<String?>(if (lesson?.easier == true && card.strokes.isNotEmpty()) "Start at the green dot and follow the arrows." else null) }
-    var lastOutcome by remember(key) { mutableStateOf<Outcome?>(null) }
+    var round by remember(key) { mutableIntStateOf(if (done) rounds - 1 else GUIDED) }
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    val follower = remember(key, round, attempt) {
+        if (round == MEMORY) StrokeFollower(card.strokes, tolerance = 0.17f, startRadius = 0.2f)
+        else StrokeFollower(card.strokes)
+    }
+    var strokeNow by remember(follower) { mutableIntStateOf(0) }
+    var roundCheer by remember(key) { mutableStateOf<String?>(null) }
+    var hint by remember(key) { mutableStateOf<String?>(null) }
+    var showDot by remember(key, round) { mutableStateOf(round != MEMORY) }
+    var redraw by remember { mutableIntStateOf(0) }
+    val live = remember(key) { mutableListOf<Offset>() }
 
     // What we remember about this card for the skill memory (never shown to the child).
     val memory = remember { SkillMemory.get(context) }
@@ -140,313 +136,347 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     var onSamples by remember(key) { mutableIntStateOf(0) }
     var offSamples by remember(key) { mutableIntStateOf(0) }
     var recorded by remember(key) { mutableStateOf(false) }
+    var lastOutcome by remember(key) { mutableStateOf<Outcome?>(null) }
     fun saveToMemory(completed: Boolean) {
         if (recorded || onSamples + offSamples < 5) return
         recorded = true
         val total = (onSamples + offSamples).coerceAtLeast(1)
-        val signals = Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), scorer?.coverage ?: 0f)
+        val coverage = if (completed) 1f else (round + follower.coverage) / rounds
+        val signals = Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), coverage)
         lastOutcome = signals.first().outcome
         memory.recordAll(signals)
     }
     DisposableEffect(key) { onDispose { saveToMemory(completed = false) } }
     if (lesson == null) CountPracticeTime()
 
-    // "Watch me" animation: progress runs 0..strokes (or 0..1 for the outline animation).
-    val demoEnd = if (card.strokes.isEmpty()) 1f else card.strokes.size.toFloat()
-    val demo = remember(key) { Animatable(0f) }
-    var demoRun by remember(key) { mutableIntStateOf(0) }
-    var demoPlaying by remember(key) { mutableStateOf(!reduced) }
-
     fun speak() = graph.speaker.speak(card.sound, card.lang)
-    fun skipDemo() {
-        demoPlaying = false
-        scope.launch { demo.snapTo(demoEnd) }
-    }
-
-    LaunchedEffect(key, demoRun, boxSize.width > 0) {
-        if (boxSize.width == 0) return@LaunchedEffect
-        if (reduced) {
-            demo.snapTo(demoEnd)
-            demoPlaying = false
-            return@LaunchedEffect
-        }
-        demoPlaying = true
-        demo.snapTo(0f)
+    LaunchedEffect(key) {
         delay(250)
         speak()
+    }
+
+    // The current stroke's pen demo: once, short, guided round only.
+    val strokeDemo = remember(key) { Animatable(1f) }
+    var strokeDemoOn by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key, round, strokeNow, attempt) {
+        if (reduced || done || round != GUIDED || strokeNow >= card.strokes.size) return@LaunchedEffect
+        val len = TraceDemo.prefix(card.strokes[strokeNow].points, 1f).let { pts ->
+            pts.zipWithNext { a, b -> kotlin.math.hypot(b.x - a.x, b.y - a.y) }.sum()
+        }
+        strokeDemoOn = true
         try {
-            if (card.strokes.isEmpty()) {
-                demo.animateTo(1f, tween(TraceDemo.OUTLINE_MS, easing = LinearEasing))
-            } else {
-                for (i in card.strokes.indices) {
-                    demo.animateTo(i + 1f, tween(TraceDemo.STROKE_MS, easing = FastOutSlowInEasing))
-                    delay(TraceDemo.REST_MS.toLong())
-                }
-            }
+            strokeDemo.snapTo(0f)
+            delay(300)
+            strokeDemo.animateTo(1f, tween((len * 1300).toInt().coerceIn(350, 900), easing = FastOutSlowInEasing))
         } finally {
-            demoPlaying = false
+            strokeDemoOn = false
         }
     }
 
-    run {
-        Column(
-            Modifier.fillMaxWidth().then(if (lesson == null) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier),
-            verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (lesson == null) TopBar("Letter Trace", onBack) {
+    // "Show me": the whole letter, stroke by stroke, then the child tries again.
+    val fullDemo = remember(key) { Animatable(0f) }
+    var fullDemoOn by remember(key) { mutableStateOf(false) }
+    fun showMe() {
+        if (fullDemoOn) return
+        replays++
+        hint = null
+        follower.reset()
+        strokeNow = 0
+        live.clear()
+        speak()
+        if (reduced) {
+            if (round == MEMORY) showDot = true
+            redraw++
+            return
+        }
+        scope.launch {
+            fullDemoOn = true
+            try {
+                fullDemo.snapTo(0f)
+                for (i in card.strokes.indices) {
+                    fullDemo.animateTo(i + 1f, tween(TraceDemo.STROKE_MS, easing = LinearEasing))
+                    delay(TraceDemo.REST_MS.toLong())
+                }
+            } finally {
+                fullDemoOn = false
+                redraw++
+            }
+        }
+    }
+
+    // A finished round: a short cheer, then the next round (or the letter is done).
+    fun roundDone() {
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        hint = null
+        if (round + 1 >= rounds) {
+            done = true
+            session.markDone()
+            stars = session.finishedCount
+            speak()
+            saveToMemory(completed = true)
+            DevLog.i("ui", "letter trace done: ${card.letter}")
+        } else {
+            roundCheer = if (round == GUIDED) "Nice! Now start at the dot." else "Lovely! Now from memory."
+        }
+    }
+    LaunchedEffect(roundCheer) {
+        if (roundCheer == null) return@LaunchedEffect
+        delay(900)
+        round++
+        roundCheer = null
+    }
+
+    Column(
+        Modifier.fillMaxWidth().then(if (lesson == null) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (lesson == null) {
+            TopBar("Letter Trace", onBack) {
                 Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
-            // Letter sets.
-            if (lesson == null) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TraceSet.entries.forEach { s ->
-                    ChoiceChip(
-                        s.label, s == set, { set = s },
-                        style = if (s == TraceSet.HINDI_VOWELS || s == TraceSet.HINDI_CONSONANTS) AksharType.BodyHindi else AksharType.LabelLg,
-                    )
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TraceSet.entries.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
             }
-            if (lesson == null) {
-                LetterStrip(session, cardIndex, stars) { i ->
-                    session.goTo(i)
-                    cardIndex = session.index
-                }
-                StepProgress((cardIndex + 1f) / session.cards.size, Modifier.fillMaxWidth())
+            LetterStrip(session, cardIndex, stars) { i ->
+                session.goTo(i)
+                cardIndex = session.index
             }
-            card.lookalike?.let { other ->
-                PillBadge("${card.letter}  vs  $other", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
-            }
+        }
+
+        // Where the child is: three small dots (not a score) and one short instruction.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RoundDots(rounds, if (done) rounds else round)
             Text(
-                if (demoPlaying) "Watch Ollie's pen first" else "Your turn! Trace it with your finger",
+                when {
+                    done -> "All done!"
+                    roundCheer != null -> roundCheer!!
+                    fullDemoOn -> "Watch Ollie's pen"
+                    round == GUIDED -> "Follow the arrow"
+                    round == DOT_ONLY -> "Start at the green dot"
+                    else -> "Now write it from memory"
+                },
                 style = AksharType.TitleSm, color = AksharColors.TextPrimary,
             )
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                // Active card: the pen demo plays here, then the child traces here.
-                Box(
-                    Modifier
-                        .then(if (lookalike != null) Modifier.weight(1.4f) else Modifier.fillMaxWidth(0.7f))
-                        .aspectRatio(0.72f)
-                        .clip(Shapes.Lg)
-                        .background(AksharColors.Surface)
-                        .border(2.dp, AksharColors.Primary, Shapes.Lg)
-                        .onSizeChanged { boxSize = it }
-                        .semantics { contentDescription = "Tracing area for ${card.letter}" }
-                        .pointerInput(scorer, key) {
-                            val s = scorer ?: return@pointerInput
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                if (demoPlaying) {
-                                    // A touch during the demo skips it; that touch is not traced.
-                                    skipDemo()
-                                    down.consume()
-                                    waitForUpOrCancellation()
-                                    return@awaitEachGesture
-                                }
-                                val stroke = mutableListOf<Offset>()
-                                strokes += stroke
-                                fun handle(p: Offset) {
-                                    stroke += p
-                                    val fb = s.add(p.x / size.width, p.y / size.height)
-                                    if (fb.onLetter) onSamples++ else offSamples++
-                                    if (fb.tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    if (fb.justCompleted) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        session.markDone()
-                                        stars = session.finishedCount
-                                        done = true
-                                        hint = null
-                                        speak()
-                                        saveToMemory(completed = true)
-                                        DevLog.i("ui", "letter trace done: ${card.letter}")
-                                    }
-                                    redraw++
-                                }
-                                handle(down.position)
-                                down.consume()
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    val change = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    handle(change.position)
-                                    change.consume()
-                                }
-                                s.lift()
-                                val first = card.strokes.firstOrNull()
-                                if (!s.isComplete && first != null && !s.startedNear(first.start) && s.coverage < 0.3f) {
-                                    if (hint == null) hints++
-                                    hint = "Let's start at the green dot together."
-                                }
-                            }
-                        },
-                ) {
-                    val textGuide = AksharColors.SurfaceBorder.toArgb()
-                    val dots = AksharColors.TextSecondary.toArgb()
-                    val trailColor = AksharColors.Primary
-                    val penColor = AksharColors.Secondary
-                    val guideColor = AksharColors.Secondary
-                    val startColor = AksharColors.SageGreen
-                    Canvas(Modifier.fillMaxSize()) {
-                        check(redraw >= 0) // read so the canvas redraws on each finger sample
-                        val w = size.width
-                        val h = size.height
-                        drawIntoCanvas { c ->
-                            glyph.draw(c.nativeCanvas, w, h, glyph.paint(w, h).apply { color = textGuide })
-                            glyph.draw(
-                                c.nativeCanvas, w, h,
-                                glyph.paint(w, h, Paint.Style.STROKE).apply {
-                                    color = dots
-                                    strokeWidth = 1.5.dp.toPx()
-                                    pathEffect = DashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()), 0f)
-                                },
-                            )
+        Box(
+            Modifier
+                .fillMaxWidth(if (lesson == null) 0.86f else 0.8f)
+                .aspectRatio(1f)
+                .clip(Shapes.Lg)
+                .background(AksharColors.Surface)
+                .border(2.dp, if (done) AksharColors.SageGreen else AksharColors.Primary, Shapes.Lg)
+                .semantics { contentDescription = "Tracing area for ${card.letter}" }
+                .pointerInput(follower) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        if (fullDemoOn || done || roundCheer != null) {
+                            down.consume()
+                            waitForUpOrCancellation()
+                            return@awaitEachGesture
                         }
-                        val m = mask ?: return@Canvas
-                        val b = m.bounds
-                        fun map(p: GuidePoint) = Offset((b[0] + p.x * (b[2] - b[0])) * w, (b[1] + p.y * (b[3] - b[1])) * h)
-
-                        if (demoPlaying) {
-                            val progress = demo.value
-                            if (card.strokes.isEmpty()) {
-                                drawOutlineDemo(glyph.path(w, h), progress, trailColor.toArgb())
-                            } else {
-                                clipPath(glyph.path(w, h).asComposePath()) {
-                                    TraceDemo.visible(card.strokes, progress).forEach { pts ->
-                                        val o = pts.map(::map)
-                                        for (i in 1 until o.size) drawLine(trailColor, o[i - 1], o[i], strokeWidth = w * 0.11f, cap = StrokeCap.Round)
-                                    }
-                                }
-                                TraceDemo.penAt(card.strokes, progress)?.let { p ->
-                                    drawCircle(penColor, w * 0.045f, map(p))
-                                    drawCircle(AksharColors.Surface, w * 0.018f, map(p))
-                                }
+                        if (strokeDemoOn) scope.launch { strokeDemo.snapTo(1f) }
+                        val side = min(size.width, size.height).toFloat()
+                        val ox = (size.width - side) / 2f
+                        val oy = (size.height - side) / 2f
+                        var anyOn = false
+                        fun handle(fb: StrokeFollower.Feedback) {
+                            if (fb.onPath) { onSamples++; anyOn = true } else offSamples++
+                            if (fb.tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (fb.strokeDone) {
+                                strokeNow = follower.strokeIndex
+                                hint = null
+                                if (!fb.letterDone) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             }
-                            return@Canvas
-                        }
-
-                        // Child's trail, only where it lies on the letter.
-                        clipPath(glyph.path(w, h).asComposePath()) {
-                            strokes.forEach { st ->
-                                for (i in 1 until st.size) {
-                                    drawLine(trailColor, st[i - 1], st[i], strokeWidth = w * 0.11f, cap = StrokeCap.Round)
-                                }
-                                if (st.size == 1) drawCircle(trailColor, w * 0.055f, st[0])
-                            }
-                        }
-                        // Stroke-order guides, numbered, mapped to the letter's box.
-                        if (!done) {
-                            card.strokes.forEachIndexed { i, st ->
-                                val pts = st.points.map(::map)
-                                for (k in 1 until pts.size) {
-                                    drawLine(guideColor.copy(alpha = 0.8f), pts[k - 1], pts[k], strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round,
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
-                                }
-                                drawArrowHead(pts, guideColor)
-                                val r = (if (i == 0) 12 else 10).dp.toPx()
-                                drawCircle(if (i == 0) startColor else guideColor, r, pts.first())
-                                drawIntoCanvas { c ->
-                                    val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                        color = android.graphics.Color.WHITE; textSize = 13.dp.toPx(); textAlign = Paint.Align.CENTER; isFakeBoldText = true
-                                    }
-                                    c.nativeCanvas.drawText("${i + 1}", pts.first().x, pts.first().y - (label.ascent() + label.descent()) / 2f, label)
-                                }
-                            }
-                        }
-                    }
-                }
-                // Look-alike card: shown muted, not traced. Only for commonly mixed-up letters.
-                if (lookalike != null) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .aspectRatio(0.72f)
-                            .clip(Shapes.Lg)
-                            .background(AksharColors.Surface)
-                            .border(1.dp, AksharColors.SurfaceBorder, Shapes.Lg)
-                            .semantics { contentDescription = "Look-alike letter ${card.lookalike}" },
-                    ) {
-                        val muted = AksharColors.TextSecondary.copy(alpha = 0.55f).toArgb()
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawIntoCanvas { c ->
-                                lookalike.draw(c.nativeCanvas, size.width, size.height, lookalike.paint(size.width, size.height).apply { color = muted })
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (lesson == null) PillBadge("(( )) Haptic Pulse Active", container = AksharColors.PrimarySoft, content = AksharColors.Primary)
-
-            when {
-                done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
-                hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp)
-                card.lookalike != null && !demoPlaying ->
-                    OllieSays(lookalikeTip(card), Modifier.fillMaxWidth(), ollieSize = 48.dp)
-            }
-
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (lesson == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Practice: $stars/${session.cards.size} letters", style = AksharType.LabelLg, color = AksharColors.TextPrimary, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = if (stars > 0) AksharColors.Secondary else AksharColors.SurfaceBorder, modifier = Modifier.size(18.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AksharButton("Show me", {
-                            scorer?.clear()
-                            strokes.clear()
-                            hint = null
-                            if (!demoPlaying) replays++
-                            demoRun++
+                            if (fb.letterDone) roundDone()
                             redraw++
-                        }, Modifier.weight(1f), ButtonStyle.Outlined)
-                        AksharButton("Hear Sound", { speak() }, Modifier.weight(1f), ButtonStyle.Outlined)
+                        }
+                        live.clear()
+                        live += down.position
+                        handle(follower.down((down.position.x - ox) / side, (down.position.y - oy) / side))
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val change = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            live += change.position
+                            handle(follower.move((change.position.x - ox) / side, (change.position.y - oy) / side))
+                            change.consume()
+                            if (follower.isComplete) break
+                        }
+                        follower.up().let { if (it.strokeDone) handle(it) }
+                        live.clear()
+                        redraw++
+                        if (!anyOn && !follower.isComplete) {
+                            if (hint == null) hints++
+                            hint = "Let's start at the green dot together."
+                            showDot = true
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AksharButton("Clear", {
-                            scorer?.clear()
-                            strokes.clear()
-                            done = false
-                            hint = null
-                            redraw++
-                        }, Modifier.weight(1f), ButtonStyle.Outlined)
-                        if (lesson != null) {
-                            AksharButton(if (done) "Continue" else "Skip for now", {
-                                saveToMemory(completed = done)
-                                lesson.onFinish(lastOutcome ?: if (done) Outcome.EASY else Outcome.HELPED)
-                            }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
-                        } else AksharButton("Next", {
-                            session.next()
-                            cardIndex = session.index
-                        }, Modifier.weight(1f))
+                },
+        ) {
+            val lineSoft = AksharColors.SurfaceBorder
+            val lineMain = AksharColors.TextSecondary.copy(alpha = 0.35f)
+            val track = AksharColors.SurfaceBorder
+            val fill = if (done) AksharColors.SageGreen else AksharColors.Primary
+            val guide = AksharColors.Secondary
+            val pen = AksharColors.Secondary
+            val start = AksharColors.SageGreen
+            val dot = AksharColors.Surface
+            val liveColor = AksharColors.TextSecondary.copy(alpha = 0.4f)
+            Canvas(Modifier.fillMaxSize()) {
+                check(redraw >= 0) // read so the canvas redraws on each finger sample
+                val side = min(size.width, size.height)
+                val ox = (size.width - side) / 2f
+                val oy = (size.height - side) / 2f
+                fun map(p: GuidePoint) = Offset(ox + p.x * side, oy + p.y * side)
+                val tw = side * 0.11f
+
+                drawNotebookLines(ox, oy, side, lineSoft, lineMain)
+
+                val showTrack = round != MEMORY || done || roundCheer != null
+                if (showTrack) card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw) }
+
+                // What the child has filled so far.
+                val filled = if (done || roundCheer != null) card.strokes.map { it.points }
+                else card.strokes.mapIndexedNotNull { i, st ->
+                    val f = follower.fractionOf(i)
+                    if (f > 0f) TraceDemo.prefix(st.points, f) else null
+                }
+                filled.forEach { drawPolyline(it.map(::map), fill, tw) }
+
+                if (fullDemoOn) {
+                    TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw) }
+                    TraceDemo.penAt(card.strokes, fullDemo.value)?.let { drawPen(map(it), tw, pen, dot) }
+                    return@Canvas
+                }
+                if (done || roundCheer != null) return@Canvas
+
+                val i = follower.strokeIndex
+                val current = card.strokes.getOrNull(i)
+                if (current != null && round == GUIDED) {
+                    // Dotted path and arrow for the rest of the current stroke only.
+                    val from = follower.fractionOf(i)
+                    val pts = current.points.map(::map)
+                    val rest = TraceDemo.prefix(current.points.reversed(), 1f - from).reversed().map(::map)
+                    if (StrokeLen.of(pts) > tw * 0.6f) {
+                        drawPolyline(rest, guide, 3.dp.toPx(), PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx())))
+                        drawArrowHead(pts, guide, 3.dp.toPx())
+                    }
+                    if (strokeDemoOn) {
+                        val part = TraceDemo.prefix(current.points, strokeDemo.value)
+                        drawPolyline(part.map(::map), pen.copy(alpha = 0.5f), tw)
+                        drawPen(map(part.last()), tw, pen, dot)
                     }
                 }
+                if (showDot && !strokeDemoOn) follower.anchor()?.let { a ->
+                    drawCircle(start, tw * 0.62f, map(a))
+                    drawCircle(dot, tw * 0.22f, map(a))
+                }
+                if (live.size > 1) drawPolyline(live.toList(), liveColor, 4.dp.toPx())
             }
-            Box(Modifier.padding(bottom = 8.dp))
+        }
+
+        when {
+            done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
+            hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp)
+            card.lookalike != null && round == GUIDED -> LookalikeRow(card)
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AksharButton("Show me", { showMe() }, Modifier.weight(1f), ButtonStyle.Outlined)
+            AksharButton("Hear sound", { speak() }, Modifier.weight(1f), ButtonStyle.Outlined)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AksharButton("Start again", {
+                done = false
+                round = GUIDED
+                roundCheer = null
+                hint = null
+                attempt++
+                live.clear()
+                redraw++
+            }, Modifier.weight(1f), ButtonStyle.Outlined)
+            if (lesson != null) {
+                AksharButton(if (done) "Continue" else "Skip for now", {
+                    saveToMemory(completed = done)
+                    lesson.onFinish(lastOutcome ?: if (done) Outcome.EASY else Outcome.HELPED)
+                }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
+            } else {
+                AksharButton("Next", {
+                    session.next()
+                    cardIndex = session.index
+                }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
+            }
+        }
+        Box(Modifier.padding(bottom = 8.dp))
+    }
+}
+
+private object StrokeLen {
+    fun of(pts: List<Offset>): Float = pts.zipWithNext { a, b -> (b - a).getDistance() }.sum()
+}
+
+/** Three small dots for the three rounds: filled when finished. Not a score, never a timer. */
+@Composable
+private fun RoundDots(rounds: Int, finished: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.semantics { contentDescription = "Round ${min(finished + 1, rounds)} of $rounds" }) {
+        repeat(rounds) { i ->
+            Box(
+                Modifier.size(10.dp).clip(CircleShape)
+                    .background(if (i < finished) AksharColors.Primary else AksharColors.Surface)
+                    .border(1.5.dp, if (i <= finished) AksharColors.Primary else AksharColors.SurfaceBorder, CircleShape),
+            )
+        }
+    }
+}
+
+/** The letter next to its look-alike, both drawn from strokes, with a short tip. */
+@Composable
+private fun LookalikeRow(card: TraceCard) {
+    val other = card.lookalike ?: return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MiniLetter(card.letter, AksharColors.Primary)
+        Text("vs", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+        MiniLetter(other, AksharColors.TextSecondary.copy(alpha = 0.5f))
+        Text(lookalikeTip(card.letter), style = AksharType.BodyMd, color = AksharColors.TextPrimary, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun MiniLetter(letter: String, color: Color) {
+    val strokes = TracePaths.forLetter(letter)
+    Box(
+        Modifier.size(52.dp).clip(Shapes.Default).background(AksharColors.Surface)
+            .border(1.dp, AksharColors.SurfaceBorder, Shapes.Default)
+            .semantics { contentDescription = "Letter $letter" },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = size.minDimension
+            strokes.forEach { st -> drawPolyline(st.points.map { Offset(it.x * s, it.y * s) }, color, s * 0.1f) }
         }
     }
 }
 
 /** A short, kind tip that tells the two look-alikes apart. */
-private fun lookalikeTip(card: TraceCard): String = when (card.letter) {
-    "b" -> "b has its line first, then the tummy."
-    "d" -> "d has its tummy first, then the line."
-    "p" -> "p goes down below the line, tummy on the right."
-    "q" -> "q goes down below the line, tummy on the left."
+internal fun lookalikeTip(letter: String): String = when (letter) {
+    "b" -> "b: line first, then the tummy."
+    "d" -> "d: tummy first, then the line."
+    "p" -> "p: line goes down, tummy on the right."
+    "q" -> "q: tummy on the left, line goes down."
     "m" -> "m has two bumps on top."
     "w" -> "w has two dips at the bottom."
     "n" -> "n has one bump on top."
     "u" -> "u is a cup, open at the top."
-    else -> if (card.lang == Lang.HINDI) "Look closely: ${card.letter} and ${card.lookalike} differ by one small stroke." else "Look closely at the shape."
+    else -> "Look closely at the shape."
 }
 
 /** Scrollable strip of every letter in the set; finished letters are amber. */
 @Composable
 private fun LetterStrip(session: TraceSession, current: Int, stars: Int, onPick: (Int) -> Unit) {
     val state = rememberLazyListState()
-    LaunchedEffect(current, session) { state.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+    LaunchedEffect(current, session) { state.scrollToItem((current - 2).coerceAtLeast(0)) }
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         itemsIndexed(session.cards, key = { i, c -> "$i${c.letter}$stars" }) { i, c ->
             val selected = i == current
@@ -467,61 +497,56 @@ private fun LetterStrip(session: TraceSession, current: Int, stars: Int, onPick:
                     .semantics { contentDescription = "Letter ${c.letter}" + if (finished) ", traced" else "" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    c.letter,
-                    style = if (c.lang == Lang.HINDI) AksharType.BodyHindi.copy(fontSize = 19.sp) else AksharType.TitleSm,
-                    color = if (selected) AksharColors.Primary else AksharColors.TextPrimary,
-                )
+                Text(c.letter, style = AksharType.TitleSm, color = if (selected) AksharColors.Primary else AksharColors.TextPrimary)
             }
         }
     }
 }
 
-private fun DrawScope.drawArrowHead(pts: List<Offset>, color: androidx.compose.ui.graphics.Color) {
+/** Notebook lines: top and baseline solid, the middle line dashed, the tail line faint. */
+private fun DrawScope.drawNotebookLines(ox: Float, oy: Float, side: Float, soft: Color, main: Color) {
+    val x0 = ox + side * 0.06f
+    val x1 = ox + side * 0.94f
+    val w = 1.5.dp.toPx()
+    fun y(v: Float) = oy + v * side
+    drawLine(soft, Offset(x0, y(TracePaths.TOP)), Offset(x1, y(TracePaths.TOP)), strokeWidth = w)
+    drawLine(soft, Offset(x0, y(TracePaths.MID)), Offset(x1, y(TracePaths.MID)), strokeWidth = w,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
+    drawLine(main, Offset(x0, y(TracePaths.BASE)), Offset(x1, y(TracePaths.BASE)), strokeWidth = w * 1.3f)
+    drawLine(soft, Offset(x0, y(TracePaths.DROP) - w), Offset(x1, y(TracePaths.DROP) - w), strokeWidth = w,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx())))
+}
+
+private fun DrawScope.drawPolyline(pts: List<Offset>, color: Color, width: Float, effect: PathEffect? = null) {
+    if (pts.isEmpty()) return
+    if (pts.size == 1 || StrokeLen.of(pts) < width * 0.2f) {
+        drawCircle(color, width / 2f, pts.first())
+        return
+    }
+    val path = Path().apply {
+        moveTo(pts[0].x, pts[0].y)
+        for (k in 1 until pts.size) lineTo(pts[k].x, pts[k].y)
+    }
+    drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect))
+}
+
+private fun DrawScope.drawPen(at: Offset, tw: Float, pen: Color, inner: Color) {
+    drawCircle(pen, tw * 0.5f, at)
+    drawCircle(inner, tw * 0.18f, at)
+}
+
+private fun DrawScope.drawArrowHead(pts: List<Offset>, color: Color, width: Float) {
     if (pts.size < 2) return
-    val tail = pts[pts.size - 2]; val head = pts.last()
-    val d = head - tail
+    val head = pts.last()
+    // Use a point a little way back so the arrow follows the curve's end direction.
+    var k = pts.size - 2
+    while (k > 0 && (head - pts[k]).getDistance() < 12.dp.toPx()) k--
+    val d = head - pts[k]
     val len = d.getDistance()
     if (len < 1f) return
     val u = Offset(d.x / len, d.y / len)
     val n = Offset(-u.y, u.x)
-    val a = 10.dp.toPx()
-    val sw = 2.5.dp.toPx()
-    drawLine(color, head, head - u * a + n * (a * 0.6f), strokeWidth = sw, cap = StrokeCap.Round)
-    drawLine(color, head, head - u * a - n * (a * 0.6f), strokeWidth = sw, cap = StrokeCap.Round)
-}
-
-/**
- * Outline animation for letters with no stroke guide: the outline draws itself over the
- * first 75 % of the time, then the letter fills in.
- */
-private fun DrawScope.drawOutlineDemo(path: Path, progress: Float, color: Int) {
-    val contours = mutableListOf<Pair<PathMeasure, Float>>()
-    val pm = PathMeasure(path, false)
-    do {
-        if (pm.length > 0f) contours += PathMeasure().also { it.setPath(Path().also { seg -> pm.getSegment(0f, pm.length, seg, true) }, false) } to pm.length
-    } while (pm.nextContour())
-    val total = contours.sumOf { it.second.toDouble() }.toFloat()
-    val outline = (progress / 0.75f).coerceIn(0f, 1f) * total
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-        style = Paint.Style.STROKE
-        strokeWidth = size.width * 0.025f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    drawIntoCanvas { c ->
-        var left = outline
-        for ((m, len) in contours) {
-            if (left <= 0f) break
-            val seg = Path()
-            m.getSegment(0f, minOf(left, len), seg, true)
-            c.nativeCanvas.drawPath(seg, stroke)
-            left -= len
-        }
-        val fill = ((progress - 0.75f) / 0.25f).coerceIn(0f, 1f)
-        if (fill > 0f) {
-            c.nativeCanvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; alpha = (fill * 255).toInt() })
-        }
-    }
+    val a = 11.dp.toPx()
+    drawLine(color, head, head - u * a + n * (a * 0.6f), strokeWidth = width, cap = StrokeCap.Round)
+    drawLine(color, head, head - u * a - n * (a * 0.6f), strokeWidth = width, cap = StrokeCap.Round)
 }

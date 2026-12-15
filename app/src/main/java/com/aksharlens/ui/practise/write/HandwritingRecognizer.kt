@@ -32,7 +32,8 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         }
     }
 
-    data class Result(val best: String?, val second: String?, val bestScore: Float, val secondScore: Float, val sure: Boolean)
+    /** [sure]: count this reading. [clear]: also safe to learn the child's handwriting from it. */
+    data class Result(val best: String?, val second: String?, val bestScore: Float, val secondScore: Float, val sure: Boolean, val clear: Boolean = sure)
 
     data class Config(
         val maxScore: Float = 0.16f,    // above this nothing is close enough
@@ -55,7 +56,8 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
 
     /**
      * Reads one box. [candidates] limits the choice (null = every template). [expected] is the
-     * letter the child meant: it wins a near tie, so a fair try is not counted as a swap.
+     * letter the child meant: it wins a near tie (not sure), so a fair try is not counted as a swap;
+     * another letter is reported only when it is clearly closer.
      */
     fun recognise(strokes: List<List<Pt>>, candidates: Collection<String>? = null, expected: String? = null): Result {
         if (strokes.sumOf { it.size } < 2) return Result(null, null, 1f, 1f, false)
@@ -63,20 +65,23 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         val keys = candidates?.filter { it in templates } ?: templates.keys
         val scored = keys.map { k -> k to templates.getValue(k).minOf { score(input, it) } }.sortedBy { it.second }
         if (scored.isEmpty()) return Result(null, null, 1f, 1f, false)
-        var best = scored[0]
-        var rest = scored.drop(1)
-        if (expected != null && best.first != expected) {
-            scored.firstOrNull { it.first == expected }?.let { e ->
-                if (e.second <= best.second * config.benefitOfDoubt) {
-                    rest = scored.filter { it.first != expected }
-                    best = e
-                }
-            }
+        val best = scored[0]
+        val e = expected?.let { x -> scored.firstOrNull { it.first == x } }
+        if (e != null && best.first != expected) {
+            // Something else looks closer. Only say so when it is clearly closer than the letter
+            // the child meant; a near tie goes to the meant letter (but is not learned from).
+            val clearlyOther = best.second <= config.maxScore &&
+                (e.second - best.second) / e.second.coerceAtLeast(1e-4f) >= config.minMargin &&
+                e.second > best.second * config.benefitOfDoubt
+            return if (clearlyOther) Result(best.first, e.first, best.second, e.second, sure = true)
+            else Result(e.first, best.first, e.second, best.second, sure = e.second <= config.maxScore, clear = false)
         }
-        val second = rest.firstOrNull()
+        val second = scored.getOrNull(1)
         val margin = if (second == null) 1f else (second.second - best.second) / second.second.coerceAtLeast(1e-4f)
-        val sure = best.second <= config.maxScore && (margin >= config.minMargin || best.first == expected)
-        return Result(best.first, second?.first, best.second, second?.second ?: 1f, sure)
+        val clear = best.second <= config.maxScore && margin >= config.minMargin
+        // The letter the child meant, close enough: it counts even when another letter is near.
+        val sure = clear || (best.first == expected && best.second <= config.maxScore)
+        return Result(best.first, second?.first, best.second, second?.second ?: 1f, sure, clear)
     }
 
     /** A copy that also knows these extra templates (fonts, the child's own letters). */
