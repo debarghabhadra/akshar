@@ -104,6 +104,17 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
             }
 
+            report.writing?.let { w ->
+                Section("From writing") {
+                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(w.lastMs))
+                    Text("Last checked $date \u2022 ${w.wordsChecked} words looked at", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
+                    if (w.patterns.isEmpty()) {
+                        Text("No repeating patterns yet. Words came out as meant.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                    }
+                    w.patterns.forEach { SupportItem(it) }
+                }
+            }
+
             if (report.easier.isNotEmpty()) {
                 Section("What is getting easier") {
                     report.easier.forEach { line ->

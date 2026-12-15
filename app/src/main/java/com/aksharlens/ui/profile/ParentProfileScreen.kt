@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -78,6 +79,7 @@ fun ParentProfileScreen(
     onSettings: () -> Unit,
     onDeleted: () -> Unit,
     onProgress: () -> Unit = {},
+    onWritingCheck: () -> Unit = {},
 ) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -111,6 +113,7 @@ fun ParentProfileScreen(
                 AksharButton("Share Local QR", onTeacherView, Modifier.weight(1f))
             }
             if (pdfTapped) ComingSoonPill()
+            NavRow("Check my child's writing", Icons.Filled.PhotoCamera, onWritingCheck)
             NavRow("Settings", Icons.Filled.Settings, onSettings)
             NavRow("Delete all data", Icons.Filled.DeleteOutline, { confirmDelete = true }, tint = AksharColors.SoftCoral)
             Text(ParentCopy.PRIVATE_FOOTER, style = AksharType.LabelSm, color = AksharColors.TextSecondary)
@@ -130,6 +133,7 @@ fun ParentProfileScreen(
                         graph.profileRepository.deleteAll()
                         LocalSettings.get(context).clear()
                         com.aksharlens.data.progress.SkillMemory.get(context).clear()
+                        com.aksharlens.ui.practise.write.WritingModels.clear(context)
                         graph.demoSafeMode.value = false
                         onDeleted()
                     }

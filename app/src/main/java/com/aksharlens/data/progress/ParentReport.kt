@@ -166,5 +166,7 @@ object ParentReportBuilder {
 /** Adds the top practice-based support areas to the teacher card (the QR stays short). */
 object TeacherCardExtras {
     fun tips(report: ParentReport, baseTips: List<String>): List<String> =
-        (report.support.take(2).map { "Extra practice: ${it.title.replaceFirstChar { c -> c.lowercase() }}." } + baseTips).distinct().take(3)
+        (report.support.take(2).map { "Extra practice: ${it.title.replaceFirstChar { c -> c.lowercase() }}." } +
+            report.writing?.patterns.orEmpty().take(1).map { "In writing: ${it.title.replaceFirstChar { c -> c.lowercase() }} (${it.example.removePrefix("Wrote ").removeSuffix(".")})." } +
+            baseTips).distinct().take(3)
 }
