@@ -89,6 +89,38 @@ object Signals {
     fun readAloud(word: String, lang: Lang, matched: Boolean): List<Signal> =
         listOf(Signal(SkillId(SkillKind.WORD, word, lang), if (matched) Outcome.EASY else Outcome.HELPED, if (matched) "read it aloud" else "tried reading aloud"))
 
+    /**
+     * Writing, from a photo of the child's page or from Write what you hear. Each pattern counts
+     * once per check (outcome HELPED, like a hint), so one page never moves a skill a lot.
+     * [dictation] = the child wrote words they heard: a word that came out the same is a good try.
+     */
+    fun writing(checks: List<WordCheck>, dictation: Boolean): List<Signal> {
+        val out = LinkedHashMap<SkillId, Signal>()
+        fun add(s: Signal) { if (s.id !in out || s.outcome.value < out.getValue(s.id).outcome.value) out[s.id] = s }
+        for (c in checks) {
+            val lang = Lookalikes.langOf(c.intended)
+            when (c.status) {
+                WordCheck.Status.UNREADABLE -> Unit
+                WordCheck.Status.SAME -> if (dictation) add(Signal(SkillId(SkillKind.WRITE_WORD, c.intended, lang), Outcome.EASY, "wrote ${c.intended}"))
+                WordCheck.Status.DIFFERENT -> {
+                    val detail = "wrote ${c.example}"
+                    add(Signal(SkillId(SkillKind.WRITE_WORD, c.intended, lang), Outcome.HELPED, detail))
+                    for (h in c.hits) {
+                        val id = when (h.pattern) {
+                            WritingPattern.LOOKALIKE -> SkillId(SkillKind.LOOKALIKE, h.key, lang)
+                            WritingPattern.MATRA_SWAP, WritingPattern.MATRA_MISSING ->
+                                if ('|' in h.key && MatraPairs.pairs.any { MatraPairs.key(it) == h.key }) SkillId(SkillKind.MATRA, h.key, lang) else null
+                            WritingPattern.ORDER, WritingPattern.REVERSED, WritingPattern.SOUNDS_LIKE -> SkillId(SkillKind.SPELLING, h.key, lang)
+                            else -> null
+                        } ?: continue
+                        add(Signal(id, Outcome.HELPED, detail))
+                    }
+                }
+            }
+        }
+        return out.values.toList()
+    }
+
     /** Silent Reading Check result; nothing is recorded without enough tracking data. */
     fun silentReading(lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean): List<Signal> {
         if (!enoughData) return emptyList()
