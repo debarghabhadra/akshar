@@ -7,30 +7,50 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * ONE OCR pass over an upright page bitmap (TASKS A6), with the bundled ML Kit v2 Devanagari
- * recogniser, which also reads Latin script (DECISIONS 2026-12-15). Works offline: the model is
- * inside the APK. The caller decides WHEN to run it (LensPipeline: once per page, never per frame).
+ * ONE OCR pass over an upright page bitmap (TASKS A6). The bundled ML Kit v2 Devanagari
+ * recogniser reads the page first (it also reads Latin script). When that finds English lines,
+ * the bundled Latin recogniser reads the same photo too and [OcrMerge] takes its English lines
+ * (DECISIONS 2026-12-15). Works offline: both models are inside the APK. The caller decides WHEN
+ * to run it (LensPipeline: once per page, never per frame).
  */
 class MlKitPageReader {
     private val recognizer = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+    // Created on first use: Hindi-only pages never load the Latin model.
+    private val latin by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    @Volatile private var latinUsed = false
 
     /** [bitmap] must already be upright; boxes come back in its pixel coordinates. */
     suspend fun read(bitmap: Bitmap, nowMs: Long): PageText {
         val started = System.currentTimeMillis()
-        val text = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
-        val page = OcrPageBuilder.build(pageId = 0, lines = toLines(text), imageWidth = bitmap.width, imageHeight = bitmap.height, nowMs = nowMs)
+        val image = InputImage.fromBitmap(bitmap, 0)
+        var lines = toLines(recognizer.process(image).await())
+        if (OcrMerge.hasEnglish(lines)) {
+            val english = runCatching {
+                latinUsed = true
+                toLines(latin.process(image).await())
+            }.onFailure { DevLog.w("lens", "English OCR pass skipped: ${it.message}") }.getOrNull()
+            if (english != null) {
+                lines = OcrMerge.merge(lines, english)
+                DevLog.i("lens", "English OCR pass: ${english.size} lines merged")
+            }
+        }
+        val page = OcrPageBuilder.build(pageId = 0, lines = lines, imageWidth = bitmap.width, imageHeight = bitmap.height, nowMs = nowMs)
         val ms = System.currentTimeMillis() - started
         DevLog.i("lens", "OCR ${bitmap.width}x${bitmap.height}: ${page.lines.size} lines, ${page.words.size} words in $ms ms")
         DevLog.metric("lens.ocrMs", ms.toString())
         return page
     }
 
-    fun close() = recognizer.close()
+    fun close() {
+        recognizer.close()
+        if (latinUsed) latin.close()
+    }
 
     private fun toLines(text: Text): List<OcrLine> = text.textBlocks.flatMap { block ->
         block.lines.map { line ->

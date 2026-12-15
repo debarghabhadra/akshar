@@ -61,7 +61,7 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Hi, ${child?.firstName ?: "friend"}!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
-                    OfflineBadge("Offline Ready")
+                    OfflineBadge(text = "Offline Ready")
                 }
                 Row(
                     Modifier
