@@ -351,15 +351,17 @@ private fun PaperPage(state: LensState, mapper: ImageToViewMapper) {
     }
 }
 
-/** Dim mask 0.48 except the active line strip, teal halo on the focused word, fingertip dot (A7). */
+/** Dim mask 0.48 except the active line strip (only while a line is active), teal halo on the focused word, fingertip dot (A7). */
 @Composable
 private fun LensOverlay(state: LensState, mapper: ImageToViewMapper, modifier: Modifier) {
     Canvas(modifier) {
         val line = state.activeLine
         val page = state.page
-        if (page != null) {
+        // Dim the page only while a line is highlighted; with no line the page stays clear,
+        // so it never looks dark and "stuck" while the lens waits for a finger.
+        if (page != null && line != null) {
             val hole = Path()
-            if (line != null) {
+            run {
                 val pad = 6.dp.toPx()
                 // Strip spans the whole line width (plus padding), as in the Stitch Live Lens screen.
                 val r: PxRect = mapper.map(line.box).inset(pad)
