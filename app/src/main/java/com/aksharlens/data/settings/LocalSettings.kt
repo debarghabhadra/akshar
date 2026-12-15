@@ -8,6 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** The languages the family picked on first launch: what Ollie says and what the games teach. */
+enum class AppLanguage(val langs: Set<Lang>) {
+    ENGLISH(setOf(Lang.ENGLISH)),
+    HINDI(setOf(Lang.HINDI)),
+    BOTH(setOf(Lang.HINDI, Lang.ENGLISH)),
+}
+
 /**
  * Small grown-up settings kept on the phone (TASKS C9, C11). SharedPreferences, never synced
  * (allowBackup=false). One instance per process.
@@ -23,6 +30,17 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     private val _defaultLang = MutableStateFlow(Lang.entries.firstOrNull { it.name == prefs.getString(KEY_LANG, null) } ?: Lang.HINDI)
     val defaultLang: StateFlow<Lang> = _defaultLang.asStateFlow()
 
+    /** null until chosen on first launch. */
+    private val _appLanguage = MutableStateFlow(AppLanguage.entries.firstOrNull { it.name == prefs.getString(KEY_APP_LANG, null) })
+    val appLanguage: StateFlow<AppLanguage?> = _appLanguage.asStateFlow()
+
+    fun setAppLanguage(l: AppLanguage) {
+        _appLanguage.value = l
+        prefs.edit { putString(KEY_APP_LANG, l.name) }
+        // Quick Check starts in the chosen language.
+        if (l != AppLanguage.BOTH) setDefaultLang(l.langs.first())
+    }
+
     fun setDemoSafeMode(on: Boolean) { _demoSafeMode.value = on; prefs.edit { putBoolean(KEY_DEMO, on) } }
     fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit { putBoolean(KEY_DEV, on) } }
     fun setDefaultLang(lang: Lang) { _defaultLang.value = lang; prefs.edit { putString(KEY_LANG, lang.name) } }
@@ -31,12 +49,14 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     fun clear() {
         prefs.edit { clear() }
         _demoSafeMode.value = false; _developerMode.value = false; _defaultLang.value = Lang.HINDI
+        _appLanguage.value = null
     }
 
     companion object {
         private const val KEY_DEMO = "demo_safe_mode"
         private const val KEY_DEV = "developer_mode"
         private const val KEY_LANG = "default_lang"
+        private const val KEY_APP_LANG = "app_language"
 
         @Volatile private var instance: LocalSettings? = null
 

@@ -34,18 +34,45 @@ object WordPairing {
                 else -> j--
             }
         }
-        return out.reversed()
+        // A pair that shares almost nothing is not a real pairing: leave the meant word for the grown-up.
+        return out.reversed().map { (m, w) -> if (m.isNotEmpty() && w.isNotEmpty() && !(distance(m, w) <= 0.34f || (distance(m, w) <= 0.5f && startsAlike(m, w)))) "" to w else m to w }
     }
 
-    /** Closest known word for each written word, or null when nothing is close (at most half the letters changed). */
+    /**
+     * Closest known word for each written word, or null when nothing is close. A written word
+     * that is already a real word is taken as meant ("he" stays "he"). A guess must start the
+     * same way (or sound the same at the start: fone/phone, skol/school) and change at most half
+     * its letters. [vocabulary] (the child's own words) is tried with everyday words.
+     */
     fun guess(written: List<String>, vocabulary: Collection<String>): List<Pair<String?, String>> {
-        val vocab = vocabulary.map(WritingCheck::normalise).filter { it.isNotEmpty() }.distinct()
+        val own = vocabulary.map(WritingCheck::normalise).filter { it.isNotEmpty() }.distinct()
+        val ownSet = own.toSet()
+        val vocab = own + CommonWords.withForms.filter { it !in ownSet }
         return written.map(WritingCheck::normalise).filter { it.isNotEmpty() }.map { w ->
-            if (w in vocab) return@map w to w
-            val best = vocab.minByOrNull { distance(it, w) }
-            val ok = best != null && edits(best, w) <= maxOf(1, best.length / 2) && best.length >= 2
-            (if (ok) best else null) to w
+            if (w in ownSet || CommonWords.knows(w)) return@map w to w
+            val best = vocab.asSequence()
+                .filter { it.length >= 2 && startsAlike(it, w) && edits(it, w) <= maxOf(1, it.length / 2) }
+                .minWithOrNull(compareBy<String>({ distance(it, w) }, { if (it in ownSet) 0 else 1 }))
+            best to w
         }
+    }
+
+    /** Same first letter, or a start that sounds the same (ph/f, c/k/s, wh/w, kn/n, wr/r, g/j). */
+    fun startsAlike(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a[0] == b[0]) return true
+        if (Lookalikes.map[a.take(1)] == b.take(1)) return true // b/d, घ/ध: the slip itself
+        fun sound(x: String): Char = when {
+            x.startsWith("ph") -> 'f'
+            x.startsWith("wh") -> 'w'
+            x.startsWith("kn") -> 'n'
+            x.startsWith("wr") -> 'r'
+            x[0] == 'c' && x.getOrNull(1) in setOf('e', 'i', 'y') -> 's'
+            x[0] == 'c' || x[0] == 'q' -> 'k'
+            x[0] == 'j' -> 'g'
+            else -> x[0]
+        }
+        return sound(a) == sound(b)
     }
 
     /** 0 = same, 1 = nothing alike. */

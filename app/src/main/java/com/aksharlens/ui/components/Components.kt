@@ -208,6 +208,16 @@ fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier) {
 fun OllieSays(say: com.aksharlens.ui.copy.Say, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp) =
     OllieSays(say.en, modifier, ollieSize, hindi = say.hi)
 
+/** The family's language choice; drives which line of bilingual copy is shown. */
+val LocalAppLanguage = androidx.compose.runtime.staticCompositionLocalOf { com.aksharlens.data.settings.AppLanguage.BOTH }
+
+/** Which lines of an English + Hindi pair to show for [lang]: Hindi-only falls back to English when there is no Hindi line. */
+fun bilingualLines(en: String, hi: String?, lang: com.aksharlens.data.settings.AppLanguage): Pair<String, String?> = when (lang) {
+    com.aksharlens.data.settings.AppLanguage.ENGLISH -> en to null
+    com.aksharlens.data.settings.AppLanguage.HINDI -> (hi ?: en) to null
+    com.aksharlens.data.settings.AppLanguage.BOTH -> en to hi
+}
+
 /** Ollie + white speech bubble (Find screen bottom bar, Home banner). */
 @Composable
 fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp, hindi: String? = null) {
@@ -226,9 +236,10 @@ fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp
                 .border(1.dp, AksharColors.SurfaceBorder, Shapes.Md)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
+            val (main, second) = bilingualLines(text, hindi, LocalAppLanguage.current)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
-                if (hindi != null) Text(hindi, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
+                Text(main, style = if (main == hindi) AksharType.BodyHindi.copy(color = AksharColors.TextPrimary) else AksharType.BodyMd, color = AksharColors.TextPrimary)
+                if (second != null) Text(second, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
             }
         }
     }

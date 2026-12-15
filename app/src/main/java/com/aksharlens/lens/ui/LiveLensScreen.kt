@@ -149,7 +149,12 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     var decoded by remember(engine) { mutableStateOf<Pair<WordBox, DecodedWord>?>(null) }
     val reducedMotion = remember { animationsOff(context) }
 
+    // The page the card's word belongs to. A fresh read of the page renumbers the words, so a
+    // new page id re-baselines instead of closing the card.
+    var cardBase by remember(engine) { mutableStateOf<Triple<Long, Int?, Int?>?>(null) }
+
     fun decode(word: WordBox, source: String) {
+        cardBase = Triple(state.page?.pageId ?: -1L, word.id, word.lineIndex)
         scope.launch {
             val d = graph.wordDecoder.decode(word.text)
             decoded = word to d
@@ -165,11 +170,22 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     LaunchedEffect(engine) {
         engine.dwellEvents.collect { e -> if (e is DwellEvent.Completed) decode(e.word, "dwell") }
     }
-    // Hide the popover when the finger moves to another line.
-    LaunchedEffect(state.activeLine?.index) {
-        val shown = decoded
+    // Hide the card as soon as the finger points at another word, so an old word never
+    // stays up while the child is already on the next one.
+    LaunchedEffect(state.focusedWord?.id, state.activeLine?.index, state.page?.pageId) {
+        if (decoded == null) return@LaunchedEffect
+        val base = cardBase ?: return@LaunchedEffect
+        val word = state.focusedWord
         val line = state.activeLine
-        if (shown != null && line != null && shown.first.lineIndex != line.index) decoded = null
+        val pageId = state.page?.pageId ?: -1L
+        if (pageId != base.first) {
+            cardBase = Triple(pageId, word?.id, line?.index)
+            return@LaunchedEffect
+        }
+        val movedWord = word != null && base.second != null && word.id != base.second
+        val movedLine = line != null && base.third != null && line.index != base.third
+        if (movedWord || movedLine) decoded = null
+        else if (base.second == null && word != null) cardBase = Triple(pageId, word.id, line?.index ?: base.third)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(AksharColors.CameraScrim)) {
@@ -207,12 +223,15 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                 detectTapGestures { pos ->
                     val p = page ?: return@detectTapGestures
                     val n = mapper.unmap(pos.x, pos.y)
-                    val line = p.lines.firstOrNull { l ->
+                    // The line under the tap (nearest centre if lines overlap), and only if the
+                    // tap is on or near that line's words; a tap elsewhere closes the card.
+                    val line = p.lines.filter { l ->
                         val pad = l.box.height * 0.3f
-                        n.y in (l.box.top - pad)..(l.box.bottom + pad)
-                    }
+                        n.y in (l.box.top - pad)..(l.box.bottom + pad) &&
+                            n.x in (l.box.left - 0.03f)..(l.box.right + 0.03f)
+                    }.minByOrNull { l -> kotlin.math.abs(n.y - (l.box.top + l.box.bottom) / 2f) }
                     val word = line?.let { AboveFingerWordLocator.nearestWordInX(n.x, it) }
-                    if (word != null) decode(word, "tap")
+                    if (word != null) decode(word, "tap") else decoded = null
                 }
             },
         )
@@ -239,6 +258,13 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                     gap = with(density) { 12.dp.toPx() },
                     margin = margin,
                     topInset = topInset,
+                    // The fingertip (and the top of the finger) stay visible; the hand lower
+                    // down may be covered.
+                    avoid = state.finger?.let { f ->
+                        val tip = mapper.map(f.position)
+                        val half = with(density) { 36.dp.toPx() }
+                        PxRect(tip.x - half, tip.y - with(density) { 8.dp.toPx() }, tip.x + half, tip.y + with(density) { 140.dp.toPx() })
+                    },
                 )
                 Box(
                     Modifier
@@ -283,6 +309,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         val torchOn by (torch?.torchOn ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
         BottomControls(
             state = state,
+            cardShown = decoded != null,
             showTorch = torchAvailable && (torchOn || state.status == LensStatus.LOW_LIGHT),
             torchOn = torchOn,
             onToggleTorch = { torch?.setTorch(!torchOn) },
@@ -347,15 +374,17 @@ private fun PaperPage(state: LensState, mapper: ImageToViewMapper) {
     }
 }
 
-/** Dim mask 0.48 except the active line strip, teal halo on the focused word, fingertip dot (A7). */
+/** Dim mask 0.48 except the active line strip (only while a line is active), teal halo on the focused word, fingertip dot (A7). */
 @Composable
 private fun LensOverlay(state: LensState, mapper: ImageToViewMapper, modifier: Modifier) {
     Canvas(modifier) {
         val line = state.activeLine
         val page = state.page
-        if (page != null) {
+        // Dim the page only while a line is highlighted; with no line the page stays clear,
+        // so it never looks dark and "stuck" while the lens waits for a finger.
+        if (page != null && line != null) {
             val hole = Path()
-            if (line != null) {
+            run {
                 val pad = 6.dp.toPx()
                 // Strip spans the whole line width (plus padding), as in the Stitch Live Lens screen.
                 val r: PxRect = mapper.map(line.box).inset(pad)
@@ -431,6 +460,7 @@ private const val RECORDING = "Recording the demo page…"
 @Composable
 private fun BottomControls(
     state: LensState,
+    cardShown: Boolean,
     showTorch: Boolean,
     torchOn: Boolean,
     onToggleTorch: () -> Unit,
@@ -439,7 +469,8 @@ private fun BottomControls(
     onToggleLock: () -> Unit,
     onHoldOllie: () -> Unit,
 ) {
-    val hint = note ?: LensHints.forState(state)
+    // While a word card is open, Ollie's hint would only compete with it.
+    val hint = note ?: LensHints.forState(state).takeUnless { cardShown }
     Column(
         modifier
             .navigationBarsPadding()

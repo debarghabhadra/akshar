@@ -10,7 +10,7 @@ import com.aksharlens.core.contracts.NPoint
  */
 class FingerSmoother(
     private val alpha: Float = 0.5f,
-    private val holdMs: Long = 200L,
+    private val holdMs: Long = 400L,
     private val snapDistance: Float = 0.15f,
 ) {
     private var last: FingerTip? = null
