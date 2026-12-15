@@ -1,0 +1,118 @@
+package com.aksharlens.ui.dev
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.settings.LocalSettings
+import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.AksharCard
+import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.ButtonStyle
+import com.aksharlens.ui.components.ChoiceChip
+import com.aksharlens.ui.components.SectionLabel
+import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.settings.SwitchRow
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Spacing
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Pure helpers for the log screen (unit-tested). */
+object DevLogView {
+    val TAGS = listOf("all", "lens", "language", "data", "ui")
+
+    /** Newest first; "all" keeps every tag. */
+    fun filter(entries: List<DevLog.Entry>, tag: String): List<DevLog.Entry> =
+        entries.asReversed().filter { tag == "all" || it.tag == tag }
+
+    fun format(e: DevLog.Entry, time: (Long) -> String): String = "${time(e.atMs)} ${e.level.name.first()} [${e.tag}] ${e.message}"
+}
+
+/**
+ * Hidden Developer mode (TASKS C11): live DevLog lines, metrics and the demo switch.
+ * Grown-up only (behind the parent gate). Copy goes to this phone's clipboard only: no files,
+ * no share sheet, nothing leaves the phone.
+ */
+@Composable
+fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val entries by DevLog.entries.collectAsState()
+    val metrics by DevLog.metrics.collectAsState()
+    val demo by graph.demoSafeMode.collectAsState()
+    var tag by remember { mutableStateOf("all") }
+    var copied by remember { mutableStateOf(false) }
+    val fmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    val shown = DevLogView.filter(entries, tag)
+
+    AksharScreen {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            TopBar("Developer mode", onBack)
+            AksharCard(Modifier.fillMaxWidth()) {
+                SwitchRow("Demo safe mode", null, demo) {
+                    graph.demoSafeMode.value = it
+                    LocalSettings.get(context).setDemoSafeMode(it)
+                }
+            }
+            SectionLabel("Metrics")
+            AksharCard(Modifier.fillMaxWidth()) {
+                if (metrics.isEmpty()) Text("No metrics yet.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                else Column { metrics.toSortedMap().forEach { (k, v) -> Text("$k = $v", style = AksharType.LabelMd.copy(fontFamily = FontFamily.Monospace)) } }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+                DevLogView.TAGS.forEach { t -> ChoiceChip(t, tag == t, { tag = t }, style = AksharType.LabelLg) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                AksharButton(if (copied) "Copied" else "Copy", {
+                    val text = shown.joinToString("\n") { DevLogView.format(it) { ms -> fmt.format(Date(ms)) } }
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Akshar log", text))
+                    copied = true
+                }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.ContentCopy)
+                AksharButton("Clear", { DevLog.clear(); copied = false }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.DeleteSweep)
+            }
+            Text("${shown.size} lines (last ${DevLog.CAPACITY} kept in memory)", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f).background(AksharColors.Surface, Shapes.Sm).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(shown) { e ->
+                    Text(
+                        DevLogView.format(e) { ms -> fmt.format(Date(ms)) },
+                        style = AksharType.LabelSm.copy(fontFamily = FontFamily.Monospace, letterSpacing = AksharType.LabelSm.letterSpacing),
+                        color = if (e.level == DevLog.Level.ERROR || e.level == DevLog.Level.WARN) AksharColors.SoftCoral else AksharColors.TextPrimary,
+                    )
+                }
+            }
+        }
+    }
+}
