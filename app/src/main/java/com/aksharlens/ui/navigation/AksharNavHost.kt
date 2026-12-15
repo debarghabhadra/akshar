@@ -84,6 +84,8 @@ fun AksharNavHost(graph: AppGraph) {
                 onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
                 onSilentReading = { nav.navigate(Routes.SILENT_READING) },
                 onToday = { nav.navigate(Routes.TODAY) },
+                onWriteHear = { nav.navigate(Routes.WRITE_HEAR) },
+                onWritingPhoto = { nav.navigate(Routes.WRITING_PHOTO) },
             )
         }
         composable(Routes.PARENT_GATE) {
@@ -98,6 +100,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
                 onSettings = { nav.navigate(Routes.PARENT_SETTINGS) },
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
+                onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
             )
         }
@@ -111,6 +114,8 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
         composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
         composable(Routes.PARENT_PROGRESS) { com.aksharlens.ui.profile.ParentProgressScreen(graph, onBack = back) }
+        composable(Routes.WRITE_HEAR) { com.aksharlens.ui.practise.write.WriteWhatYouHearScreen(graph, onBack = back) }
+        composable(Routes.WRITING_PHOTO) { com.aksharlens.ui.practise.write.WritingPhotoScreen(graph, onBack = back) }
         composable(Routes.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) }
     }
 }
