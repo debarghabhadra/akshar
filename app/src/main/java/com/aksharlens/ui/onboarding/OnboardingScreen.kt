@@ -118,7 +118,7 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
                     else -> AksharButton("Start reading", {
                         val a = age ?: return@AksharButton
                         scope.launch {
-                            graph.profileRepository.saveChild(ChildProfile(firstName = name.trim(), age = a, classLabel = classLabel))
+                            graph.profileRepository.saveChild(ChildProfile(firstName = name.trim(), age = a, classLabel = classLabel, languages = (com.aksharlens.data.settings.LocalSettings.get(graph.app).appLanguage.value ?: com.aksharlens.data.settings.AppLanguage.BOTH).langs))
                             onDone()
                         }
                     }, Modifier.weight(2f))

@@ -2,6 +2,7 @@ package com.aksharlens.ui.navigation
 
 /** All destinations. Owned by Track C; Tracks A/B only provide the composables they own. */
 object Routes {
+    const val LANGUAGE = "language"              // first launch: English, Hindi or both
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val LIVE_LENS = "lens"                 // Track A composable
