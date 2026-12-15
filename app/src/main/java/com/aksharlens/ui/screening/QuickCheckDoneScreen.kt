@@ -42,7 +42,7 @@ fun QuickCheckDoneScreen(onHome: () -> Unit, onGrownUps: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
                 repeat(3) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary, modifier = Modifier.size(40.dp)) }
             }
-            Text("You did it!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+            Text("All done!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
             BilingualText(ChildCopy.allDone, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
             AksharButton("Back home", onClick = onHome, modifier = Modifier.fillMaxWidth())
             AksharButton("For grown-ups: see the summary", onClick = onGrownUps, style = ButtonStyle.Outlined, icon = Icons.Filled.Lock, modifier = Modifier.fillMaxWidth())

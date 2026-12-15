@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.core.di.AppGraph
@@ -183,7 +184,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                 PillBadge("${card.letter}  vs  $other", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
             }
             Text(
-                if (demoPlaying) "Watch Ollie's pen first" else "Your turn! Trace the letter with your finger",
+                if (demoPlaying) "Watch Ollie's pen first" else "Your turn! Trace it with your finger",
                 style = AksharType.TitleSm, color = AksharColors.TextPrimary,
             )
 
@@ -259,8 +260,8 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                                 c.nativeCanvas, w, h,
                                 glyph.paint(w, h, Paint.Style.STROKE).apply {
                                     color = dots
-                                    strokeWidth = 3f
-                                    pathEffect = DashPathEffect(floatArrayOf(6f, 10f), 0f)
+                                    strokeWidth = 1.5.dp.toPx()
+                                    pathEffect = DashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()), 0f)
                                 },
                             )
                         }
@@ -301,17 +302,17 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                             card.strokes.forEachIndexed { i, st ->
                                 val pts = st.points.map(::map)
                                 for (k in 1 until pts.size) {
-                                    drawLine(guideColor.copy(alpha = 0.7f), pts[k - 1], pts[k], strokeWidth = 4f, cap = StrokeCap.Round,
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+                                    drawLine(guideColor.copy(alpha = 0.8f), pts[k - 1], pts[k], strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
                                 }
                                 drawArrowHead(pts, guideColor)
-                                val r = if (i == 0) 15f else 12f
+                                val r = (if (i == 0) 12 else 10).dp.toPx()
                                 drawCircle(if (i == 0) startColor else guideColor, r, pts.first())
                                 drawIntoCanvas { c ->
-                                    c.nativeCanvas.drawText(
-                                        "${i + 1}", pts.first().x, pts.first().y + 7f,
-                                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 20f; textAlign = Paint.Align.CENTER; isFakeBoldText = true },
-                                    )
+                                    val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = android.graphics.Color.WHITE; textSize = 13.dp.toPx(); textAlign = Paint.Align.CENTER; isFakeBoldText = true
+                                    }
+                                    c.nativeCanvas.drawText("${i + 1}", pts.first().x, pts.first().y - (label.ascent() + label.descent()) / 2f, label)
                                 }
                             }
                         }
@@ -423,7 +424,7 @@ private fun LetterStrip(session: TraceSession, current: Int, stars: Int, onPick:
             ) {
                 Text(
                     c.letter,
-                    style = if (c.lang == Lang.HINDI) AksharType.BodyHindi else AksharType.TitleSm,
+                    style = if (c.lang == Lang.HINDI) AksharType.BodyHindi.copy(fontSize = 19.sp) else AksharType.TitleSm,
                     color = if (selected) AksharColors.Primary else AksharColors.TextPrimary,
                 )
             }
@@ -439,9 +440,10 @@ private fun DrawScope.drawArrowHead(pts: List<Offset>, color: androidx.compose.u
     if (len < 1f) return
     val u = Offset(d.x / len, d.y / len)
     val n = Offset(-u.y, u.x)
-    val a = 16f
-    drawLine(color, head, head - u * a + n * (a * 0.6f), strokeWidth = 4f, cap = StrokeCap.Round)
-    drawLine(color, head, head - u * a - n * (a * 0.6f), strokeWidth = 4f, cap = StrokeCap.Round)
+    val a = 10.dp.toPx()
+    val sw = 2.5.dp.toPx()
+    drawLine(color, head, head - u * a + n * (a * 0.6f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, head, head - u * a - n * (a * 0.6f), strokeWidth = sw, cap = StrokeCap.Round)
 }
 
 /**
