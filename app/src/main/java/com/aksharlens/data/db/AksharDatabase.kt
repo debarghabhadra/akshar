@@ -13,9 +13,9 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /*
- * Skeleton Room setup (proves KSP + Room compile). TRACK C owns and extends it:
- * add ScreeningResultEntity, ReadingEventEntity, mappers, RoomProfileRepository.
- * Local only: the DB file never leaves the phone (android:allowBackup="false" in the manifest).
+ * Local-only storage (TASKS C3). The DB file never leaves the phone
+ * (android:allowBackup="false" in the manifest, no network permission).
+ * Lists are stored as short delimited text so we need no extra libraries.
  */
 
 @Entity(tableName = "child")
@@ -27,6 +27,30 @@ data class ChildEntity(
     val languagesCsv: String,
     val avatarKey: String,
 )
+
+@Entity(tableName = "screening_result")
+data class ScreeningResultEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val takenAtMs: Long,
+    val lang: String,
+    /** "ROUND:matched:total:medianMs" joined by ";". */
+    val roundsText: String,
+    val flag: String,
+    val supportAreasCsv: String,
+    val strengthsCsv: String,
+)
+
+@Entity(tableName = "reading_event")
+data class ReadingEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val word: String,
+    val lang: String,
+    val kind: String,
+    val atMs: Long,
+)
+
+/** Word + how often it was decoded. */
+data class WordCount(val word: String, val count: Int)
 
 @Dao
 interface ChildDao {
@@ -40,13 +64,51 @@ interface ChildDao {
     suspend fun deleteAll()
 }
 
-@Database(entities = [ChildEntity::class], version = 1, exportSchema = false)
+@Dao
+interface ScreeningDao {
+    @Insert
+    suspend fun insert(result: ScreeningResultEntity): Long
+
+    @Query("SELECT * FROM screening_result ORDER BY takenAtMs DESC, id DESC LIMIT 1")
+    fun observeLatest(): Flow<ScreeningResultEntity?>
+
+    @Query("DELETE FROM screening_result")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ReadingEventDao {
+    @Insert
+    suspend fun insert(event: ReadingEventEntity)
+
+    /** Most-decoded words first (ties: most recent first). */
+    @Query(
+        "SELECT word, COUNT(*) AS count FROM reading_event WHERE kind = 'DECODE_REQUESTED' " +
+            "GROUP BY word ORDER BY count DESC, MAX(atMs) DESC LIMIT :limit",
+    )
+    fun observeTopWords(limit: Int): Flow<List<WordCount>>
+
+    @Query("SELECT MAX(atMs) FROM reading_event")
+    fun observeLastEventMs(): Flow<Long?>
+
+    @Query("DELETE FROM reading_event")
+    suspend fun deleteAll()
+}
+
+@Database(
+    entities = [ChildEntity::class, ScreeningResultEntity::class, ReadingEventEntity::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class AksharDatabase : RoomDatabase() {
     abstract fun childDao(): ChildDao
+    abstract fun screeningDao(): ScreeningDao
+    abstract fun readingEventDao(): ReadingEventDao
 
     companion object {
         fun create(context: Context): AksharDatabase =
             Room.databaseBuilder(context, AksharDatabase::class.java, "akshar.db")
+                // Hackathon: no migrations; schema changes before the demo wipe local data.
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

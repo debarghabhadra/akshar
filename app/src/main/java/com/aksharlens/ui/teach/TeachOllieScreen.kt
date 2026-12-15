@@ -1,61 +1,162 @@
 package com.aksharlens.ui.teach
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.contracts.ReadAloudOutcome
+import com.aksharlens.core.contracts.ReadingEvent
+import com.aksharlens.core.contracts.ReadingEventKind
 import com.aksharlens.core.di.AppGraph
 import com.aksharlens.language.matra.MatraBreakdownCard
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.BilingualText
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.copy.ChildCopy
+import com.aksharlens.ui.copy.Say
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
+import kotlinx.coroutines.launch
+
+/** Words Ollie asks about: the child's own tricky Hindi words first, then a few friendly ones. */
+object TeachWords {
+    val FALLBACK = listOf("किताब", "पानी", "मछली", "घर")
+
+    fun pick(tricky: List<String>): List<String> =
+        (tricky.filter { w -> w.any { it in 'ऀ'..'ॿ' } } + FALLBACK).distinct().take(5)
+
+    /** Child-safe mapping: anything but MATCHED is "let's listen once more together". */
+    fun reply(outcome: ReadAloudOutcome?): Say = when (outcome) {
+        null -> ChildCopy.teachAsk
+        ReadAloudOutcome.MATCHED -> ChildCopy.teachLearned
+        ReadAloudOutcome.UNAVAILABLE -> ChildCopy.teachNoMic
+        else -> ChildCopy.listenAgain
+    }
+}
 
 /**
- * STRETCH — Stitch "read_aloud_teach_ollie" (child-as-teacher).
- * TODO(Track C UI, Track B read-aloud): mic button -> graph.readAloudChecker.check(expected, lang).
- * MATCHED -> "Ollie learned it!"; anything else -> "Let's listen once more together". Never "wrong".
+ * STRETCH, Stitch "read_aloud_teach_ollie" (TASKS C10): Ollie "doesn't know" a tricky word and
+ * the child teaches it. Mic -> graph.readAloudChecker (Track B, offline). If offline speech is
+ * not available the mic is hidden and "Hear Hint" stays. Never says "wrong".
  */
 @Composable
 fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
-    val word = remember { graph.wordDecoder.decode("किताब") }
+    val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
+    val words = TeachWords.pick(profile?.trickyWords.orEmpty())
+    var index by remember { mutableIntStateOf(0) }
+    val wordText = words[index % words.size]
+    val word = remember(wordText) { graph.wordDecoder.decode(wordText) }
+    var outcome by remember(wordText) { mutableStateOf<ReadAloudOutcome?>(null) }
+    var listening by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val micReady = graph.readAloudChecker.isAvailable(Lang.HINDI)
+
+    fun listen() {
+        listening = true
+        scope.launch {
+            val result = graph.readAloudChecker.check(word.original, word.lang)
+            outcome = result
+            listening = false
+            val kind = if (result == ReadAloudOutcome.MATCHED) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
+            graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
+        }
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
+    }
+
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar("Teach Ollie", onBack)
             OfflineBadge("Offline Mic")
-            OllieSays("Ooh, 'किताब' is tricky! Can you read it slowly for me?")
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("वह किताब पढ़ रहा है।", style = AksharType.ReadingWord)
-                    Text("The boy reads his book.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                OllieSays(if (listening) ChildCopy.teachListening else TeachWords.reply(outcome))
+                AksharCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.Text(word.original, style = AksharType.DisplayReading, color = AksharColors.TextPrimary)
+                    }
                 }
+                MatraBreakdownCard(
+                    word = word,
+                    onSpeakWord = { graph.speaker.speak(word.original, word.lang) },
+                    onSpeakGlyph = { graph.speaker.speak(it.text, word.lang) },
+                )
             }
-            MatraBreakdownCard(
-                word = word,
-                onSpeakWord = { graph.speaker.speak(word.original, word.lang) },
-                onSpeakGlyph = { graph.speaker.speak(it.text, word.lang) },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 AksharButton("Hear Hint", { graph.speaker.speak(word.original, word.lang) }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.AutoMirrored.Filled.VolumeUp)
-                AksharButton("Skip Word", onBack, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext)
+                if (micReady) {
+                    MicButton(enabled = !listening) {
+                        val has = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (has) listen() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+                AksharButton(
+                    if (outcome == ReadAloudOutcome.MATCHED) "Next Word" else "Skip Word",
+                    { graph.readAloudChecker.cancel(); listening = false; index++ },
+                    Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext,
+                )
             }
+            if (!micReady) BilingualText(ChildCopy.teachNoMic, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
         }
     }
 }
 
+@Composable
+private fun MicButton(enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft).padding(8.dp)) {
+        Box(
+            Modifier.size(Spacing.PlayButton).clip(CircleShape)
+                .background(if (enabled) AksharColors.Primary else AksharColors.TextSecondary)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "Speak into offline microphone" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Mic, null, tint = AksharColors.OnPrimary, modifier = Modifier.size(32.dp)) }
+    }
+}

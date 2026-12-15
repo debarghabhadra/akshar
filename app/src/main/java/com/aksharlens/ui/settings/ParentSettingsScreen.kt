@@ -1,0 +1,153 @@
+package com.aksharlens.ui.settings
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.settings.LocalSettings
+import com.aksharlens.ui.components.AksharCard
+import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.ChoiceChip
+import com.aksharlens.ui.components.NavRow
+import com.aksharlens.ui.components.PillBadge
+import com.aksharlens.ui.components.SectionLabel
+import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Spacing
+
+/** How many taps on the version line unlock Developer mode (TASKS C11). */
+const val DEV_MODE_TAPS = 7
+
+/** Parent-area settings (TASKS C9): demo safe mode, voice check, Quick Check language. */
+@Composable
+fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () -> Unit) {
+    val context = LocalContext.current
+    val settings = remember { LocalSettings.get(context) }
+    val demo by graph.demoSafeMode.collectAsState()
+    val dev by settings.developerMode.collectAsState()
+    val lang by settings.defaultLang.collectAsState()
+    var taps by remember { mutableIntStateOf(0) }
+
+    AksharScreen {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+        ) {
+            TopBar("Settings", onBack)
+
+            AksharCard(Modifier.fillMaxWidth()) {
+                SwitchRow(
+                    title = "Demo safe mode",
+                    detail = "Live Lens plays a recorded page instead of the camera. The screen says \"Demo\".",
+                    checked = demo,
+                    onChange = {
+                        graph.demoSafeMode.value = it
+                        settings.setDemoSafeMode(it)
+                        DevLog.i("ui", "demo safe mode $it")
+                    },
+                )
+            }
+
+            SectionLabel("Voices (offline)")
+            AksharCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Lang.entries.forEach { l ->
+                        val ok = graph.speaker.isVoiceAvailable(l)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (l == Lang.HINDI) "Hindi voice (hi-IN)" else "English voice (en-IN)", style = AksharType.BodyMd, modifier = Modifier.weight(1f))
+                            if (ok) PillBadge("Ready") else PillBadge("Not installed", container = AksharColors.SecondarySoft, content = AksharColors.SoftCoral)
+                        }
+                    }
+                    Text("Install voices once, then they work in airplane mode.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                }
+            }
+            NavRow("Open voice settings", Icons.Filled.RecordVoiceOver, {
+                try {
+                    context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: ActivityNotFoundException) {
+                    DevLog.w("ui", "TTS settings screen not found")
+                }
+            })
+
+            SectionLabel("Quick Check starts in")
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                ChoiceChip("हिंदी", lang == Lang.HINDI, { settings.setDefaultLang(Lang.HINDI) }, Modifier.weight(1f), AksharType.BodyHindi)
+                ChoiceChip("English", lang == Lang.ENGLISH, { settings.setDefaultLang(Lang.ENGLISH) }, Modifier.weight(1f))
+            }
+
+            if (dev) NavRow("Developer mode", Icons.Filled.Code, onDeveloper)
+
+            Text(
+                "Akshar ${versionName(context)} • Offline",
+                style = AksharType.LabelSm,
+                color = AksharColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget)
+                    .clickable(role = Role.Button) {
+                        taps++
+                        if (taps >= DEV_MODE_TAPS && !dev) {
+                            settings.setDeveloperMode(true)
+                            DevLog.i("ui", "developer mode on")
+                        }
+                    }
+            )
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget).clickable(role = Role.Switch) { onChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+            if (detail != null) Text(detail, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = AksharColors.Primary,
+                checkedThumbColor = AksharColors.OnPrimary,
+                uncheckedTrackColor = AksharColors.SurfaceBorder,
+                uncheckedThumbColor = AksharColors.Surface,
+                uncheckedBorderColor = AksharColors.SurfaceBorder,
+            ),
+        )
+    }
+}
+
+private fun versionName(context: android.content.Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""

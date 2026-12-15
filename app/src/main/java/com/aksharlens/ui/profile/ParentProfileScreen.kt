@@ -2,52 +2,88 @@ package com.aksharlens.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.aksharlens.core.contracts.ReadingProfile
+import com.aksharlens.core.contracts.SupportFlag
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.settings.LocalSettings
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
+import com.aksharlens.ui.components.CheckItem
+import com.aksharlens.ui.components.ComingSoonPill
+import com.aksharlens.ui.components.NavRow
 import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.Ollie
 import com.aksharlens.ui.components.PillBadge
-import com.aksharlens.ui.components.SkeletonNote
+import com.aksharlens.ui.components.QrCode
+import com.aksharlens.ui.components.SectionLabel
+import com.aksharlens.ui.components.SupportPill
 import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.copy.ParentCopy
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Sizes
 import com.aksharlens.ui.theme.Spacing
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.launch
 
 /**
- * Stitch "share_parent_profile".
- * TODO(Track C): real QR bitmap via ZXing from graph.teacherCardEncoder, Room-backed data,
- * screening flag text + "not a diagnosis" footer, delete-all, demo-safe-mode toggle.
+ * Stitch "share_parent_profile" (TASKS C6). Everything comes from Room on this phone.
+ * The flag is "On track" or "May need some support", always with the not-a-diagnosis footer.
  */
 @Composable
-fun ParentProfileScreen(graph: AppGraph, onBack: () -> Unit, onTeacherView: () -> Unit) {
+fun ParentProfileScreen(
+    graph: AppGraph,
+    onBack: () -> Unit,
+    onTeacherView: () -> Unit,
+    onSettings: () -> Unit,
+    onDeleted: () -> Unit,
+) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
+    var confirmDelete by remember { mutableStateOf(false) }
+    var pdfTapped by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
     AksharScreen {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -56,53 +92,129 @@ fun ParentProfileScreen(graph: AppGraph, onBack: () -> Unit, onTeacherView: () -
         ) {
             TopBar("Parent Reading Profile", onBack)
             OfflineBadge()
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Ollie(44.dp)
-                        val c = profile?.child
-                        Text(if (c != null) "${c.firstName} • Age ${c.age}" else "…", style = AksharType.TitleMd)
-                    }
-                    Text("Reading Strengths", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-                    profile?.strengths?.forEach {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.CheckCircle, null, tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
-                            Text(it.label, style = AksharType.BodyMd)
-                        }
-                    }
-                    Text("Support Areas", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-                    profile?.supportAreas?.forEach {
-                        PillBadge(it.parentLabel, container = AksharColors.SecondarySoft, content = AksharColors.SoftCoral)
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(Shapes.Lg)
-                    .background(AksharColors.SecondarySoft)
-                    .border(1.5.dp, AksharColors.Secondary, Shapes.Lg),
-            ) {
-                Column(Modifier.fillMaxWidth().padding20(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Teacher Support QR Card", style = AksharType.TitleSm)
-                    Box(Modifier.size(160.dp).clip(Shapes.Sm).background(AksharColors.Surface), contentAlignment = Alignment.Center) {
-                        SkeletonNote("Track C", "QR here")
-                    }
-                    Text(
-                        "Scans completely offline to show classroom tips (1.5x line spacing, extra matra time). No data leaves this phone.",
-                        style = AksharType.LabelMd,
-                        color = AksharColors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+            val p = profile
+            if (p == null) {
+                Text("No reading profile on this phone yet.", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+            } else {
+                SummaryCard(p)
+                QrCard(graph.teacherCardEncoder.encode(graph.teacherCardEncoder.toCard(p)))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                AksharButton("Export PDF", onClick = {}, style = ButtonStyle.OutlinedAmber, modifier = Modifier.weight(1f))
-                AksharButton("Share Local QR", onClick = onTeacherView, modifier = Modifier.weight(1f))
+                AksharButton("Export PDF", { pdfTapped = true }, Modifier.weight(1f), ButtonStyle.OutlinedAmber)
+                AksharButton("Share Local QR", onTeacherView, Modifier.weight(1f))
             }
-            Text("100% Private • Stored Locally", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+            if (pdfTapped) ComingSoonPill()
+            NavRow("Settings", Icons.Filled.Settings, onSettings)
+            NavRow("Delete all data", Icons.Filled.DeleteOutline, { confirmDelete = true }, tint = AksharColors.SoftCoral)
+            Text(ParentCopy.PRIVATE_FOOTER, style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = AksharColors.Background,
+            title = { Text("Delete all data?", style = AksharType.TitleMd) },
+            text = { Text(ParentCopy.DELETE_CONFIRM, style = AksharType.BodyMd) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        graph.profileRepository.deleteAll()
+                        LocalSettings.get(context).clear()
+                        graph.demoSafeMode.value = false
+                        onDeleted()
+                    }
+                }) { Text("Delete", style = AksharType.LabelLg, color = AksharColors.SoftCoral) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Keep", style = AksharType.LabelLg, color = AksharColors.Primary) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SummaryCard(p: ReadingProfile) {
+    AksharCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Ollie(Sizes.Avatar)
+                Column {
+                    Text("${p.child.firstName} • Age ${p.child.age}", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+                    p.child.classLabel?.let { Text(it, style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
+                }
+            }
+
+            val s = p.latestScreening
+            SectionLabel("Quick Check")
+            if (s == null) {
+                Text(ParentCopy.NO_SCREENING_YET, style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+                    if (s.flag == SupportFlag.ON_TRACK) {
+                        PillBadge(s.flag.parentText, container = AksharColors.PrimarySoft, content = AksharColors.SageGreen)
+                    } else {
+                        SupportPill(s.flag.parentText)
+                    }
+                    Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(s.takenAtMs)), style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+                }
+            }
+
+            SectionLabel("Reading Strengths")
+            if (p.strengths.isEmpty()) {
+                Text("—", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+            } else {
+                p.strengths.forEach { CheckItem(it.label) }
+            }
+
+            SectionLabel("Support Areas")
+            if (p.supportAreas.isEmpty()) {
+                Text("—", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+                    p.supportAreas.forEach { SupportPill(it.parentLabel) }
+                }
+            }
+
+            SectionLabel("Tricky words")
+            if (p.trickyWords.isEmpty()) {
+                Text(ParentCopy.NO_TRICKY_WORDS, style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+                    p.trickyWords.forEach { w ->
+                        Box(
+                            Modifier.clip(Shapes.Default).background(AksharColors.Background).border(1.dp, AksharColors.SurfaceBorder, Shapes.Default)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        ) { Text(w, style = AksharType.BodyHindi, color = AksharColors.TextPrimary) }
+                    }
+                }
+            }
+
+            Text(ParentCopy.NOT_A_DIAGNOSIS, style = AksharType.LabelSm, color = AksharColors.TextSecondary)
         }
     }
 }
 
-private fun Modifier.padding20() = this.then(Modifier.padding(Spacing.CardPaddingLg))
+@Composable
+private fun QrCard(text: String) {
+    Box(
+        Modifier.fillMaxWidth().clip(Shapes.Lg).background(AksharColors.SecondarySoft).border(1.5.dp, AksharColors.Secondary, Shapes.Lg),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(Spacing.CardPaddingLg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Teacher Support QR Card", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+            QrCode(text)
+            Text(
+                "Scans completely offline to show classroom tips (1.5x line spacing, extra matra time). No data leaves this phone.",
+                style = AksharType.LabelMd,
+                color = AksharColors.TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
