@@ -98,7 +98,10 @@ object LessonPlanner {
             SkillKind.WORD -> LessonStep.BuildWord(id, id.key, easier)
             SkillKind.WRITE_WORD -> LessonStep.WriteWord(id, id.key, easier)
             SkillKind.SPELLING -> spellingStep(id, easier, rnd)
-            else -> LessonStep.Trace(SkillId(SkillKind.LETTER_SHAPE, id.key, id.lang), easier)
+            // Letter Trace is English only for now; a Hindi letter shape is practised by finding it.
+            else -> if (id.lang == Lang.HINDI) {
+                LessonStep.HearFind(id, id.key, choices(id.key, listOfNotNull(Lookalikes.map[id.key]), id.lang, n, rnd), easier)
+            } else LessonStep.Trace(SkillId(SkillKind.LETTER_SHAPE, id.key, id.lang), easier)
         }
     }
 

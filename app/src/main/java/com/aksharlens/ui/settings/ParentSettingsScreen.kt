@@ -36,6 +36,8 @@ import com.aksharlens.data.settings.LocalSettings
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ChoiceChip
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.aksharlens.ui.components.NavRow
 import com.aksharlens.ui.components.PillBadge
 import com.aksharlens.ui.components.SectionLabel
@@ -55,6 +57,12 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
     val demo by graph.demoSafeMode.collectAsState()
     val dev by settings.developerMode.collectAsState()
     val lang by settings.defaultLang.collectAsState()
+    val appLang by settings.appLanguage.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun setApp(l: com.aksharlens.data.settings.AppLanguage) {
+        settings.setAppLanguage(l)
+        scope.launch { graph.profileRepository.observeChild().first()?.let { graph.profileRepository.saveChild(it.copy(languages = l.langs)) } }
+    }
     var taps by remember { mutableIntStateOf(0) }
 
     AksharScreen {
@@ -98,8 +106,15 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                 }
             })
 
-            SectionLabel("Quick Check starts in")
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            SectionLabel("Language")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("English", appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH, { setApp(com.aksharlens.data.settings.AppLanguage.ENGLISH) }, Modifier.weight(1f))
+                ChoiceChip("हिंदी", appLang == com.aksharlens.data.settings.AppLanguage.HINDI, { setApp(com.aksharlens.data.settings.AppLanguage.HINDI) }, Modifier.weight(1f), AksharType.BodyHindi)
+                ChoiceChip("Both", appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null, { setApp(com.aksharlens.data.settings.AppLanguage.BOTH) }, Modifier.weight(1f))
+            }
+
+            if (appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null) SectionLabel("Quick Check starts in")
+            if (appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 ChoiceChip("हिंदी", lang == Lang.HINDI, { settings.setDefaultLang(Lang.HINDI) }, Modifier.weight(1f), AksharType.BodyHindi)
                 ChoiceChip("English", lang == Lang.ENGLISH, { settings.setDefaultLang(Lang.ENGLISH) }, Modifier.weight(1f))
             }

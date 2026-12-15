@@ -25,7 +25,10 @@ import com.aksharlens.lens.camera.CameraUseCases
 import com.aksharlens.lens.camera.ExposureControl
 import com.aksharlens.lens.demo.DemoFiles
 import com.aksharlens.lens.hand.HandTracker
+import com.aksharlens.lens.ocr.EnglishWords
 import com.aksharlens.lens.ocr.MlKitPageReader
+import com.aksharlens.lens.ocr.WordCheck
+import com.aksharlens.lens.ocr.WordConfirm
 import com.aksharlens.lens.pipeline.LensPipeline
 import com.aksharlens.lens.tracking.LumaFrame
 import java.util.concurrent.ExecutorService
@@ -56,7 +59,7 @@ class CameraLensEngine(
     private val context: Context,
     private val owner: LifecycleOwner,
     private val scope: CoroutineScope,
-    locator: WordLocator,
+    private val locator: WordLocator,
     dwell: DwellDetector,
 ) : LensEngine, DemoRecordable, TorchControl {
 
@@ -95,10 +98,30 @@ class CameraLensEngine(
     private val _recording = MutableStateFlow(false)
     override val recordingDemo: StateFlow<Boolean> = _recording.asStateFlow()
 
+    // Backup finger finder for when MediaPipe sees no hand (only a finger in the picture).
+    private val skinFinder = com.aksharlens.lens.hand.SkinFingerFinder()
+    private val skinGate = com.aksharlens.lens.hand.MotionGate()
+    @Volatile private var lastHandTipMs = 0L
+    // The latest colour-based tip (analysis thread writes, MediaPipe thread reads).
+    @Volatile private var skinTip: Pair<Long, NPoint>? = null
+    private val skinFps = RateCounter("lens.skinTips")
+
+    // Word check per dwell (WordConfirm): the dwell waiting for the next frame, and the word list.
+    private class Confirm(val event: DwellEvent.Completed, val finger: NPoint)
+    @Volatile private var pendingConfirm: Confirm? = null
+    private val confirming = AtomicBoolean(false)
+    @Volatile private var englishWords: EnglishWords? = null
+
     private val fps = RateCounter("lens.fps")
     private val handFps = RateCounter("lens.handFps")
 
     init {
+        scope.launch(Dispatchers.IO) {
+            englishWords = runCatching {
+                EnglishWords.parse(context.assets.open(WORDS_ASSET).bufferedReader().use { it.readText() })
+            }.onFailure { DevLog.w(TAG, "word list not loaded: ${it.message}") }.getOrNull()
+            englishWords?.let { DevLog.i(TAG, "word list: ${it.size} words") }
+        }
         scope.launch(Dispatchers.Main) {
             val useCase = CameraUseCases.analysis(executor, ::analyze)
             analysis = useCase
@@ -142,7 +165,14 @@ class CameraLensEngine(
             fps.tick(now)
             // Upright half-size copy for the hand model; tiny grey copy for light/stillness/tracking.
             val small = transform(src, rotation, 0.5f)
-            val tracker = hand ?: HandTracker(context) { tip, _ -> onFinger(tip) }.also {
+            val tracker = hand ?: HandTracker(context) { tip, _ ->
+                // A missed hand is not sent here: the backup finder below decides then.
+                if (tip != null) {
+                    val t = SystemClock.uptimeMillis()
+                    lastHandTipMs = t
+                    onFinger(refine(tip, t))
+                }
+            }.also {
                 hand = it
                 if (!it.available) DevLog.w(TAG, "no hand tracking: tap a word instead")
             }
@@ -151,7 +181,19 @@ class CameraLensEngine(
             val px = IntArray(tiny.width * tiny.height)
             tiny.getPixels(px, 0, tiny.width, 0, 0, tiny.width, tiny.height)
             val luma = LumaFrame.fromArgb(tiny.width, tiny.height, px)
+            val tw = tiny.width
+            val th = tiny.height
             tiny.recycle()
+            // The finger's far end by colour, every frame: MediaPipe's own tip is often a line or
+            // two too low when the camera looks straight down on the hand, so it is refined with
+            // this; and when MediaPipe sees no hand (palm out of view) this is used alone.
+            val found = skinFinder.find(tw, th, px)
+            skinTip = found?.let { now to it }
+            if (now - lastHandTipMs > HAND_GRACE_MS) {
+                val tip = skinGate.accept(found, now)
+                if (tip != null) skinFps.tick(now)
+                onFinger(tip?.let { FingerTip(it, confidence = 0.5f, timestampMs = now) })
+            }
 
             val (wantOcr, pageKnown) = synchronized(lock) {
                 val want = pipeline.onFrame(luma, now)
@@ -161,6 +203,11 @@ class CameraLensEngine(
             }
             exposure?.onFrame(luma.mean(), pageKnown, now)
             if (wantOcr) runOcr(transform(src, rotation, 1f), luma)
+            val confirm = pendingConfirm
+            if (confirm != null && confirming.compareAndSet(false, true)) {
+                pendingConfirm = null
+                runConfirm(transform(src, rotation, 1f), confirm)
+            }
         } catch (e: Exception) {
             DevLog.e(TAG, "frame analysis failed", e)
         }
@@ -209,6 +256,52 @@ class CameraLensEngine(
                     pipeline.onOcrFailed(SystemClock.uptimeMillis())
                     publish()
                 }
+            }
+        }
+    }
+
+    /**
+     * Reads a small strip of [upright] around the fingertip and shows the word actually there
+     * (WordConfirm). Fragments are dropped. If the page boxes have drifted, the page is read again.
+     */
+    private fun runConfirm(upright: Bitmap, c: Confirm) {
+        scope.launch(Dispatchers.Default) {
+            try {
+                val r = WordConfirm.cropAround(c.finger)
+                val l = (r.left * upright.width).toInt()
+                val t = (r.top * upright.height).toInt()
+                val w = ((r.right * upright.width).toInt() - l).coerceAtLeast(1)
+                val h = ((r.bottom * upright.height).toInt() - t).coerceAtLeast(1)
+                val strip = Bitmap.createBitmap(upright, l, t, w, h)
+                // Larger letters read better; the strip is small, so this is cheap.
+                val big = if (w < 1200) strip.scale(w * 2, h * 2) else strip
+                val started = SystemClock.uptimeMillis()
+                val crop = try {
+                    withTimeoutOrNull(CONFIRM_TIMEOUT_MS) { ocr.read(big, started) }
+                } finally {
+                    if (big !== strip) big.recycle()
+                    strip.recycle()
+                }
+                // The strip boxes are normalised to the strip, whatever its size.
+                val out = WordConfirm.choose(crop, r, c.finger, c.event.word, locator, englishWords)
+                DevLog.i(TAG, "dwell check: '${c.event.word.text}' -> '${out.word?.text}' (${out.why}, ${SystemClock.uptimeMillis() - started} ms)")
+                if (closed.get()) return@launch
+                out.word?.let { _dwell.tryEmit(DwellEvent.Completed(it, c.event.atMs)) }
+                if (out.drifted) {
+                    synchronized(lock) {
+                        if (!pipeline.pageLocked) {
+                            DevLog.i(TAG, "page boxes drifted; reading the page again")
+                            pipeline.rescan(SystemClock.uptimeMillis())
+                            publish()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                DevLog.e(TAG, "dwell check failed", e)
+                if (WordCheck.isWord(c.event.word.text, englishWords)) _dwell.tryEmit(c.event)
+            } finally {
+                upright.recycle()
+                confirming.set(false)
             }
         }
     }
@@ -266,6 +359,17 @@ class CameraLensEngine(
         }
     }
 
+    /**
+     * MediaPipe's tip, moved to the far end of the finger found by colour when both agree on
+     * the same finger (the colour tip is the nail's edge, which is what touches the word).
+     */
+    private fun refine(tip: FingerTip, now: Long): FingerTip {
+        val (at, p) = skinTip ?: return tip
+        if (now - at > SKIN_FRESH_MS) return tip
+        val d = kotlin.math.hypot(p.x - tip.position.x, p.y - tip.position.y)
+        return if (d <= SKIN_AGREE) tip.copy(position = p) else tip
+    }
+
     private fun onFinger(tip: FingerTip?) {
         if (closed.get()) return
         val now = SystemClock.uptimeMillis()
@@ -275,7 +379,15 @@ class CameraLensEngine(
             pipeline.onFinger(tip, now).also { publish() }
         }
         if (event != null) {
-            if (event is DwellEvent.Completed) DevLog.d(TAG, "dwell completed: ${event.word.text}")
+            if (event is DwellEvent.Completed) {
+                DevLog.d(TAG, "dwell completed: ${event.word.text}")
+                val at = synchronized(lock) { pipeline.state.finger?.position } ?: tip?.position
+                if (at != null) {
+                    // Checked against the next camera frame before it is shown (runConfirm).
+                    pendingConfirm = Confirm(event, at)
+                    return
+                }
+            }
             _dwell.tryEmit(event)
         }
     }
@@ -422,5 +534,12 @@ class CameraLensEngine(
     private companion object {
         const val TAG = "lens"
         const val STILL_TIMEOUT_MS = 2_500L
+        const val CONFIRM_TIMEOUT_MS = 2_000L
+        const val WORDS_ASSET = "dict/en_words.txt"
+        /** After MediaPipe's last fingertip, wait this long before the colour-based backup takes over. */
+        const val HAND_GRACE_MS = 250L
+        /** A colour tip this recent and this close to MediaPipe's tip is the same finger. */
+        const val SKIN_FRESH_MS = 200L
+        const val SKIN_AGREE = 0.2f
     }
 }

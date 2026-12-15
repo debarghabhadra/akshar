@@ -25,4 +25,16 @@ class WordPairingTest {
         val g = WordPairing.guess(listOf("gril", "fone", "xyzzy", "bed"), listOf("girl", "phone", "bed", "dog"))
         assertEquals(listOf("girl" to "gril", "phone" to "fone", null to "xyzzy", "bed" to "bed"), g)
     }
+
+    @Test fun realWordsStayAndGuessesStartAlike() {
+        // Prabhat's page "He walke to Schol", read as "he walket to skol".
+        val g = WordPairing.guess(listOf("he", "walket", "to", "skol"), listOf("when", "meant", "school"))
+        assertEquals(listOf("he" to "he", "walked" to "walket", "to" to "to", "school" to "skol"), g)
+        assertEquals("when" to "wen", WordPairing.guess(listOf("wen"), listOf("when")).single())
+        assertEquals(null, WordPairing.guess(listOf("he"), emptyList()).single().first?.takeIf { it != "he" })
+    }
+
+    @Test fun alignLeavesNonsensePairsBlank() {
+        assertEquals(listOf("" to "he", "" to "skol"), WordPairing.align(listOf("when", "meant"), listOf("he", "skol")))
+    }
 }
