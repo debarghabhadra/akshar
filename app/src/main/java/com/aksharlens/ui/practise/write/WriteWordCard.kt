@@ -54,9 +54,11 @@ import com.aksharlens.data.progress.WritingCheck
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.OllieSays
+import com.aksharlens.ui.components.PillBadge
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
+import kotlinx.coroutines.launch
 import com.aksharlens.ui.theme.Spacing
 
 /** What one Write-what-you-hear word gave: how it went and the skill signals to remember. */
@@ -71,6 +73,7 @@ data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals:
 @Composable
 fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone: (WriteResult) -> Unit) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val view = LocalView.current
     val hindi = lang == Lang.HINDI
     val units = remember(word) {
@@ -102,16 +105,25 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
             return
         }
         val rec = recognizer
-        val read: List<String?> = boxes.mapIndexed { i, strokes ->
-            val expected = units.getOrNull(i)
-            if (rec == null || strokes.isEmpty()) return@mapIndexed null
-            val r = rec.recognise(strokes, WriteCandidates.forUnit(expected ?: "", hindi).takeIf { hindi }, expected)
-            if (r.sure) r.best else null
+        if (rec == null) {
+            // Still getting Ollie's letters ready: wait for them rather than read nothing.
+            scope.launch {
+                recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
+                if (recognizer != null) finish() else DevLog.w("ui", "write what you hear: letters not ready")
+            }
+            return
         }
-        // Not sure but closest to the meant letter: counted as meant, never learned from.
-        // Learn this child's handwriting from letters read clearly as the one they meant.
+        val results = boxes.mapIndexed { i, strokes ->
+            if (rec == null || strokes.isEmpty()) null
+            else rec.recognise(strokes, WriteCandidates.forUnit(units.getOrNull(i) ?: "", hindi).takeIf { hindi }, units.getOrNull(i))
+        }
+        val read: List<String?> = results.map { r -> r?.takeIf { it.sure }?.best }
+        // Learn this child's handwriting only from letters read clearly as the one they meant.
         val ink = WritingModels.personal(context)
-        boxes.forEachIndexed { i, strokes -> if (read.getOrNull(i) != null && read[i] == units.getOrNull(i)) ink.add(units[i], strokes) }
+        boxes.forEachIndexed { i, strokes ->
+            val r = results.getOrNull(i)
+            if (r != null && r.clear && r.best == units.getOrNull(i)) ink.add(units[i], strokes)
+        }
         WritingModels.save(context)
         val unsure = boxes.indices.count { boxes[it].isNotEmpty() && read.getOrNull(it) == null }
         // An empty box is a letter left out; an unclear one gets the benefit of the doubt.
@@ -170,17 +182,40 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
             }
         } else if (done != null) {
             val (read, check, signals) = done
+            val same = check.status == WordCheck.Status.SAME
+            val unreadable = check.status == WordCheck.Status.UNREADABLE
+            // A clear, gentle answer first: "You got it!" or "Almost!" (never "wrong").
+            PillBadge(
+                when { same -> "You got it!"; unreadable -> "Let's look together"; else -> "Almost!" },
+                icon = if (same) Icons.Filled.Check else null,
+                container = if (same) AksharColors.SageGreen.copy(alpha = 0.15f) else AksharColors.SecondarySoft,
+                content = if (same) AksharColors.SageGreen else AksharColors.OnSecondarySoft,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                 units.forEachIndexed { i, u ->
-                    Column(Modifier.size(width = 52.dp, height = 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                        if (read.getOrNull(i) == u) Icon(Icons.Filled.Check, "Matches", tint = AksharColors.SageGreen, modifier = Modifier.size(18.dp))
+                    val r = read.getOrNull(i)
+                    val differs = !unreadable && (boxes.getOrNull(i).isNullOrEmpty() || (r != null && r != u))
+                    Column(Modifier.size(width = 52.dp, height = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg,
+                            color = if (differs) AksharColors.SoftCoral else AksharColors.TextPrimary, textAlign = TextAlign.Center,
+                        )
+                        when {
+                            differs -> Box(Modifier.size(width = 22.dp, height = 4.dp).clip(Shapes.Full).background(AksharColors.SoftCoral))
+                            !unreadable -> Icon(Icons.Filled.Check, "Matches", tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
-            val same = check.status == WordCheck.Status.SAME
+            val firstDiff = units.indices.firstOrNull { i -> boxes.getOrNull(i).isNullOrEmpty() || (read.getOrNull(i) != null && read[i] != units[i]) }
             OllieSays(
-                if (same) "You wrote $word! Lovely." else "Here's how Ollie writes $word. Let's look at it together.",
+                when {
+                    same -> "You wrote $word! Lovely."
+                    unreadable -> "Ollie couldn't read it clearly. This is how Ollie writes $word."
+                    firstDiff != null && boxes.getOrNull(firstDiff).isNullOrEmpty() -> "So close! Don't forget the ${units[firstDiff]}."
+                    firstDiff != null -> "So close! Look at the ${units[firstDiff]} in $word."
+                    else -> "So close! This is how Ollie writes $word."
+                },
                 Modifier.fillMaxWidth(), ollieSize = 44.dp,
             )
             AksharButton("Continue", {

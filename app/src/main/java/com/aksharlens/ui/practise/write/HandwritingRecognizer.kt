@@ -32,7 +32,8 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         }
     }
 
-    data class Result(val best: String?, val second: String?, val bestScore: Float, val secondScore: Float, val sure: Boolean)
+    /** [sure]: count this reading. [clear]: also safe to learn the child's handwriting from it. */
+    data class Result(val best: String?, val second: String?, val bestScore: Float, val secondScore: Float, val sure: Boolean, val clear: Boolean = sure)
 
     data class Config(
         val maxScore: Float = 0.16f,    // above this nothing is close enough
@@ -73,12 +74,14 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
                 (e.second - best.second) / e.second.coerceAtLeast(1e-4f) >= config.minMargin &&
                 e.second > best.second * config.benefitOfDoubt
             return if (clearlyOther) Result(best.first, e.first, best.second, e.second, sure = true)
-            else Result(e.first, best.first, e.second, best.second, sure = false)
+            else Result(e.first, best.first, e.second, best.second, sure = e.second <= config.maxScore, clear = false)
         }
         val second = scored.getOrNull(1)
         val margin = if (second == null) 1f else (second.second - best.second) / second.second.coerceAtLeast(1e-4f)
-        val sure = best.second <= config.maxScore && margin >= config.minMargin
-        return Result(best.first, second?.first, best.second, second?.second ?: 1f, sure)
+        val clear = best.second <= config.maxScore && margin >= config.minMargin
+        // The letter the child meant, close enough: it counts even when another letter is near.
+        val sure = clear || (best.first == expected && best.second <= config.maxScore)
+        return Result(best.first, second?.first, best.second, second?.second ?: 1f, sure, clear)
     }
 
     /** A copy that also knows these extra templates (fonts, the child's own letters). */
