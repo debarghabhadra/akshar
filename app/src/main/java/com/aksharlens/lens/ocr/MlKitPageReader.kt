@@ -57,12 +57,16 @@ class MlKitPageReader {
             OcrLine(
                 line.elements.mapNotNull { el ->
                     val b = el.boundingBox ?: return@mapNotNull null
+                    // Drop words ML Kit itself doubts (decorative fonts, pictures); 0 = not reported.
+                    if (el.confidence > 0f && el.confidence < MIN_CONFIDENCE) return@mapNotNull null
                     OcrWord(el.text, b.left, b.top, b.right, b.bottom)
                 },
             )
         }
     }
 }
+
+private const val MIN_CONFIDENCE = 0.4f
 
 private suspend fun <T> com.google.android.gms.tasks.Task<T>.await(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }

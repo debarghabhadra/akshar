@@ -180,9 +180,9 @@ class LensPipelineTest {
         }
         assertNull(askedAgain)
         assertEquals(LensStatus.PAGE_LOST, p.state.status)
-        // Hand leaves (past the 200 ms hold): now it reads the page again.
+        // Hand leaves (past the 400 ms hold): now it reads the page again.
         p.onFinger(null, t)
-        p.onFinger(null, t + 250)
-        assertNotNull(feed(p, t + 283, t + 1_500) { pageFrame(seed = 99) })
+        p.onFinger(null, t + 450)
+        assertNotNull(feed(p, t + 483, t + 1_700) { pageFrame(seed = 99) })
     }
 }
