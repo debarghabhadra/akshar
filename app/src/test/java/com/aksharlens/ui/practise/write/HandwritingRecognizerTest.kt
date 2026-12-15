@@ -63,6 +63,14 @@ class HandwritingRecognizerTest {
     @Test fun expectedLetterWinsANearTie() {
         val r = rec.recognise(wobble(guide("n"), Random(2)), candidates = listOf("n", "h", "u"), expected = "n")
         assertEquals("n", r.best)
+        assertTrue("the meant letter, close enough, counts", r.sure)
+    }
+
+    @Test fun meantLetterCountsForEveryWobblyLetter() {
+        // A child writing the letter they meant gets it counted (a tick), even when it isn't clear enough to learn from.
+        val rnd = Random(11)
+        val missed = ('a'..'z').map { it.toString() }.filter { l -> !rec.recognise(wobble(guide(l), rnd), expected = l).let { it.sure && it.best == l } }
+        assertTrue("missed $missed", missed.size <= 1)
     }
 
     @Test fun scribbleIsNotSure() {
