@@ -81,6 +81,11 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
+import com.aksharlens.data.progress.Signals
+import com.aksharlens.data.progress.SkillMemory
+import com.aksharlens.data.progress.recordAll
+import com.aksharlens.ui.practise.CountPracticeTime
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -116,6 +121,22 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
     var redraw by remember { mutableIntStateOf(0) }
     var done by remember(key) { mutableStateOf(session.isDone(cardIndex)) }
     var hint by remember(key) { mutableStateOf<String?>(null) }
+
+    // What we remember about this card for the skill memory (never shown to the child).
+    val memory = remember { SkillMemory.get(context) }
+    var hints by remember(key) { mutableIntStateOf(0) }
+    var replays by remember(key) { mutableIntStateOf(0) }
+    var onSamples by remember(key) { mutableIntStateOf(0) }
+    var offSamples by remember(key) { mutableIntStateOf(0) }
+    var recorded by remember(key) { mutableStateOf(false) }
+    fun saveToMemory(completed: Boolean) {
+        if (recorded || onSamples + offSamples < 5) return
+        recorded = true
+        val total = (onSamples + offSamples).coerceAtLeast(1)
+        memory.recordAll(Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), scorer?.coverage ?: 0f))
+    }
+    DisposableEffect(key) { onDispose { saveToMemory(completed = false) } }
+    CountPracticeTime()
 
     // "Watch me" animation: progress runs 0..strokes (or 0..1 for the outline animation).
     val demoEnd = if (card.strokes.isEmpty()) 1f else card.strokes.size.toFloat()
@@ -215,6 +236,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                                 fun handle(p: Offset) {
                                     stroke += p
                                     val fb = s.add(p.x / size.width, p.y / size.height)
+                                    if (fb.onLetter) onSamples++ else offSamples++
                                     if (fb.tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     if (fb.justCompleted) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -223,6 +245,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                                         done = true
                                         hint = null
                                         speak()
+                                        saveToMemory(completed = true)
                                         DevLog.i("ui", "letter trace done: ${card.letter}")
                                     }
                                     redraw++
@@ -239,6 +262,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                                 s.lift()
                                 val first = card.strokes.firstOrNull()
                                 if (!s.isComplete && first != null && !s.startedNear(first.start) && s.coverage < 0.3f) {
+                                    if (hint == null) hints++
                                     hint = "Let's start at the green dot together."
                                 }
                             }
@@ -359,6 +383,7 @@ fun LetterTraceScreen(graph: AppGraph, onBack: () -> Unit) {
                             scorer?.clear()
                             strokes.clear()
                             hint = null
+                            if (!demoPlaying) replays++
                             demoRun++
                             redraw++
                         }, Modifier.weight(1f), ButtonStyle.Outlined)

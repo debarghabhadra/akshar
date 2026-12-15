@@ -92,6 +92,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     var listening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    com.aksharlens.ui.practise.CountPracticeTime()
     val micReady = graph.readAloudChecker.isAvailable(Lang.HINDI)
 
     fun listen() {
@@ -102,6 +103,11 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
             listening = false
             val kind = if (result == ReadAloudOutcome.MATCHED) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
             graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
+            if (result != ReadAloudOutcome.UNAVAILABLE && result != ReadAloudOutcome.NOTHING_HEARD) {
+                com.aksharlens.data.progress.SkillMemory.get(context).let { m ->
+                    com.aksharlens.data.progress.Signals.readAloud(word.original, word.lang, result == ReadAloudOutcome.MATCHED).forEach { m.record(it.id, it.outcome, it.detail) }
+                }
+            }
         }
     }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

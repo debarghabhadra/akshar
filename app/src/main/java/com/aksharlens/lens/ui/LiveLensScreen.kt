@@ -66,6 +66,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import com.aksharlens.data.progress.Signals
+import com.aksharlens.data.progress.SkillMemory
+import com.aksharlens.data.progress.recordAll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
@@ -128,6 +131,7 @@ fun LiveLensScreen(graph: AppGraph, onExit: () -> Unit) {
 @Composable
 private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     val context = LocalContext.current
+    com.aksharlens.ui.practise.CountPracticeTime()
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val engine: LensEngine = remember(demo) {
@@ -154,6 +158,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
             graph.profileRepository.recordReadingEvent(
                 ReadingEvent(d.original, d.lang, ReadingEventKind.DECODE_REQUESTED, graph.clock.nowMs()),
             )
+            SkillMemory.get(context).recordAll(Signals.lensWord(d.original, d.lang))
         }
     }
 

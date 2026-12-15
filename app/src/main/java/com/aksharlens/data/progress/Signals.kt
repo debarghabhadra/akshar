@@ -1,0 +1,105 @@
+package com.aksharlens.data.progress
+
+import com.aksharlens.core.contracts.ItemResponse
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.contracts.ScreeningItem
+import com.aksharlens.core.contracts.ScreeningRound
+
+/** Letters children commonly mix up, both ways round (shared by Letter Trace and the games). */
+object Lookalikes {
+    val pairs: List<Pair<String, String>> = listOf(
+        "b" to "d", "p" to "q", "m" to "w", "n" to "u",
+        "घ" to "ध", "भ" to "म", "ब" to "व", "प" to "ष", "थ" to "य",
+    )
+    val map: Map<String, String> = pairs.flatMap { (a, b) -> listOf(a to b, b to a) }.toMap()
+
+    /** Stable pair key, e.g. "b|d" for both b and d. */
+    fun pairKey(a: String, b: String): String = pairs.firstOrNull { (x, y) -> (x == a && y == b) || (x == b && y == a) }?.let { "${it.first}|${it.second}" } ?: "$a|$b"
+
+    fun langOf(letter: String): Lang = if (letter.any { it in 'ऀ'..'ॿ' }) Lang.HINDI else Lang.ENGLISH
+}
+
+/** Hindi matra pairs that sound or look close (short vs long). */
+object MatraPairs {
+    val pairs: List<Pair<String, String>> = listOf("ि" to "ी", "ु" to "ू", "े" to "ै", "ो" to "ौ")
+    fun key(p: Pair<String, String>) = "${p.first}|${p.second}"
+
+    /** Matra pairs that appear in [word]. */
+    fun inWord(word: String): List<String> = pairs.filter { (a, b) -> a in word || b in word }.map(::key)
+}
+
+/** One thing to remember: which skill, how it went, and an optional parent-facing detail. */
+data class Signal(val id: SkillId, val outcome: Outcome, val detail: String? = null)
+
+/**
+ * Turns what the child did in each activity into skill signals. Pure, so every mapping is
+ * unit-tested. Nothing here is ever shown to the child.
+ */
+object Signals {
+    /** Letter Trace finished (or left after trying). */
+    fun trace(letter: String, lang: Lang, completed: Boolean, hints: Int, showMeReplays: Int, offLetterFraction: Float, coverage: Float): List<Signal> {
+        val outcome = when {
+            !completed && coverage < 0.3f -> Outcome.STRUGGLED
+            !completed -> Outcome.HELPED
+            hints > 0 || showMeReplays > 0 || offLetterFraction > 0.35f -> Outcome.HELPED
+            offLetterFraction > 0.15f -> Outcome.OK
+            else -> Outcome.EASY
+        }
+        val detail = when {
+            !completed -> "moved on before finishing"
+            hints > 0 -> "needed the start-dot hint"
+            showMeReplays > 0 -> "watched Ollie's pen again"
+            offLetterFraction > 0.35f -> "tracing wandered off the letter"
+            else -> null
+        }
+        return listOf(Signal(SkillId(SkillKind.LETTER_SHAPE, letter, lang), outcome, detail))
+    }
+
+    /** One Quick Check answer (same "Nice listening!" for the child whatever happens). */
+    fun quickCheck(item: ScreeningItem, r: ItemResponse): List<Signal> {
+        val expected = item.options.firstOrNull { it.id == item.expectedOptionId }?.label ?: return emptyList()
+        val chosen = item.options.firstOrNull { it.id == r.chosenOptionId }?.label
+        val outcome = when {
+            !r.matchedExpected -> Outcome.STRUGGLED
+            r.replays >= 2 -> Outcome.HELPED
+            r.replays == 1 || r.responseMs > 6000 -> Outcome.OK
+            else -> Outcome.EASY
+        }
+        val out = mutableListOf<Signal>()
+        val detail = if (!r.matchedExpected && chosen != null) "picked $chosen for $expected" else null
+        out += when (item.round) {
+            ScreeningRound.LETTER_NAMING -> Signal(SkillId(SkillKind.LETTER_SOUND, expected, item.lang), outcome, detail)
+            ScreeningRound.RHYME -> Signal(SkillId(SkillKind.RHYME, "rhyme", item.lang), outcome, detail)
+            ScreeningRound.SOUND_MATCH -> Signal(SkillId(SkillKind.FIRST_SOUND, "first sound", item.lang), outcome, detail)
+        }
+        if (chosen != null && !r.matchedExpected && Lookalikes.map[expected] == chosen) {
+            out += Signal(SkillId(SkillKind.LOOKALIKE, Lookalikes.pairKey(expected, chosen), item.lang), Outcome.STRUGGLED, "picked $chosen for $expected")
+        }
+        return out
+    }
+
+    /** The child rested a finger on a word in Live Lens: that word needed help. */
+    fun lensWord(word: String, lang: Lang): List<Signal> {
+        val out = mutableListOf(Signal(SkillId(SkillKind.WORD, word, lang), Outcome.HELPED, "asked Ollie in the lens"))
+        if (lang == Lang.HINDI) MatraPairs.inWord(word).forEach { out += Signal(SkillId(SkillKind.MATRA, it, Lang.HINDI), Outcome.HELPED, "in $word") }
+        return out
+    }
+
+    /** Teach Ollie read-aloud. */
+    fun readAloud(word: String, lang: Lang, matched: Boolean): List<Signal> =
+        listOf(Signal(SkillId(SkillKind.WORD, word, lang), if (matched) Outcome.EASY else Outcome.HELPED, if (matched) "read it aloud" else "tried reading aloud"))
+
+    /** Silent Reading Check result; nothing is recorded without enough tracking data. */
+    fun silentReading(lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean): List<Signal> {
+        if (!enoughData) return emptyList()
+        val outcome = when {
+            reReads <= 1 && longPauses == 0 && linesFollowed >= expectedLines -> Outcome.EASY
+            reReads <= expectedLines && longPauses <= 1 -> Outcome.OK
+            reReads <= expectedLines * 2 -> Outcome.HELPED
+            else -> Outcome.STRUGGLED
+        }
+        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "looked back $reReads, long pauses $longPauses"))
+    }
+}
+
+fun SkillMemory.recordAll(signals: List<Signal>) = signals.forEach { record(it.id, it.outcome, it.detail) }
