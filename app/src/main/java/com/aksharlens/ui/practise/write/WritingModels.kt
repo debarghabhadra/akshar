@@ -19,9 +19,13 @@ object WritingModels {
     private val fontTemplates = HashMap<String, List<HandwritingRecognizer.Template>>()
     private var ink: PersonalInk? = null
 
-    private fun file(context: Context) = File(context.applicationContext.filesDir, "handwriting.txt")
+    private fun file(context: Context) = File(context.applicationContext.filesDir, "handwriting-2.txt")
+
+    /** The first version could learn a near-miss letter as the meant one; its samples are dropped. */
+    private fun oldFile(context: Context) = File(context.applicationContext.filesDir, "handwriting.txt")
 
     fun personal(context: Context): PersonalInk = synchronized(lock) {
+        runCatching { oldFile(context).delete() }
         ink ?: runCatching { PersonalInk.decode(file(context).takeIf { it.exists() }?.readText().orEmpty()) }
             .getOrElse { PersonalInk() }.also { ink = it }
     }
@@ -36,6 +40,7 @@ object WritingModels {
         ink?.clear()
         ink = PersonalInk()
         file(context).delete()
+        oldFile(context).delete()
     }
 
     /** A recogniser that knows [units] (and, for English, all letters). Call off the main thread. */

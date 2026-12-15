@@ -45,14 +45,16 @@ object Curriculum {
     /** Unit order for new items, per language. */
     fun newItems(lang: Lang): List<SkillId> = buildList {
         // Look-alike letters first: shape + pair (the core of the app), then other letters.
+        // Letter Trace is English only for now, so Hindi letters are taught by sound, not shape.
+        val trace = lang == Lang.ENGLISH
         Lookalikes.pairs.filter { Lookalikes.langOf(it.first) == lang }.forEach { (a, b) ->
-            add(SkillId(SkillKind.LETTER_SHAPE, a, lang))
+            if (trace) add(SkillId(SkillKind.LETTER_SHAPE, a, lang))
             add(SkillId(SkillKind.LOOKALIKE, "$a|$b", lang))
-            add(SkillId(SkillKind.LETTER_SHAPE, b, lang))
+            if (trace) add(SkillId(SkillKind.LETTER_SHAPE, b, lang))
         }
         letters(lang).forEach { add(SkillId(SkillKind.LETTER_SOUND, it, lang)) }
         if (lang == Lang.HINDI) MatraPairs.pairs.forEach { add(SkillId(SkillKind.MATRA, MatraPairs.key(it), lang)) }
-        letters(lang).forEach { add(SkillId(SkillKind.LETTER_SHAPE, it, lang)) }
+        if (trace) letters(lang).forEach { add(SkillId(SkillKind.LETTER_SHAPE, it, lang)) }
         starterWords[lang].orEmpty().forEach { add(SkillId(SkillKind.WORD, it, lang)) }
     }.distinct()
 }
