@@ -22,6 +22,9 @@ sealed interface LessonStep {
 
     /** Tap a word's syllables in order (the screen splits the word with the decoder). */
     data class BuildWord(override val skill: SkillId, val word: String, override val easier: Boolean) : LessonStep
+
+    /** Ollie says [word]; the child writes it on the screen ("Write what you hear"). */
+    data class WriteWord(override val skill: SkillId, val word: String, override val easier: Boolean) : LessonStep
 }
 
 /**
@@ -62,7 +65,10 @@ object LessonPlanner {
         return spread(steps, review.map { it.id }.toSet())
     }
 
-    private val TEACHABLE = setOf(SkillKind.LETTER_SHAPE, SkillKind.LOOKALIKE, SkillKind.LETTER_SOUND, SkillKind.MATRA, SkillKind.WORD)
+    private val TEACHABLE = setOf(
+        SkillKind.LETTER_SHAPE, SkillKind.LOOKALIKE, SkillKind.LETTER_SOUND, SkillKind.MATRA, SkillKind.WORD,
+        SkillKind.SPELLING, SkillKind.WRITE_WORD,
+    )
 
     /** True when the last two tries both needed help: show it first and offer fewer choices. */
     fun needsEasier(s: SkillState?): Boolean {
@@ -90,7 +96,25 @@ object LessonPlanner {
                 LessonStep.Matra(id, target, listOf(c + short, c + long).shuffled(rnd), easier)
             }
             SkillKind.WORD -> LessonStep.BuildWord(id, id.key, easier)
+            SkillKind.WRITE_WORD -> LessonStep.WriteWord(id, id.key, easier)
+            SkillKind.SPELLING -> spellingStep(id, easier, rnd)
             else -> LessonStep.Trace(SkillId(SkillKind.LETTER_SHAPE, id.key, id.lang), easier)
+        }
+    }
+
+    /**
+     * Letter order and back-to-front words: put a word's parts in order (Build the word).
+     * Sounds-like spellings: write a word that has the spelling ("ph|f" -> phone).
+     */
+    private fun spellingStep(id: SkillId, easier: Boolean, rnd: Random): LessonStep {
+        val words = Curriculum.starterWords[id.lang].orEmpty()
+        return when (id.key) {
+            "order", "reversed" -> LessonStep.BuildWord(id, words[rnd.nextInt(words.size)], easier)
+            else -> {
+                val spelling = id.key.substringBefore('|')
+                val pool = Curriculum.soundWords[spelling] ?: words
+                LessonStep.WriteWord(id, pool[rnd.nextInt(pool.size)], easier)
+            }
         }
     }
 
@@ -157,5 +181,6 @@ class LessonSession(steps: List<LessonStep>) {
         is LessonStep.HearFind -> s.copy(options = s.options.filter { it == s.target }.plus(s.options.filter { it != s.target }.take(1)).shuffled(), easier = true)
         is LessonStep.Matra -> s.copy(easier = true)
         is LessonStep.BuildWord -> s.copy(easier = true)
+        is LessonStep.WriteWord -> s.copy(easier = true)
     }
 }

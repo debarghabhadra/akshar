@@ -15,6 +15,9 @@ class LetterMask(val cols: Int, val rows: Int, private val cells: BooleanArray) 
     /** Number of letter cells. */
     val size: Int = cells.count { it }
 
+    /** A copy of the cells, row-major (for thinning into a template). */
+    fun cellsCopy(): BooleanArray = cells.copyOf()
+
     operator fun get(c: Int, r: Int): Boolean =
         c in 0 until cols && r in 0 until rows && cells[r * cols + c]
 

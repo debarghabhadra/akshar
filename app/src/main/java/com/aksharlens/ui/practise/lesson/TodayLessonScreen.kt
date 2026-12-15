@@ -149,6 +149,10 @@ private fun StepView(graph: AppGraph, step: LessonStep, key: Int, onDone: (StepR
                 lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) "ि is short, ी is long. Listen for the length." else null, onDone = onDone,
             )
             is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
+            is LessonStep.WriteWord -> com.aksharlens.ui.practise.write.WriteWordCard(graph, step.word, step.skill.lang, step.easier) { r ->
+                onDone(StepResult(r.outcome, r.check?.takeIf { it.status == com.aksharlens.data.progress.WordCheck.Status.DIFFERENT }?.let { "wrote ${it.example}" },
+                    r.signals.filter { it.id != step.skill }.map { it.id to it.outcome }))
+            }
         }
     }
 }
