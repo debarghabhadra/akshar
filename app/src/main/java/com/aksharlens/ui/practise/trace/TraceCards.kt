@@ -40,10 +40,7 @@ enum class TraceSet(val label: String) {
  */
 object TraceCards {
     /** Look-alike pairs, both ways round. */
-    val lookalikes: Map<String, String> = listOf(
-        "b" to "d", "p" to "q", "m" to "w", "n" to "u",
-        "घ" to "ध", "भ" to "म", "ब" to "व", "प" to "ष", "थ" to "य",
-    ).flatMap { (a, b) -> listOf(a to b, b to a) }.toMap()
+    val lookalikes: Map<String, String> = com.aksharlens.data.progress.Lookalikes.map
 
     private val englishLetters = ('a'..'z').map { it.toString() }
     private val hindiVowels = listOf("अ", "आ", "इ", "ई", "उ", "ऊ", "ऋ", "ए", "ऐ", "ओ", "औ")
