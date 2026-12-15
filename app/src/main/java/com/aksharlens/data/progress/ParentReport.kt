@@ -19,6 +19,9 @@ data class AreaRow(
 
 data class WordGroup(val reason: String, val words: List<String>)
 
+/** "From writing" card: what the last writing checks showed, one example per pattern. */
+data class WritingSummary(val lastMs: Long, val wordsChecked: Int, val patterns: List<SupportNote>)
+
 data class ParentReport(
     val support: List<SupportNote>,
     val easier: List<String>,
@@ -27,6 +30,7 @@ data class ParentReport(
     val daysThisWeek: Int,
     val minutesThisWeek: Int,
     val totalTries: Int,
+    val writing: WritingSummary? = null,
 ) {
     val hasData: Boolean get() = totalTries > 0
 }
@@ -65,7 +69,21 @@ object ParentReportBuilder {
             support, easier, areas, groups,
             PracticeStats.daysThisWeek(days, nowMs), PracticeStats.minutesThisWeek(days, nowMs),
             all.sumOf { it.tries },
+            writingSummary(all),
         )
+    }
+
+    /** Built from attempts whose detail starts with "wrote " (Signals.writing). */
+    fun writingSummary(all: List<SkillState>): WritingSummary? {
+        val written = all.flatMap { s -> s.history.filter { it.detail?.startsWith("wrote ") == true }.map { s to it } }
+        if (written.isEmpty()) return null
+        val words = written.filter { it.first.id.kind == SkillKind.WRITE_WORD }
+        val patterns = written.filter { (s, a) -> s.id.kind != SkillKind.WRITE_WORD && a.outcome != Outcome.EASY }
+            .groupBy { it.first.id }
+            .entries.sortedByDescending { it.value.size }
+            .take(4)
+            .map { (id, list) -> SupportNote(what(id), "Wrote ${list.maxBy { it.second.atMs }.second.detail!!.removePrefix("wrote ")}.", tipFor(id), id.kind) }
+        return WritingSummary(written.maxOf { it.second.atMs }, words.size, patterns)
     }
 
     /** Keep a look-alike pair and drop its single letters, so one problem is not listed twice. */
@@ -83,6 +101,13 @@ object ParentReportBuilder {
         SkillKind.RHYME -> "Hearing rhymes"
         SkillKind.FIRST_SOUND -> "Hearing first sounds"
         SkillKind.READING_FLOW -> "Keeping their place while reading"
+        SkillKind.SPELLING -> when (id.key) {
+            "order" -> "Keeping letters in order when writing"
+            "reversed" -> "Writing words left to right"
+            "silent e" -> "The silent e at the end of words"
+            else -> "Spelling the sound \"${id.key.substringBefore('|')}\""
+        }
+        SkillKind.WRITE_WORD -> "Writing \"${id.key}\""
     }
 
     private fun note(s: SkillState): SupportNote {
@@ -91,6 +116,8 @@ object ParentReportBuilder {
         val picks = recent.mapNotNull { it.detail }.filter { it.startsWith("picked") }
         val example = when {
             picks.isNotEmpty() -> "${picks.groupingBy { it }.eachCount().maxBy { it.value }.key.replaceFirstChar { it.uppercase() }} in ${picks.size} of the last ${recent.size} tries."
+            recent.any { it.detail?.startsWith("wrote ") == true && it.outcome != Outcome.EASY } ->
+                "In writing: ${recent.last { it.detail?.startsWith("wrote ") == true && it.outcome != Outcome.EASY }.detail!!.removePrefix("wrote ")}."
             s.id.kind == SkillKind.WORD -> "Asked Ollie for help with it ${s.tries} times."
             else -> "Needed some help in $hard of the last ${recent.size} tries."
         }
@@ -112,6 +139,11 @@ object ParentReportBuilder {
         SkillKind.RHYME -> "Play rhyme games on the way to school: cat, hat, mat…"
         SkillKind.FIRST_SOUND -> "Play 'I spy something that starts with…' using sounds, not letter names."
         SkillKind.READING_FLOW -> "Let them follow the line with a finger or a bookmark; 1.5x line spacing helps."
+        SkillKind.SPELLING -> when (id.key) {
+            "order", "reversed" -> "Say the word slowly and tap one finger per sound, then write one letter per tap."
+            else -> "Make a small list of words with \"${id.key.substringBefore('|')}\" and spot them in a book together."
+        }
+        SkillKind.WRITE_WORD -> "Say the word, write it together in big letters, then let them write it once alone."
     }
 
     private val order = listOf("Long and short matras", "Joined letters (conjuncts)", "Look-alike letters", "Long words", "Other words")

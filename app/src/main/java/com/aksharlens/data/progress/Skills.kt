@@ -15,6 +15,8 @@ enum class SkillKind(val parentArea: String) {
     FIRST_SOUND("First sounds"),
     WORD("Words from the book"),
     READING_FLOW("Reading flow"),
+    SPELLING("Spelling and letter order"),
+    WRITE_WORD("Writing words"),
 }
 
 /**
