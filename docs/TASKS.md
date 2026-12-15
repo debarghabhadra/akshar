@@ -90,3 +90,10 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 - Owns `core/**`, `AksharApp.kt`, Gradle files, `CLAUDE.md`, `docs/**` (others may append to `DECISIONS.md`).
 - Merges `track-a`, `track-b`, `track-c` into `main` at H5, H8, H10 (and on request), runs build + tests, fixes integration glue only.
 - Decides on any contract change request (log in `DECISIONS.md`).
+
+## Post-merge additions (2026-12-15, cloud build)
+| ID | Task | Done when |
+|---|---|---|
+| P1–P2 ✅ | Letter Trace (`ui/practise/trace`) | 8 lookalike-letter cards (b/d, p/q, घ/ध, ब/व, भ/म); trace inside the letter, stroke guides, tick haptics, letter sound when 70 % is covered. |
+| P3–P4 ✅ | Gaze tracker (`lens/gaze`) | Front camera + bundled `assets/models/face_landmarker.task`; look-left/look-right calibration; counts lines followed, re-reads, long pauses. |
+| P5 ✅ | Silent Reading Check (`ui/practise/silent`) | Child reads a short Hindi or English passage; grown-ups (behind the parent gate) see a gentle summary with "This is not a diagnosis". |
