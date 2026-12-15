@@ -12,7 +12,9 @@ import kotlin.math.max
  *
  * The fingertip covers the word under it, so the child is pointing at the line whose
  * bottom edge is just above the tip. A line still counts as "above" when the tip overlaps
- * the lower [overlapFraction] of it (fingers are often placed slightly into the text).
+ * the lower [overlapFraction] of it: the tip is the nail's edge, and a child's nail usually
+ * rests on the word itself (checked on real photos, 2026-12-15). The line the tip sits in
+ * wins over the one above it.
  * Lines further than [maxGapLines] line heights above the tip are ignored.
  *
  * On that line, the word whose x-range contains the tip wins; otherwise the nearest word by
@@ -20,7 +22,7 @@ import kotlin.math.max
  */
 class AboveFingerWordLocator(
     private val maxGapLines: Float = 1.5f,
-    private val overlapFraction: Float = 0.35f,
+    private val overlapFraction: Float = 0.7f,
     private val edgeMargin: Float = 0.08f,
 ) : WordLocator {
 

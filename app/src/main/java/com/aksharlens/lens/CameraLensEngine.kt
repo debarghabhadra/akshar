@@ -99,6 +99,8 @@ class CameraLensEngine(
     private val skinFinder = com.aksharlens.lens.hand.SkinFingerFinder()
     private val skinGate = com.aksharlens.lens.hand.MotionGate()
     @Volatile private var lastHandTipMs = 0L
+    // The latest colour-based tip (analysis thread writes, MediaPipe thread reads).
+    @Volatile private var skinTip: Pair<Long, NPoint>? = null
     private val skinFps = RateCounter("lens.skinTips")
 
     private val fps = RateCounter("lens.fps")
@@ -151,8 +153,9 @@ class CameraLensEngine(
             val tracker = hand ?: HandTracker(context) { tip, _ ->
                 // A missed hand is not sent here: the backup finder below decides then.
                 if (tip != null) {
-                    lastHandTipMs = SystemClock.uptimeMillis()
-                    onFinger(tip)
+                    val t = SystemClock.uptimeMillis()
+                    lastHandTipMs = t
+                    onFinger(refine(tip, t))
                 }
             }.also {
                 hand = it
@@ -166,9 +169,13 @@ class CameraLensEngine(
             val tw = tiny.width
             val th = tiny.height
             tiny.recycle()
-            // No hand from MediaPipe lately: look for a finger by its colour instead.
+            // The finger's far end by colour, every frame: MediaPipe's own tip is often a line or
+            // two too low when the camera looks straight down on the hand, so it is refined with
+            // this; and when MediaPipe sees no hand (palm out of view) this is used alone.
+            val found = skinFinder.find(tw, th, px)
+            skinTip = found?.let { now to it }
             if (now - lastHandTipMs > HAND_GRACE_MS) {
-                val tip = skinGate.accept(skinFinder.find(tw, th, px), now)
+                val tip = skinGate.accept(found, now)
                 if (tip != null) skinFps.tick(now)
                 onFinger(tip?.let { FingerTip(it, confidence = 0.5f, timestampMs = now) })
             }
@@ -284,6 +291,17 @@ class CameraLensEngine(
             DevLog.w(TAG, "still photo not possible: ${e.message}")
             if (cont.isActive) cont.resume(null)
         }
+    }
+
+    /**
+     * MediaPipe's tip, moved to the far end of the finger found by colour when both agree on
+     * the same finger (the colour tip is the nail's edge, which is what touches the word).
+     */
+    private fun refine(tip: FingerTip, now: Long): FingerTip {
+        val (at, p) = skinTip ?: return tip
+        if (now - at > SKIN_FRESH_MS) return tip
+        val d = kotlin.math.hypot(p.x - tip.position.x, p.y - tip.position.y)
+        return if (d <= SKIN_AGREE) tip.copy(position = p) else tip
     }
 
     private fun onFinger(tip: FingerTip?) {
@@ -444,5 +462,8 @@ class CameraLensEngine(
         const val STILL_TIMEOUT_MS = 2_500L
         /** After MediaPipe's last fingertip, wait this long before the colour-based backup takes over. */
         const val HAND_GRACE_MS = 250L
+        /** A colour tip this recent and this close to MediaPipe's tip is the same finger. */
+        const val SKIN_FRESH_MS = 200L
+        const val SKIN_AGREE = 0.2f
     }
 }
