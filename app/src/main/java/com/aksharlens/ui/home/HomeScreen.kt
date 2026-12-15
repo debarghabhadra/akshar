@@ -101,7 +101,7 @@ fun HomeScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                     ModeCard("Quick Check", "5-min sound game", Icons.Filled.PlayCircle, AksharColors.Secondary, AksharColors.SecondarySoft, onQuickCheck, Modifier.weight(1f))
-                    ModeCard("Practise", "Trace & stories", Icons.Filled.Draw, AksharColors.SageGreen, AksharColors.PrimarySoft, onPractise, Modifier.weight(1f))
+                    ModeCard("Practise", "Letters & reading", Icons.Filled.Draw, AksharColors.SageGreen, AksharColors.PrimarySoft, onPractise, Modifier.weight(1f))
                 }
             }
 
