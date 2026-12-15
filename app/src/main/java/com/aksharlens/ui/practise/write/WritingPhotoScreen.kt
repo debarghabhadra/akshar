@@ -172,7 +172,16 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
                     )
                     note?.let { Text(it, style = AksharType.LabelLg, color = AksharColors.TextSecondary) }
+                    // Words written just as meant need no checking: list them on one line, not as rows.
+                    val right = rows.filter { it.intended.isNotBlank() && it.intended.trim().equals(it.written.trim(), ignoreCase = true) }
+                    if (right.isNotEmpty()) {
+                        Text(
+                            "Written just right: " + right.joinToString(", ") { it.written.trim() },
+                            style = AksharType.BodyMd, color = AksharColors.SageGreen, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     rows.forEachIndexed { i, r ->
+                        if (r in right) return@forEachIndexed
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(r.intended, { r.intended = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd,
                                 placeholder = { Text("meant", style = AksharType.LabelMd, color = AksharColors.TextSecondary) })
@@ -218,18 +227,20 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
  */
 private suspend fun readWords(bmp: Bitmap): List<String> = withContext(Dispatchers.Default) {
     val reader = MlKitPageReader()
-    fun letters(words: List<String>) = words.sumOf { w -> w.count { it.isLetter() } }
+    // Letters in word-like readings only: a sideways page read the wrong way gives bits of junk.
+    fun letters(words: List<String>) = words.filter { w -> w.count { it.isLetter() } >= maxOf(1, w.length - 1) }.sumOf { w -> w.count { it.isLetter() } }
     suspend fun readAt(deg: Float): List<String> {
         val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
         return try {
-            reader.read(img, System.currentTimeMillis()).lines.flatMap { l -> l.words.map { it.text } }
+            ReadingOrder.order(reader.read(img, System.currentTimeMillis()).words.map { it.text to it.box })
         } finally {
             if (img !== bmp) img.recycle()
         }
     }
     try {
         var best = readAt(0f)
-        if (letters(best) < 12) {
+        // Short pages are often photographed sideways: try every way round and keep the best.
+        if (letters(best) < 40) {
             for (deg in listOf(90f, 270f, 180f)) {
                 val words = readAt(deg)
                 if (letters(words) > letters(best)) best = words
