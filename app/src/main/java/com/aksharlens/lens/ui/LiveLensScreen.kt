@@ -177,6 +177,9 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         val viewH = constraints.maxHeight.toFloat()
         val density = LocalDensity.current
         val page = state.page
+        LaunchedEffect(page?.recognizedAtMs) {
+            page?.let { p -> com.aksharlens.data.progress.RecentPage.set(p.lines.flatMap { l -> l.words.map { it.text } }, System.currentTimeMillis()) }
+        }
         val backdrop = (engine as? LensBackdrop)?.backdrop
         val imgW = backdrop?.width?.toFloat() ?: page?.imageWidth?.toFloat() ?: 960f
         val imgH = backdrop?.height?.toFloat() ?: page?.imageHeight?.toFloat() ?: 1280f

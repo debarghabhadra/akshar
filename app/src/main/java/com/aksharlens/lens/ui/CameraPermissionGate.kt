@@ -131,3 +131,4 @@ private fun openAppSettings(context: Context) {
         DevLog.e("lens", "could not open app settings", e)
     }
 }
+
