@@ -11,14 +11,15 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.annotation.RequiresApi
 import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.contracts.ReadAloudChecker
 import com.aksharlens.core.contracts.ReadAloudOutcome
 import com.aksharlens.core.debug.DevLog
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 
 /**
  * STRETCH (TASKS B8): listens once and checks the child said the ONE expected word.
@@ -50,13 +51,14 @@ class OfflineReadAloudChecker(context: Context) : ReadAloudChecker {
         app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override suspend fun check(expected: String, lang: Lang, maxListenMs: Long): ReadAloudOutcome {
-        if (!isAvailable(lang) || !hasMicPermission()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !isAvailable(lang) || !hasMicPermission()) {
             DevLog.i(TAG, "read-aloud unavailable for ${lang.bcp47} (mic permission: ${hasMicPermission()})")
             return ReadAloudOutcome.UNAVAILABLE
         }
         return withContext(Dispatchers.Main) { listenOnce(expected, lang, maxListenMs) }
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     private suspend fun listenOnce(expected: String, lang: Lang, maxListenMs: Long): ReadAloudOutcome =
         suspendCancellableCoroutine { cont ->
             finishActive?.invoke(ReadAloudOutcome.NOTHING_HEARD) // only one listen at a time

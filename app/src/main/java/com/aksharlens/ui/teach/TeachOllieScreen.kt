@@ -117,7 +117,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar("Teach Ollie", onBack)
-            OfflineBadge("Offline Mic")
+            OfflineBadge(text = "Offline Mic")
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),

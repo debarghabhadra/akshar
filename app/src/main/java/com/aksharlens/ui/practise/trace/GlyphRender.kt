@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
 import com.aksharlens.R
 import com.aksharlens.core.contracts.Lang
 
@@ -53,7 +54,7 @@ class GlyphRender(private val letter: String, private val typeface: Typeface) {
     fun mask(w: Float, h: Float, cols: Int = 40): LetterMask {
         val mw = 200
         val mh = (200f * h / w).toInt().coerceIn(50, 400)
-        val bmp = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(mw, mh)
         draw(Canvas(bmp), mw.toFloat(), mh.toFloat(), paint(mw.toFloat(), mh.toFloat()))
         val px = IntArray(mw * mh)
         bmp.getPixels(px, 0, mw, 0, 0, mw, mh)
