@@ -2,6 +2,7 @@ package com.aksharlens.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.aksharlens.core.contracts.Lang
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,13 +23,13 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     private val _defaultLang = MutableStateFlow(Lang.entries.firstOrNull { it.name == prefs.getString(KEY_LANG, null) } ?: Lang.HINDI)
     val defaultLang: StateFlow<Lang> = _defaultLang.asStateFlow()
 
-    fun setDemoSafeMode(on: Boolean) { _demoSafeMode.value = on; prefs.edit().putBoolean(KEY_DEMO, on).apply() }
-    fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit().putBoolean(KEY_DEV, on).apply() }
-    fun setDefaultLang(lang: Lang) { _defaultLang.value = lang; prefs.edit().putString(KEY_LANG, lang.name).apply() }
+    fun setDemoSafeMode(on: Boolean) { _demoSafeMode.value = on; prefs.edit { putBoolean(KEY_DEMO, on) } }
+    fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit { putBoolean(KEY_DEV, on) } }
+    fun setDefaultLang(lang: Lang) { _defaultLang.value = lang; prefs.edit { putString(KEY_LANG, lang.name) } }
 
     /** "Delete all data" also resets these. */
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         _demoSafeMode.value = false; _developerMode.value = false; _defaultLang.value = Lang.HINDI
     }
 
