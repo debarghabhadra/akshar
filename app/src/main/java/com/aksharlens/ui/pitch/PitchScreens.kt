@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
@@ -57,6 +59,8 @@ fun PractiseHubScreen(
     onTeachOllie: () -> Unit,
     onSilentReading: () -> Unit,
     onToday: () -> Unit = {},
+    onWriteHear: () -> Unit = {},
+    onWritingPhoto: () -> Unit = {},
 ) {
     AksharScreen {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
@@ -65,6 +69,8 @@ fun PractiseHubScreen(
             Text("Or pick a game", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
             HubRow("Letter Trace", "Every letter, with look-alikes", Icons.Filled.Gesture, false, onLetterTrace)
+            HubRow("Write what you hear", "Listen to Ollie, then write the word", Icons.Filled.Edit, false, onWriteHear)
+            HubRow("Show Ollie my writing", "Take a photo with a grown-up", Icons.Filled.PhotoCamera, false, onWritingPhoto)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
             HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
         }
