@@ -42,14 +42,9 @@ object TraceCards {
     /** Look-alike pairs, both ways round. */
     val lookalikes: Map<String, String> = com.aksharlens.data.progress.Lookalikes.map
 
-    private val englishLetters = ('a'..'z').map { it.toString() }
-    private val hindiVowels = listOf("अ", "आ", "इ", "ई", "उ", "ऊ", "ऋ", "ए", "ऐ", "ओ", "औ")
-    private val hindiConsonants = listOf(
-        "क", "ख", "ग", "घ", "ङ", "च", "छ", "ज", "झ", "ञ",
-        "ट", "ठ", "ड", "ढ", "ण", "त", "थ", "द", "ध", "न",
-        "प", "फ", "ब", "भ", "म", "य", "र", "ल", "व",
-        "श", "ष", "स", "ह", "क्ष", "त्र", "ज्ञ",
-    )
+    private val englishLetters = com.aksharlens.data.progress.Curriculum.englishLetters
+    private val hindiVowels = com.aksharlens.data.progress.Curriculum.hindiVowels
+    private val hindiConsonants = com.aksharlens.data.progress.Curriculum.hindiConsonants
 
     private fun card(letter: String, lang: Lang) =
         TraceCard(letter, lookalikes[letter], lang, letter, TraceGuides.forLetter(letter))
