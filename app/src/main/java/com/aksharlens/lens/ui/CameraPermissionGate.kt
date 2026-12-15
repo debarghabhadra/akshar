@@ -1,0 +1,128 @@
+package com.aksharlens.lens.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.aksharlens.core.debug.DevLog
+import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.ButtonStyle
+import com.aksharlens.ui.components.OllieSays
+import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
+
+/**
+ * CAMERA permission flow (TASKS A1): a friendly Ollie explainer first, then the system dialog.
+ * If the child (or grown-up) says no, we never nag: "Ask a grown-up to allow the camera" with a
+ * Settings button, plus a way into the demo page. Re-checks when the app comes back from Settings.
+ */
+@Composable
+internal fun CameraPermissionGate(
+    onExit: () -> Unit,
+    onUseDemo: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(hasCamera(context)) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+        asked = true
+        DevLog.i("lens", "camera permission ${if (ok) "granted" else "denied"}")
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasCamera(context) }
+
+    if (granted) {
+        content()
+        return
+    }
+
+    AksharScreen {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TopBar(title = "Live Lens", onBack = onExit)
+            Spacer(Modifier.height(24.dp))
+            if (!asked) {
+                OllieSays("I need the camera to see your book. Then I can help you read it!")
+                Text(
+                    "Put the phone on its stand above the page. Nothing is recorded or sent anywhere.",
+                    style = AksharType.BodyMd,
+                    color = AksharColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AksharButton(
+                    "Allow camera",
+                    onClick = { launcher.launch(Manifest.permission.CAMERA) },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ButtonStyle.Teal,
+                    icon = Icons.Filled.CameraAlt,
+                )
+            } else {
+                OllieSays("Ask a grown-up to allow the camera.")
+                AksharButton(
+                    "Open settings",
+                    onClick = { openAppSettings(context) },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ButtonStyle.Teal,
+                    icon = Icons.Filled.Settings,
+                )
+                AksharButton(
+                    "Ask again",
+                    onClick = { launcher.launch(Manifest.permission.CAMERA) },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ButtonStyle.Outlined,
+                    icon = Icons.Filled.CameraAlt,
+                )
+            }
+            AksharButton(
+                "Try the practice page",
+                onClick = onUseDemo,
+                modifier = Modifier.fillMaxWidth(),
+                style = ButtonStyle.OutlinedAmber,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+            )
+        }
+    }
+}
+
+private fun hasCamera(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        DevLog.e("lens", "could not open app settings", e)
+    }
+}
