@@ -90,3 +90,14 @@ Hour marks are from kick-off (H0). Milestones: **H5** first integration on mocks
 - Owns `core/**`, `AksharApp.kt`, Gradle files, `docs/TEAM_RULES.md`, `docs/**` (others may append to `DECISIONS.md`).
 - Merges `track-a`, `track-b`, `track-c` into `main` at H5, H8, H10 (and on request), runs build + tests, fixes integration glue only.
 - Decides on any contract change request (log in `DECISIONS.md`).
+
+## Post-merge additions (2026-12-15, cloud build)
+| ID | Task | Done when |
+|---|---|---|
+| P1–P2 ✅ | Letter Trace (`ui/practise/trace`) | 8 lookalike-letter cards (b/d, p/q, घ/ध, ब/व, भ/म); trace inside the letter, stroke guides, tick haptics, letter sound when 70 % is covered. |
+| P3–P4 ✅ | Gaze tracker (`lens/gaze`) | Front camera + bundled `assets/models/face_landmarker.task`; look-left/look-right calibration; counts lines followed, re-reads, long pauses. |
+| P5 ✅ | Silent Reading Check (`ui/practise/silent`) | Child reads a short Hindi or English passage; grown-ups (behind the parent gate) see a gentle summary with "This is not a diagnosis". |
+| P6 ✅ | Letter Trace for every letter (`ui/practise/trace`) | 4 sets, look-alike card only for mix-ups, stroke guides for a-z + Hindi mix-ups, pen demo before each card. |
+| S1–S3 ✅ | Skill memory + lesson planner (`data/progress`) | Signals from every activity; 60 % weak, 30 % review, 1 new; easier after two hard tries. |
+| S4–S5 ✅ | Today with Ollie (`ui/practise/lesson`) | Spot the letter, Hear and find, Matra match, Build the word, Trace; card on Practise hub and Home. |
+| S6 ✅ | Parent Progress page (`ui/profile/ParentProgressScreen`) | Support areas with examples and home tips, getting easier, area by area, tricky words by reason, week summary; teacher card tips. |

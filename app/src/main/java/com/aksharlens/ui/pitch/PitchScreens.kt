@@ -1,6 +1,8 @@
 package com.aksharlens.ui.pitch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +45,8 @@ import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 
 /*
- * PITCH-ONLY screens (static UI, no logic). Track C polishes them to match Stitch.
- * Each shows a "Coming soon" pill so judges never think it is live.
+ * Practise hub plus the PITCH-ONLY screens (static UI, no logic) that show a "Coming soon" pill.
+ * Letter Trace is live: see ui.practise.trace.LetterTraceScreen.
  */
 
 @Composable
@@ -54,14 +56,39 @@ fun PractiseHubScreen(
     onMyStory: () -> Unit,
     onTeachOllie: () -> Unit,
     onSilentReading: () -> Unit,
+    onToday: () -> Unit = {},
 ) {
     AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Practise", onBack)
+            TodayCard(onToday)
+            Text("Or pick a game", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
             HubRow("Teach Ollie", "Read a tricky word to Ollie", Icons.Filled.School, false, onTeachOllie)
-            HubRow("Letter Trace", "b vs d, घ vs ध", Icons.Filled.Gesture, true, onLetterTrace)
+            HubRow("Letter Trace", "Every letter, with look-alikes", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
-            HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, true, onSilentReading)
+            HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
+        }
+    }
+}
+
+/** "Today with Ollie": the adaptive lesson, on top of the hub (free play stays below). */
+@Composable
+fun TodayCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp)
+            .clip(Shapes.Lg)
+            .background(AksharColors.Primary)
+            .clickable(onClick = onClick)
+            .padding(Spacing.CardPaddingLg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        com.aksharlens.ui.components.Ollie(56.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Today with Ollie", style = AksharType.HeadlineMd, color = AksharColors.OnPrimary)
+            Text("A few short games picked just for you", style = AksharType.LabelLg, color = AksharColors.PrimarySoft)
         }
     }
 }
@@ -82,45 +109,6 @@ private fun HubRow(title: String, subtitle: String, icon: ImageVector, comingSoo
 
 @Composable
 private fun ComingSoon() = ComingSoonPill()
-
-/** Stitch "practise_letter_trace". */
-@Composable
-fun LetterTraceScreen(onBack: () -> Unit) {
-    AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
-            TopBar("Letter Trace", onBack) { Text("Card 4 of 8", style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
-            StepProgress(0.5f, Modifier.fillMaxWidth())
-            ComingSoon()
-            PillBadge("b  vs  d", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
-            Text("Trace the letter with your finger", style = AksharType.TitleSm)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap)) {
-                listOf("b" to true, "d" to false).forEach { (letter, active) ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(220.dp)
-                            .clip(Shapes.Lg)
-                            .background(AksharColors.Surface)
-                            .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(letter, style = AksharType.TraceLetter, color = if (active) AksharColors.Primary else AksharColors.TextSecondary.copy(alpha = 0.75f)) }
-                }
-            }
-            PillBadge("(( )) Haptic Pulse Active")
-            AksharCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Practice: 4/10 letters", style = AksharType.LabelLg, modifier = Modifier.weight(1f))
-                    repeat(2) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AksharButton("Hear Sound", {}, Modifier.weight(1f), ButtonStyle.Outlined)
-                AksharButton("Clear", {}, Modifier.weight(1f), ButtonStyle.Outlined)
-                AksharButton("Next", {}, Modifier.weight(1f))
-            }
-        }
-    }
-}
 
 /** Stitch "my_story_personalized". */
 @Composable
@@ -143,34 +131,6 @@ fun MyStoryScreen(onBack: () -> Unit) {
             }
             AksharButton("Read Along with Ollie", {}, Modifier.fillMaxWidth(), ButtonStyle.Teal)
             AksharButton("New Story (Offline)", {}, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
-        }
-    }
-}
-
-/** Stitch "silent_gaze_reading_check". */
-@Composable
-fun SilentReadingScreen(onBack: () -> Unit) {
-    AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-            TopBar("Silent Reading Check", onBack)
-            PillBadge("Camera Processed On-Device • Not Saved")
-            ComingSoon()
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("सुबह का समय था।", style = AksharType.ReadingWord)
-                    Text("बच्चे स्कूल जा रहे थे।", style = AksharType.ReadingWord)
-                    Text("अध्यापक ने किताब खोली।", style = AksharType.ReadingWord)
-                    Text("The teacher opened the book for the class.", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
-                }
-            }
-            Text(
-                "No need to speak—just read with your eyes at your own pace.",
-                style = AksharType.BodyMd,
-                color = AksharColors.TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            )
-            AksharButton("Finish & View Summary", {}, Modifier.fillMaxWidth())
         }
     }
 }
