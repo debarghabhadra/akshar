@@ -95,7 +95,7 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                             if (ok) PillBadge("Ready") else PillBadge("Not installed", container = AksharColors.SecondarySoft, content = AksharColors.SoftCoral)
                         }
                     }
-                    Text("Install voices once, then they work in airplane mode.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                    Text("Voices are built in and work in airplane mode.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
                 }
             }
             NavRow("Open voice settings", Icons.Filled.RecordVoiceOver, {
