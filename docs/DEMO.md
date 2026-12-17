@@ -13,12 +13,12 @@
 | 1:25–1:40 | Finger rests under a conjunct word (e.g. a क्ष / त्र word on the page) | Rest finger | "Joined letters like क्ष stay together as one block, the way teachers teach them." |
 | 1:40–1:55 | Move to the English line, rest under **book** | Rest finger | "Same lens on the English line — syllables in English, and an Indian English voice." |
 | 1:55–2:20 | Back → Home → **Quick Check** → play 2 items | Tap play, tap an answer, tap another | "For parents, a 5-minute sound game: letters, rhymes, sounds. There's no 'wrong', no timer — every answer gets the same warm 'Nice listening!'." *(Skip ahead — say "after nine of these…")* |
-| 2:20–2:45 | Parent → gate → **Parent Reading Profile**: strengths, support areas, tricky words, QR card | Tap through | "The parent sees a plain summary — strengths first, then 'support areas', never a diagnosis. Words Aarav paused on are listed here." |
+| 2:20–2:45 | Parent (lock) → password → **Parent Reading Profile**: strengths, support areas, tricky words, QR card | Tap through | "The parent sees a plain summary — strengths first, then 'support areas', never a diagnosis. Words Aarav paused on are listed here." |
 | 2:45–2:55 | Second phone scans the QR (also in airplane mode) → text card appears | Scan | "The teacher scans this offline and gets three classroom tips. No server, no account, no upload." |
 | 2:55–3:00 | Back to Live Lens | — | "Akshar: his own book, his own language, his own phone. Thank you." |
 
 ## If something goes wrong
-- **Camera/overlay misbehaves (> 5 s):** Backup says "safe mode". Driver: Back → Parent → grown-up sum → Settings → Demo safe mode on → Live Lens. Presenter: "Here's a recording of the same page running on the same engine" — badge shows "Demo". Continue the script.
+- **Camera/overlay misbehaves (> 5 s):** Backup says "safe mode". Driver: Back → Parent (lock) → grown-up password → Settings → Demo safe mode on → Live Lens. Presenter: "Here's a recording of the same page running on the same engine" — badge shows "Demo". Continue the script.
 - **No voice:** keep going; tap the speaker button once more. Ollie's voices are built into the app; if one cannot load, the app uses the phone's own voice (Developer mode shows `language.voices`).
 - **OCR wrong word:** tap Lock Page off and on (re-reads the page), or move on to the next word.
 - **App crash:** reopen (≤ 3 s). Twice → play the backup video from 0:30.

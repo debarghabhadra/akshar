@@ -25,7 +25,6 @@ import com.aksharlens.ui.onboarding.OnboardingScreen
 import com.aksharlens.ui.parent.ParentGateScreen
 import com.aksharlens.ui.practise.trace.LetterTraceScreen
 import com.aksharlens.ui.pitch.MyStoryScreen
-import com.aksharlens.ui.pitch.PractiseHubScreen
 import com.aksharlens.ui.practise.silent.SilentReadingScreen
 import com.aksharlens.ui.profile.ParentProfileScreen
 import com.aksharlens.ui.screening.QuickCheckDoneScreen
@@ -74,27 +73,16 @@ fun AksharNavHost(graph: AppGraph) {
             HomeScreen(
                 graph = graph,
                 onOpenLens = { nav.navigate(Routes.LIVE_LENS) },
-                onQuickCheck = { nav.navigate(Routes.QUICK_CHECK) },
-                onPractise = { nav.navigate(Routes.PRACTISE) },
-                onParent = { nav.navigate(Routes.PARENT_GATE) },
                 onToday = { nav.navigate(Routes.TODAY) },
+                onParent = { nav.navigate(Routes.PARENT_GATE) },
+                onGame = { game -> nav.navigate(game.route) },
             )
         }
         composable(Routes.LIVE_LENS) {
-            // The first-time guide runs on the demo page, so the child can practise pointing,
-            // then switches back to whatever was on before (plan task 36).
-            var demoBefore by remember { mutableStateOf<Boolean?>(null) }
-            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LIVE_LENS, floatingHelp = true, onGuideShown = { shown ->
-                if (shown) {
-                    if (demoBefore == null) demoBefore = graph.demoSafeMode.value
-                    graph.demoSafeMode.value = true
-                } else {
-                    demoBefore?.let { graph.demoSafeMode.value = it }
-                    demoBefore = null
-                }
-            }) { LiveLensScreen(graph = graph, onExit = back) }
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose { demoBefore?.let { graph.demoSafeMode.value = it } }
+            // Opens the camera straight away: no practice page and no guide on the first visit.
+            // The "?" still shows the tips over the camera; demo safe mode stays a grown-up setting.
+            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LIVE_LENS, floatingHelp = true, autoShow = false) {
+                LiveLensScreen(graph = graph, onExit = back)
             }
         }
         composable(Routes.QUICK_CHECK) {
@@ -107,25 +95,14 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.QUICK_CHECK_DONE) {
             QuickCheckDoneScreen(onHome = back, onGrownUps = { nav.navigate(Routes.PARENT_GATE) })
         }
-        composable(Routes.PRACTISE) {
-            PractiseHubScreen(
-                onBack = back,
-                onLetterTrace = { nav.navigate(Routes.LETTER_TRACE) },
-                onMyStory = { nav.navigate(Routes.MY_STORY) },
-                onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
-                onSilentReading = { nav.navigate(Routes.SILENT_READING) },
-                onToday = { nav.navigate(Routes.TODAY) },
-                onWriteHear = { nav.navigate(Routes.WRITE_HEAR) },
-                onWritingPhoto = { nav.navigate(Routes.WRITING_PHOTO) },
-            )
-        }
         composable(Routes.PARENT_GATE) {
             ParentGateScreen(onBack = back, onUnlocked = {
                 nav.navigate(Routes.PARENT_PROFILE) { popUpTo(Routes.HOME) }
             })
         }
         composable(Routes.PARENT_PROFILE) {
-            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.PARENT) { ParentProfileScreen(
+            // No spoken guide here: grown-ups read the page themselves.
+            ParentProfileScreen(
                 graph,
                 onBack = back,
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
@@ -133,7 +110,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
-            ) }
+            )
         }
         composable(Routes.PARENT_SETTINGS) {
             ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
