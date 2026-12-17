@@ -64,9 +64,10 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
     var saved by remember { mutableStateOf<Boolean?>(null) }
     val context = LocalContext.current
     val p = profile
-    val skills by remember { com.aksharlens.data.progress.SkillMemory.get(context).skills }.collectAsState()
+    val memory = remember { com.aksharlens.data.progress.SkillMemory.get(context) }
+    val skills by memory.skills.collectAsState()
     val card = p?.let { prof ->
-        val report = com.aksharlens.data.progress.ParentReportBuilder.build(skills, emptyMap(), prof.trickyWords, System.currentTimeMillis())
+        val report = com.aksharlens.data.progress.ParentReportBuilder.build(skills, emptyMap(), prof.trickyWords, System.currentTimeMillis(), memory.model.value.weights)
         graph.teacherCardEncoder.toCard(prof).let { c -> c.copy(tips = com.aksharlens.data.progress.TeacherCardExtras.tips(report, c.tips)) }
     }
     val qrText = card?.let { graph.teacherCardEncoder.encode(it) }
