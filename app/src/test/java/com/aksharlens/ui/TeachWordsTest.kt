@@ -34,4 +34,17 @@ class TeachWordsTest {
             assertFalse(it.name, TeachWords.recordsAttempt(it))
         }
     }
+
+    @Test fun buttonsSpeakTheFamilysLanguage() {
+        val en = com.aksharlens.data.settings.AppLanguage.ENGLISH
+        val hi = com.aksharlens.data.settings.AppLanguage.HINDI
+        val both = com.aksharlens.data.settings.AppLanguage.BOTH
+        assertEquals("सुनो", TeachWords.label(ChildCopy.teachHearHint, hi))
+        assertEquals("Hear Hint", TeachWords.label(ChildCopy.teachHearHint, en))
+        assertEquals("Hear Hint", TeachWords.label(ChildCopy.teachHearHint, both)) // unchanged for both
+        assertEquals("अगला शब्द", TeachWords.label(ChildCopy.teachNextWord, hi))
+        assertEquals("Skip Word", TeachWords.label(ChildCopy.teachSkipWord, en))
+        // Ollie's Hindi hint names the same word the Hindi button shows.
+        assertTrue(ChildCopy.teachNoMic.hi!!.contains(TeachWords.label(ChildCopy.teachHearHint, hi)))
+    }
 }
