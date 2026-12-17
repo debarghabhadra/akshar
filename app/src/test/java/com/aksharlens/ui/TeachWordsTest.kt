@@ -10,9 +10,27 @@ import org.junit.Test
 
 class TeachWordsTest {
     @Test fun childsOwnHindiWordsComeFirst() {
-        assertEquals(listOf("पेड़", "किताब", "पानी", "मछली", "घर"), TeachWords.pick(listOf("book", "पेड़", "किताब")))
+        assertEquals(listOf("पेड़", "किताब", "पानी", "मछली", "घर"), TeachWords.pick(listOf("book", "पेड़", "किताब")).take(5))
         assertEquals(TeachWords.FALLBACK, TeachWords.pick(emptyList()))
-        assertEquals(listOf("book", "water", "fish", "house"), TeachWords.pick(listOf("book", "पेड़"), com.aksharlens.core.contracts.Lang.ENGLISH))
+        assertEquals(listOf("book", "water", "fish", "house"), TeachWords.pick(listOf("book", "पेड़"), com.aksharlens.core.contracts.Lang.ENGLISH).take(4))
+    }
+
+    @Test fun moreWordsEachWithAnExample() {
+        assertTrue(TeachWords.FALLBACK.size >= 20)
+        assertTrue(TeachWords.FALLBACK_ENGLISH.size >= 20)
+        // Every bundled word has a sentence that really uses it, in the same script.
+        (TeachWords.FALLBACK + TeachWords.FALLBACK_ENGLISH).forEach { w ->
+            val sentence = TeachWords.example(w)!!
+            assertTrue(w, sentence.lowercase().contains(w))
+        }
+        TeachWords.FALLBACK.forEach { assertTrue(it, TeachWords.example(it)!!.any { c -> c in 'ऀ'..'ॿ' }) }
+        TeachWords.FALLBACK_ENGLISH.forEach { assertTrue(it, TeachWords.example(it)!!.none { c -> c in 'ऀ'..'ॿ' }) }
+        // The child's own tricky word has no ready-made example, and that is fine.
+        assertEquals(null, TeachWords.example("पेड़"))
+        // Words stay child-safe.
+        TeachWords.EXAMPLES.values.forEach { s ->
+            listOf("wrong", "incorrect", "fail", "test", "score").forEach { bad -> assertFalse(s, s.lowercase().contains(bad)) }
+        }
     }
 
     @Test fun matchedOrCloseSaysLearned() {
@@ -32,6 +50,14 @@ class TeachWordsTest {
         // No mic or speech model, or silence: nothing about the child's reading, nothing saved.
         listOf(ReadAloudOutcome.UNAVAILABLE, ReadAloudOutcome.NOTHING_HEARD).forEach {
             assertFalse(it.name, TeachWords.recordsAttempt(it))
+        }
+    }
+
+    @Test fun nextWordButtonOnlyAfterTheWordIsRead() {
+        assertTrue(TeachWords.learned(ReadAloudOutcome.MATCHED))
+        assertTrue(TeachWords.learned(ReadAloudOutcome.CLOSE))
+        listOf(null, ReadAloudOutcome.TRY_AGAIN, ReadAloudOutcome.NOTHING_HEARD, ReadAloudOutcome.UNAVAILABLE).forEach {
+            assertFalse(it.toString(), TeachWords.learned(it))
         }
     }
 

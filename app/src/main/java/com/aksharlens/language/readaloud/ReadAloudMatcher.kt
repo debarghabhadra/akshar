@@ -11,8 +11,9 @@ import java.text.Normalizer
  * chandrabindu ≈ anusvara (ँ ≈ ं), punctuation and । dropped.
  *
  * MATCHED   the word appears in any hypothesis (as a token, or the hypothesis with spaces removed).
- * CLOSE     the nearest token is within a small edit distance (1 for short words, about a quarter
- *           of the letters for longer ones).
+ * CLOSE     the nearest token starts with the same letter and is within a small edit distance:
+ *           none for words under 5 letters (so "cap" is not "cat", "पर" is not "घर"), 1 for
+ *           5 to 8 letters, 2 for longer words. Letters are Unicode chars, so a matra counts as one.
  * TRY_AGAIN anything else heard. NOTHING_HEARD when there is no text at all.
  * The UI says "Let's listen once more together" for everything but MATCHED; never "wrong".
  */
@@ -27,11 +28,17 @@ object ReadAloudMatcher {
         val candidates = heard.flatMap { h -> h.split(' ').filter { it.isNotEmpty() } + h.replace(" ", "") }.distinct()
         if (want in candidates) return ReadAloudOutcome.MATCHED
 
-        val best = candidates.minOf { editDistance(want, it) }
-        return if (best <= closeLimit(want)) ReadAloudOutcome.CLOSE else ReadAloudOutcome.TRY_AGAIN
+        val limit = closeLimit(want)
+        val close = limit > 0 && candidates.any { it.firstOrNull() == want.first() && editDistance(want, it) <= limit }
+        return if (close) ReadAloudOutcome.CLOSE else ReadAloudOutcome.TRY_AGAIN
     }
 
-    fun closeLimit(word: String): Int = maxOf(1, word.length / 4)
+    /** How many letters may differ for CLOSE. Short words must be read exactly. */
+    fun closeLimit(word: String): Int = when {
+        word.length < 5 -> 0
+        word.length < 9 -> 1
+        else -> 2
+    }
 
     fun normalise(s: String, lang: Lang): String {
         var n = Normalizer.normalize(s, Normalizer.Form.NFC)

@@ -39,8 +39,8 @@ import org.vosk.Recognizer
  * with no Google speech pack needed.
  *
  * Each listen feeds the same audio to two recognisers: a free one (what was said, checked with
- * [ReadAloudMatcher]) and one limited to the expected word (kinder to young voices). Either
- * hearing the word counts. Listening stops when the child stops speaking, or after maxListenMs.
+ * [ReadAloudMatcher], top guess only) and one limited to the expected word. The limited one
+ * guesses the word for almost any sound, so it only counts when the free one agrees. Listening stops when the child stops speaking, or after maxListenMs.
  * DevLog gets the expected word and the outcome only, never what was heard.
  */
 class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
@@ -194,7 +194,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                         backlog += chunk
                         var ended = false
                         for (b in backlog) {
-                            if (free.acceptWaveForm(b, b.size)) { heard += VoskJson.texts(free.result); ended = heard.isNotEmpty() }
+                            if (free.acceptWaveForm(b, b.size)) { heard += VoskJson.best(free.result); ended = heard.isNotEmpty() }
                             limited?.acceptWaveForm(b, b.size)
                             if (ended) break
                         }
@@ -208,7 +208,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                 val ended = free.acceptWaveForm(chunk, chunk.size)
                 limited?.acceptWaveForm(chunk, chunk.size)
                 if (ended) {
-                    heard += VoskJson.texts(free.result)
+                    heard += VoskJson.best(free.result)
                     if (heard.isNotEmpty()) break // the child said something and stopped
                 }
             }
@@ -218,7 +218,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                 DevLog.i(TAG, "read-aloud: model not ready in time")
                 return ReadAloudOutcome.UNAVAILABLE
             }
-            heard += VoskJson.texts(free.finalResult)
+            heard += VoskJson.best(free.finalResult)
             limitedHeard = limited?.let { VoskJson.texts(it.finalResult).firstOrNull() }.orEmpty()
         } finally {
             runCatching { record.stop() }
@@ -305,6 +305,12 @@ object VoskJson {
     fun texts(json: String?): List<String> =
         TEXT.findAll(json.orEmpty()).map { unescape(it.groupValues[1]).replace("[unk]", "").trim() }.filter { it.isNotEmpty() }.toList()
 
+    /**
+     * Only the recogniser's top guess. Its lower alternatives often include the expected word even
+     * when the child said something else, so they must never count as reading the word.
+     */
+    fun best(json: String?): List<String> = texts(json).take(1)
+
     fun partial(json: String?): String = PARTIAL.find(json.orEmpty())?.let { unescape(it.groupValues[1]) }.orEmpty()
 
     private fun unescape(s: String): String {
@@ -326,8 +332,10 @@ object VoskJson {
     }
 
     /**
-     * MATCHED if the limited recogniser heard the word or the free one did; CLOSE / TRY_AGAIN
-     * from the free hypotheses; NOTHING_HEARD when nothing at all was heard.
+     * MATCHED when the free recogniser heard the word, or heard something close and the limited
+     * one heard the word. The limited one alone never counts: it guesses the word for almost any
+     * sound, which let wrongly read words pass. CLOSE / TRY_AGAIN otherwise from the free
+     * hypotheses; NOTHING_HEARD when nothing at all was heard.
      */
     fun combine(
         target: String,
@@ -340,8 +348,8 @@ object VoskJson {
         // voice was actually there.
         if (!voiced && free.isEmpty()) return ReadAloudOutcome.NOTHING_HEARD
         val lim = ReadAloudMatcher.normalise(limited, lang).replace(" ", "")
-        if (voiced && lim.isNotEmpty() && lim == target.replace(" ", "")) return ReadAloudOutcome.MATCHED
         val fromFree = ReadAloudMatcher.outcome(target, free, lang)
+        if (fromFree == ReadAloudOutcome.CLOSE && voiced && lim.isNotEmpty() && lim == target.replace(" ", "")) return ReadAloudOutcome.MATCHED
         if (fromFree == ReadAloudOutcome.NOTHING_HEARD && limited.isNotBlank()) return ReadAloudOutcome.TRY_AGAIN
         return fromFree
     }
