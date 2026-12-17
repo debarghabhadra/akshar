@@ -25,10 +25,7 @@ import com.aksharlens.lens.camera.CameraUseCases
 import com.aksharlens.lens.camera.ExposureControl
 import com.aksharlens.lens.demo.DemoFiles
 import com.aksharlens.lens.hand.HandTracker
-import com.aksharlens.lens.ocr.EnglishWords
 import com.aksharlens.lens.ocr.MlKitPageReader
-import com.aksharlens.lens.ocr.WordCheck
-import com.aksharlens.lens.ocr.WordConfirm
 import com.aksharlens.lens.pipeline.LensPipeline
 import com.aksharlens.lens.tracking.LumaFrame
 import java.util.concurrent.ExecutorService
@@ -59,7 +56,7 @@ class CameraLensEngine(
     private val context: Context,
     private val owner: LifecycleOwner,
     private val scope: CoroutineScope,
-    private val locator: WordLocator,
+    locator: WordLocator,
     dwell: DwellDetector,
 ) : LensEngine, DemoRecordable, TorchControl {
 
@@ -106,22 +103,10 @@ class CameraLensEngine(
     @Volatile private var skinTip: Pair<Long, NPoint>? = null
     private val skinFps = RateCounter("lens.skinTips")
 
-    // Word check per dwell (WordConfirm): the dwell waiting for the next frame, and the word list.
-    private class Confirm(val event: DwellEvent.Completed, val finger: NPoint)
-    @Volatile private var pendingConfirm: Confirm? = null
-    private val confirming = AtomicBoolean(false)
-    @Volatile private var englishWords: EnglishWords? = null
-
     private val fps = RateCounter("lens.fps")
     private val handFps = RateCounter("lens.handFps")
 
     init {
-        scope.launch(Dispatchers.IO) {
-            englishWords = runCatching {
-                EnglishWords.parse(context.assets.open(WORDS_ASSET).bufferedReader().use { it.readText() })
-            }.onFailure { DevLog.w(TAG, "word list not loaded: ${it.message}") }.getOrNull()
-            englishWords?.let { DevLog.i(TAG, "word list: ${it.size} words") }
-        }
         scope.launch(Dispatchers.Main) {
             val useCase = CameraUseCases.analysis(executor, ::analyze)
             analysis = useCase
@@ -203,11 +188,6 @@ class CameraLensEngine(
             }
             exposure?.onFrame(luma.mean(), pageKnown, now)
             if (wantOcr) runOcr(transform(src, rotation, 1f), luma)
-            val confirm = pendingConfirm
-            if (confirm != null && confirming.compareAndSet(false, true)) {
-                pendingConfirm = null
-                runConfirm(transform(src, rotation, 1f), confirm)
-            }
         } catch (e: Exception) {
             DevLog.e(TAG, "frame analysis failed", e)
         }
@@ -256,52 +236,6 @@ class CameraLensEngine(
                     pipeline.onOcrFailed(SystemClock.uptimeMillis())
                     publish()
                 }
-            }
-        }
-    }
-
-    /**
-     * Reads a small strip of [upright] around the fingertip and shows the word actually there
-     * (WordConfirm). Fragments are dropped. If the page boxes have drifted, the page is read again.
-     */
-    private fun runConfirm(upright: Bitmap, c: Confirm) {
-        scope.launch(Dispatchers.Default) {
-            try {
-                val r = WordConfirm.cropAround(c.finger)
-                val l = (r.left * upright.width).toInt()
-                val t = (r.top * upright.height).toInt()
-                val w = ((r.right * upright.width).toInt() - l).coerceAtLeast(1)
-                val h = ((r.bottom * upright.height).toInt() - t).coerceAtLeast(1)
-                val strip = Bitmap.createBitmap(upright, l, t, w, h)
-                // Larger letters read better; the strip is small, so this is cheap.
-                val big = if (w < 1200) strip.scale(w * 2, h * 2) else strip
-                val started = SystemClock.uptimeMillis()
-                val crop = try {
-                    withTimeoutOrNull(CONFIRM_TIMEOUT_MS) { ocr.read(big, started) }
-                } finally {
-                    if (big !== strip) big.recycle()
-                    strip.recycle()
-                }
-                // The strip boxes are normalised to the strip, whatever its size.
-                val out = WordConfirm.choose(crop, r, c.finger, c.event.word, locator, englishWords)
-                DevLog.i(TAG, "dwell check: '${c.event.word.text}' -> '${out.word?.text}' (${out.why}, ${SystemClock.uptimeMillis() - started} ms)")
-                if (closed.get()) return@launch
-                out.word?.let { _dwell.tryEmit(DwellEvent.Completed(it, c.event.atMs)) }
-                if (out.drifted) {
-                    synchronized(lock) {
-                        if (!pipeline.pageLocked) {
-                            DevLog.i(TAG, "page boxes drifted; reading the page again")
-                            pipeline.rescan(SystemClock.uptimeMillis())
-                            publish()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                DevLog.e(TAG, "dwell check failed", e)
-                if (WordCheck.isWord(c.event.word.text, englishWords)) _dwell.tryEmit(c.event)
-            } finally {
-                upright.recycle()
-                confirming.set(false)
             }
         }
     }
@@ -379,15 +313,7 @@ class CameraLensEngine(
             pipeline.onFinger(tip, now).also { publish() }
         }
         if (event != null) {
-            if (event is DwellEvent.Completed) {
-                DevLog.d(TAG, "dwell completed: ${event.word.text}")
-                val at = synchronized(lock) { pipeline.state.finger?.position } ?: tip?.position
-                if (at != null) {
-                    // Checked against the next camera frame before it is shown (runConfirm).
-                    pendingConfirm = Confirm(event, at)
-                    return
-                }
-            }
+            if (event is DwellEvent.Completed) DevLog.d(TAG, "dwell completed: ${event.word.text}")
             _dwell.tryEmit(event)
         }
     }
@@ -534,8 +460,6 @@ class CameraLensEngine(
     private companion object {
         const val TAG = "lens"
         const val STILL_TIMEOUT_MS = 2_500L
-        const val CONFIRM_TIMEOUT_MS = 2_000L
-        const val WORDS_ASSET = "dict/en_words.txt"
         /** After MediaPipe's last fingertip, wait this long before the colour-based backup takes over. */
         const val HAND_GRACE_MS = 250L
         /** A colour tip this recent and this close to MediaPipe's tip is the same finger. */

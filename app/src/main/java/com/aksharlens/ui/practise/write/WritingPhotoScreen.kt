@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +56,7 @@ import com.aksharlens.lens.camera.StillPhoto
 import com.aksharlens.lens.camera.StillPhotoPreview
 import com.aksharlens.lens.ocr.MlKitPageReader
 import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.PinnedActionsColumn
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
@@ -96,14 +98,61 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
     // Kept for the whole screen: the camera must stay bound until the photo is taken.
     val photo = remember { StillPhoto() }
     var taking by remember { mutableStateOf(false) }
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
 
     AksharScreen {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // The buttons for each step are pinned at the bottom; the word list scrolls.
+        PinnedActionsColumn(
+            top = { TopBar("Show Ollie my writing", onBack) },
+            actions = {
+                when (stage) {
+                    Stage.PHOTO -> {
+                        if (!granted) AksharButton("Allow camera", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                        if (granted) AksharButton(if (taking) "Taking the photo…" else "Take the photo", {
+                            if (taking) return@AksharButton
+                            taking = true
+                            scope.launch {
+                                // Take the photo while the preview (and its camera) is still on screen.
+                                val bmp = photo.take()
+                                taking = false
+                                stage = Stage.READING
+                                val written = if (bmp == null) emptyList() else readWords(bmp)
+                                bmp?.recycle()
+                                DevLog.i("ui", "writing photo: ${written.size} words read")
+                                rows.clear()
+                                rows += pairRows(source, dictated, written, graph)
+                                note = when {
+                                    bmp == null -> "The photo didn't work. You can type the words instead."
+                                    written.isEmpty() -> "Ollie couldn't read this page. You can type the words instead."
+                                    else -> null
+                                }
+                                stage = Stage.CONFIRM
+                            }
+                        }, Modifier.fillMaxWidth())
+                        AksharButton("Type the words instead", { rows.clear(); rows += PairRow("", ""); stage = Stage.CONFIRM }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    }
+                    Stage.CONFIRM -> {
+                        AksharButton("Add a word", { rows += PairRow("", "") }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("Save to Ollie's lessons", {
+                            val pairs = rows.filter { it.intended.isNotBlank() && it.written.isNotBlank() }.map { it.intended.trim() to it.written.trim() }
+                            val checks = WritingCheck.checkAll(pairs)
+                            val signals = Signals.writing(checks, dictation = source != Source.FREE)
+                            SkillMemory.get(context).recordAll(signals)
+                            DevLog.i("ui", "writing check saved: ${pairs.size} words, ${signals.size} signals")
+                            practise = practiseCards(signals)
+                            stage = Stage.THANKS
+                        }, Modifier.fillMaxWidth())
+                    }
+                    Stage.THANKS -> {
+                        AksharButton("Done", onBack, Modifier.fillMaxWidth())
+                    }
+                    else -> Unit
+                }
+            },
         ) {
-            TopBar("Show Ollie my writing", onBack)
             when (stage) {
                 Stage.CHOOSE -> {
                     OllieSays("Show me your writing! A grown-up can help take the photo.", Modifier.fillMaxWidth())
@@ -125,40 +174,13 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
                 Stage.PHOTO -> {
                     Text("Hold the phone above the page so all the words fit.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
-                    var granted by remember {
-                        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                    }
-                    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
                     if (granted) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(Shapes.Lg)) {
+                        Box(Modifier.fillMaxWidth().heightIn(max = 380.dp).aspectRatio(3f / 4f, matchHeightConstraintsFirst = true).clip(Shapes.Lg)) {
                             StillPhotoPreview(photo, Modifier.fillMaxSize())
                         }
                     } else {
                         OllieSays("I need the camera to see your writing. The photo stays on this phone.", Modifier.fillMaxWidth())
-                        AksharButton("Allow camera", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
                     }
-                    if (granted) AksharButton(if (taking) "Taking the photo…" else "Take the photo", {
-                        if (taking) return@AksharButton
-                        taking = true
-                        scope.launch {
-                            // Take the photo while the preview (and its camera) is still on screen.
-                            val bmp = photo.take()
-                            taking = false
-                            stage = Stage.READING
-                            val written = if (bmp == null) emptyList() else readWords(bmp)
-                            bmp?.recycle()
-                            DevLog.i("ui", "writing photo: ${written.size} words read")
-                            rows.clear()
-                            rows += pairRows(source, dictated, written, graph)
-                            note = when {
-                                bmp == null -> "The photo didn't work. You can type the words instead."
-                                written.isEmpty() -> "Ollie couldn't read this page. You can type the words instead."
-                                else -> null
-                            }
-                            stage = Stage.CONFIRM
-                        }
-                    }, Modifier.fillMaxWidth())
-                    AksharButton("Type the words instead", { rows.clear(); rows += PairRow("", ""); stage = Stage.CONFIRM }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                 }
                 Stage.READING -> {
                     Spacer(Modifier.height(40.dp))
@@ -190,16 +212,6 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                             IconButton({ rows.removeAt(i) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Remove this word", tint = AksharColors.TextSecondary) }
                         }
                     }
-                    AksharButton("Add a word", { rows += PairRow("", "") }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
-                    AksharButton("Save to Ollie's lessons", {
-                        val pairs = rows.filter { it.intended.isNotBlank() && it.written.isNotBlank() }.map { it.intended.trim() to it.written.trim() }
-                        val checks = WritingCheck.checkAll(pairs)
-                        val signals = Signals.writing(checks, dictation = source != Source.FREE)
-                        SkillMemory.get(context).recordAll(signals)
-                        DevLog.i("ui", "writing check saved: ${pairs.size} words, ${signals.size} signals")
-                        practise = practiseCards(signals)
-                        stage = Stage.THANKS
-                    }, Modifier.fillMaxWidth())
                 }
                 Stage.THANKS -> {
                     Spacer(Modifier.height(16.dp))
@@ -213,7 +225,6 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     } else {
                         Text("Keep writing, it's lovely to see!", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
                     }
-                    AksharButton("Done", onBack, Modifier.fillMaxWidth())
                 }
             }
         }

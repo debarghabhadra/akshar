@@ -1,24 +1,130 @@
-# Akshar
+# Akshar (अक्षर)
 
-Offline Android app that helps Indian children with dyslexia read their own Hindi and English textbooks. Phone on a stand over the page → the line under the finger lights up → rest the finger on a word and it splits into coloured syllables/matras and is spoken softly. No internet permission; no child data leaves the phone.
+An **offline** Android app that helps Indian children aged 6–10 who find reading hard (including children with dyslexia) read their own Hindi and English textbooks.
 
-**Team: read [`CLAUDE.md`](CLAUDE.md) first**, then [`docs/TASKS.md`](docs/TASKS.md) for your track.
+The phone sits on a stand over the page. Three things happen:
+
+1. The line under the child's finger lights up and the rest of the page dims.
+2. When the finger rests on a word for a moment, the word splits into coloured syllables and matras.
+3. Ollie the owl says the word softly.
+
+Practice games and a parent progress page sit around the reader. Everything runs on the phone, and the app has **no internet permission**.
+
+Team Schrödinger's Cats · Smart Education track · iQOO hackathon 2026
+
+---
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Live Lens** | The rear camera reads the page once (ML Kit, Hindi and English). MediaPipe follows the fingertip, and the line under it is highlighted. A 1.5 s dwell on a word opens the syllable and matra card and speaks the word. There is a torch button and an exposure lock for dim rooms. |
+| **Silent Reading** | The front camera (MediaPipe Face Landmarker) follows the eyes during quiet reading. It notes lines followed, look-backs and long pauses. Frames are processed in memory and never saved. |
+| **Letter Trace** | English a–z. Each letter takes three rounds: follow the arrow, start at the dot, then from memory. There is a small vibration per finished stroke, and look-alikes (b/d, p/q) are shown side by side. |
+| **Show Ollie my writing** | A grown-up photographs the child's handwriting. Ollie reads it, and slips become the next practice words. |
+| **Learning through play** | Teach Ollie (the child reads a word aloud and offline speech recognition listens), Write what you hear, Build the word, and Today with Ollie lessons that adapt to tricky skills. |
+| **Parents** | Reading profile and progress behind a parent gate, always marked "This is not a diagnosis". Delete all data wipes everything. |
+| **Developer mode** | A hidden screen showing in-app logs and timings, so the phone can be debugged without USB. |
+| **Demo safe mode** | Records a page photo, the OCR result and the finger path, and replays them if the camera can't be used. |
+
+## Hardware prerequisites
+
+- **Android phone:** Android 8.0 (API 26) or newer, **arm64-v8a**. We developed and tested on an iQOO.
+  - Uses the rear camera (autofocus recommended), front camera, microphone, speaker and vibration motor.
+  - About **400 MB free space**: the APK is ~158 MB, and the speech models unpack on first use.
+- **Optional:** a phone stand or a stack of books, so the rear camera looks down at the page from about 25–35 cm.
+- **Text-to-speech:** the phone's own Android TTS engine with Hindi (hi-IN) and English (en-IN) voices installed (Settings → Accessibility → Text-to-speech). On most phones these come preinstalled or download once through system settings.
+- **Build machine:** Windows, macOS or Linux; JDK 17 or newer; Android SDK platform 35 and build-tools 35.0.0. Android Studio is not required.
+
+## Models and APIs
+
+Every model is **bundled in the APK and runs on the phone**. The app uses **no cloud APIs**: no OpenRouter or other LLM credits, no cloud OCR, TTS or speech-to-text, and no analytics. The manifest removes `INTERNET` and `ACCESS_NETWORK_STATE`.
+
+| Model / library | Used for | Where it runs | Source and licence |
+|---|---|---|---|
+| ML Kit Text Recognition v2, **bundled** Devanagari + Latin (16.0.1) | Reading the page, once per page | On device | Google ML Kit (bundled variant, no download) |
+| MediaPipe Hand Landmarker `assets/models/hand_landmarker.task` (7.5 MB) | Fingertip position | On device, GPU delegate with CPU fallback | Google MediaPipe, Apache 2.0 |
+| MediaPipe Face Landmarker `assets/models/face_landmarker.task` (3.6 MB) | Eye direction in Silent Reading | On device, GPU delegate with CPU fallback | Google MediaPipe, Apache 2.0 |
+| Vosk `vosk-model-small-hi-0.22` (`assets/vosk/hi`, 79 MB) | Hindi speech recognition in Teach Ollie | On device | alphacephei.com/vosk, Apache 2.0 |
+| Vosk `vosk-model-small-en-in-0.4` (`assets/vosk/en`, 55 MB) | Indian English speech recognition | On device | alphacephei.com/vosk, Apache 2.0 |
+| Android TextToSpeech (hi-IN, en-IN) | Ollie's voice, rate 0.8 | On device (system engine) | Android platform |
+| Akshara / matra splitter, handwriting matcher, line locator | Syllables, writing check, fingertip-to-line mapping | On device, pure Kotlin | Our code |
+
+Nothing needs to be downloaded at runtime. On first use, the Vosk models are copied from the APK's assets into the app's private storage.
+
+## Setup and build
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug   # Windows: gradlew.bat ...
-./gradlew :app:installDebug                           # phone connected over USB
+git clone https://github.com/debarghabhadra/akshar.git
+cd akshar
+
+# Tell Gradle where the Android SDK is (or set ANDROID_HOME)
+echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir=C\:\\path\\to\\android-sdk
+
+# Unit tests + debug APK + lint
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # Windows: gradlew.bat ...
 ```
 
-| Doc | What |
-|---|---|
-| [PRD](docs/PRD.md) | Requirements, acceptance criteria, child-safe UX rules |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | Packages, camera→overlay data flow, threading, models |
-| [DESIGN_CHANGES](docs/DESIGN_CHANGES.md) | What we kept/changed from design.md + Stitch |
-| [TASKS](docs/TASKS.md) | Track A / B / C work split and milestones |
-| [TIMELINE](docs/TIMELINE.md) | 12-hour plan |
-| [TESTING](docs/TESTING.md) | Required unit tests, phone checklist, definition of done |
-| [RISKS](docs/RISKS.md) | Fallbacks + demo safe mode |
-| [DEMO](docs/DEMO.md) / [PITCH](docs/PITCH.md) | 3-minute demo script, pitch outline |
-| [DECISIONS](docs/DECISIONS.md) | Decision log |
+- The first build downloads Gradle 8.14.3 and the dependencies, so it needs internet once. After that, `./gradlew --offline` works.
+- The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+- If you have only command-line tools, install the SDK pieces with:
+  ```bash
+  sdkmanager "platforms;android-35" "build-tools;35.0.0"
+  ```
 
-Third-party assets: Lexend and Noto Sans Devanagari fonts (SIL Open Font License, from google/fonts); MediaPipe `hand_landmarker.task` (Apache 2.0).
+### Install on a phone
+
+**Option 1: copy the APK** (no USB debugging needed, which is how we test):
+
+1. Copy `app-debug.apk` to the phone.
+2. Open it and allow "Install unknown apps" for the file manager.
+3. The phone may warn that the app is from an unknown developer, because it is a debug-signed build. Choose to install anyway.
+
+**Option 2: USB debugging.** Run `./gradlew :app:installDebug`.
+
+On first start, choose English, Hindi or both, then allow the camera (and the microphone for Teach Ollie).
+
+## Verifying quality
+
+- **Unit tests:** JVM tests in `app/src/test` cover the contracts, OCR line mapping, fingertip refinement, akshara splitting, writing checks, adaptive lessons and the Vosk JSON parsing.
+  - Run them with `./gradlew :app:testDebugUnitTest`.
+  - The reports are in `app/build/reports/tests/`.
+- **Lint:** `./gradlew :app:lintDebug` reports 0 issues; `app/lint.xml` only ignores version-bump hints.
+- **Permissions check:**
+  ```bash
+  aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk
+  ```
+  This should list only CAMERA, RECORD_AUDIO and VIBRATE, plus Android's internal dynamic-receiver permission.
+- **Offline check:** put the phone in airplane mode. Every feature still works.
+
+## Architecture
+
+```
+Rear camera ─ CameraX ─┬─ ML Kit OCR (once per page) ─┐
+                       └─ MediaPipe Hand ─ fingertip ─┴─ line + word locator ─ akshara splitter ─ matra card + TTS
+Front camera ─ MediaPipe Face ─ gaze lines, look-backs ─┐
+Microphone ─ Vosk (hi / en-IN) ─ Teach Ollie ───────────┼─ skill memory (private file) + Room ─ lessons, parent page
+Touch / vibration ─ Letter Trace, Write what you hear ──┘
+```
+
+| Package | What it holds |
+|---|---|
+| `com.aksharlens.core` | Frozen contracts, fakes, DI graph, `DevLog` |
+| `com.aksharlens.lens` | Camera, OCR, hand and gaze tracking |
+| `com.aksharlens.language` | Akshara/matra splitting, TTS, read-aloud check |
+| `com.aksharlens.ui` / `com.aksharlens.data` | Compose screens, Room and progress |
+
+More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The decision log is [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Privacy and child safety
+
+- **No network:** no internet permission, no network calls, and no remote config or model downloads.
+- **Camera frames** are processed in memory. Only demo-mode recordings and the handwriting templates the app learns are kept, in the app's private storage.
+- **Child data** stays on the phone. Delete all data removes it.
+- **For children:** the app never shows a score, a timer or the word "wrong".
+- **For parents:** the parent page always says "This is not a diagnosis".
+
+## Third-party assets
+
+- Fonts: Lexend and Noto Sans Devanagari (SIL Open Font License).
+- Models: MediaPipe `hand_landmarker.task` and `face_landmarker.task` (Apache 2.0), and the Vosk small Hindi and Indian English models (Apache 2.0).
