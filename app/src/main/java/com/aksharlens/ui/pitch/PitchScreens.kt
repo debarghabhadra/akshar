@@ -51,9 +51,9 @@ import com.aksharlens.ui.theme.Spacing
  * Letter Trace is live: see ui.practise.trace.LetterTraceScreen.
  */
 
-/** Which hub rows are shown. My Story is hidden for now; its screen and route stay, so it can come back. */
+/** Which hub rows are shown. My Story ("Coming soon") is hidden for now; its screen and route stay, so it can come back. */
 object PractiseHub {
-    const val SHOW_MY_STORY = false
+    const val SHOW_MY_STORY = com.aksharlens.ui.components.ComingSoonItems.SHOW
 }
 
 @Composable
