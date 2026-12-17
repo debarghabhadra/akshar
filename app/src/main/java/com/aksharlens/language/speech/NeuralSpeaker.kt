@@ -204,7 +204,8 @@ class NeuralSpeaker(
                 is SpeechStep.Pause -> gapMs = step.ms
                 is SpeechStep.Say -> {
                     // The callback lets a newer request stop a long synthesis early (0 = stop).
-                    val audio = tts.generateWithCallback(step.text, 0, speed) { if (current(job)) 1 else 0 }
+                    // It must be a SynthesisCallback, not a lambda: see that class.
+                    val audio = tts.generateWithCallback(step.text, 0, speed, SynthesisCallback { current(job) })
                     pieces += PcmShaper.shape(audio.samples, audio.sampleRate)
                 }
             }
