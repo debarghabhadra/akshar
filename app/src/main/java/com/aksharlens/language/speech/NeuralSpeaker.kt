@@ -285,8 +285,15 @@ class NeuralSpeaker(
         // sherpa-onnx ends the whole process on some native errors (e.g. espeak-ng failing to
         // start). A marker that outlives such a crash keeps the app from crashing on every start:
         // after two loads in a row that never finished, this language uses the phone's voice.
+        // A load is also cut short when the app is simply closed or swiped away while it runs, so
+        // the block is not forever: a new install of the app, or a day later, tries again.
         val unfinished = File(app.noBackupFilesDir, "voices/loading-${lang.name.lowercase()}")
-        val crashes = runCatching { unfinished.readText().trim().toInt() }.getOrDefault(0)
+        val installedAt = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        var crashes = runCatching { unfinished.readText().trim().toInt() }.getOrDefault(0)
+        if (crashes > 0 && VoiceLoadGuard.retryAgain(unfinished.lastModified(), installedAt, System.currentTimeMillis())) {
+            DevLog.i(TAG, "${lang.bcp47} built-in voice: trying again after $crashes unfinished loads")
+            crashes = 0
+        }
         if (crashes >= MAX_UNFINISHED_LOADS) {
             failed += lang
             DevLog.w(TAG, "${lang.bcp47} built-in voice stopped the app $crashes times while loading; using the phone's voice")
