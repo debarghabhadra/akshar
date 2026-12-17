@@ -48,6 +48,7 @@ import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.CheckItem
+import com.aksharlens.ui.components.ComingSoonItems
 import com.aksharlens.ui.components.ComingSoonPill
 import com.aksharlens.ui.components.NavRow
 import com.aksharlens.ui.components.OfflineBadge
@@ -109,7 +110,8 @@ fun ParentProfileScreen(
                 QrCard(graph.teacherCardEncoder.encode(graph.teacherCardEncoder.toCard(p).let { c -> c.copy(tips = com.aksharlens.data.progress.TeacherCardExtras.tips(report, c.tips)) }))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                AksharButton("Export PDF", { pdfTapped = true }, Modifier.weight(1f), ButtonStyle.OutlinedAmber)
+                // Export PDF is not built yet ("Coming soon"), so it stays hidden with the other such items.
+                if (ComingSoonItems.SHOW) AksharButton("Export PDF", { pdfTapped = true }, Modifier.weight(1f), ButtonStyle.OutlinedAmber)
                 AksharButton("Share Local QR", onTeacherView, Modifier.weight(1f))
             }
             if (pdfTapped) ComingSoonPill()

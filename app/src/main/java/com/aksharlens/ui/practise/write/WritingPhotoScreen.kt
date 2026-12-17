@@ -238,24 +238,38 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
  */
 private suspend fun readWords(bmp: Bitmap): List<String> = withContext(Dispatchers.Default) {
     val reader = MlKitPageReader()
-    // Letters in word-like readings only: a sideways page read the wrong way gives bits of junk.
-    fun letters(words: List<String>) = words.filter { w -> w.count { it.isLetter() } >= maxOf(1, w.length - 1) }.sumOf { w -> w.count { it.isLetter() } }
+    fun letters(words: List<String>) = PhotoReading.letters(words)
+    suspend fun readOf(img: Bitmap): List<String> =
+        PhotoReading.fixAll(ReadingOrder.order(reader.read(img, System.currentTimeMillis()).words.map { it.text to it.box }))
     suspend fun readAt(deg: Float): List<String> {
         val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
         return try {
-            ReadingOrder.order(reader.read(img, System.currentTimeMillis()).words.map { it.text to it.box })
+            readOf(img)
         } finally {
             if (img !== bmp) img.recycle()
         }
     }
     try {
         var best = readAt(0f)
+        var bestDeg = 0f
         // Short pages are often photographed sideways: try every way round and keep the best.
         if (letters(best) < 40) {
             for (deg in listOf(90f, 270f, 180f)) {
                 val words = readAt(deg)
-                if (letters(words) > letters(best)) best = words
+                if (letters(words) > letters(best)) { best = words; bestDeg = deg }
             }
+        }
+        // Faint pencil: read a high-contrast grey copy (the best way round) too, and keep the better reading.
+        if (letters(best) < 40) {
+            runCatching {
+                val turned = if (bestDeg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(bestDeg) }, true)
+                val px = IntArray(turned.width * turned.height)
+                turned.getPixels(px, 0, turned.width, 0, 0, turned.width, turned.height)
+                val clear = Bitmap.createBitmap(PhotoReading.enhance(px), turned.width, turned.height, Bitmap.Config.ARGB_8888)
+                if (turned !== bmp) turned.recycle()
+                try { readOf(clear) } finally { clear.recycle() }
+            }.onFailure { DevLog.w("ui", "writing OCR, high-contrast pass stopped: ${it.message}") }
+                .getOrNull()?.let { if (letters(it) > letters(best)) best = it }
         }
         best
     } catch (e: Exception) {
@@ -270,7 +284,7 @@ private fun pairRows(source: Source, dictated: String, written: List<String>, gr
     Source.COPIED -> WordPairing.align(RecentPage.words, written).map { PairRow(it.first, it.second) }
     Source.DICTATED -> WordPairing.align(dictated.split(Regex("\\s+")), written).map { PairRow(it.first, it.second) }
     Source.FREE -> {
-        val vocab = Curriculum.starterWords.values.flatten() + Curriculum.soundWords.values.flatten() + RecentPage.words +
+        val vocab = Lang.entries.flatMap { WriteWords.forLang(it) } + Curriculum.soundWords.values.flatten() + RecentPage.words +
             graph.app.let { SkillMemory.get(it).skills.value.keys.filter { k -> k.kind == SkillKind.WORD || k.kind == SkillKind.WRITE_WORD }.map { k -> k.key } }
         WordPairing.guess(written, vocab).map { PairRow(it.first.orEmpty(), it.second) }
     }
