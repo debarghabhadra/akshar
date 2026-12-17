@@ -35,9 +35,17 @@ object DemoFiles {
     fun load(context: Context): DemoContent =
         fromRecording(context) ?: fromAssets(context) ?: DemoContent(null, DemoPage.page, DemoPage.fingerPath, "built-in")
 
-    fun save(context: Context, photo: Bitmap?, page: PageText, path: List<Pair<Long, FingerTip?>>) {
-        val dir = recordingDir(context).apply { mkdirs() }
+    fun save(context: Context, photo: Bitmap?, page: PageText, path: List<Pair<Long, FingerTip?>>) =
+        saveTo(recordingDir(context), photo, page, path)
+
+    /**
+     * Writes one recording into [dir]. A recording without a photo removes the previous
+     * recording's photo, so an old page is never replayed under the new page's words.
+     */
+    fun saveTo(dir: File, photo: Bitmap?, page: PageText, path: List<Pair<Long, FingerTip?>>) {
+        dir.mkdirs()
         if (photo != null) File(dir, PHOTO).outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        else File(dir, PHOTO).delete()
         File(dir, PAGE).writeText(DemoJson.pageToJson(page))
         File(dir, PATH).writeText(DemoJson.pathToJson(path))
         DevLog.i(TAG, "demo recording saved: ${page.words.size} words, ${path.size} finger samples, photo=${photo != null}")
