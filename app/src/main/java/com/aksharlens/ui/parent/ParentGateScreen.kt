@@ -1,5 +1,7 @@
 package com.aksharlens.ui.parent
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -25,6 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -42,6 +50,7 @@ import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.copy.ParentCopy
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
 
@@ -117,7 +126,8 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
         }
     }
 
-    AksharScreen {
+    // imePadding: with the app drawn edge to edge, the keyboard would otherwise cover the button.
+    AksharScreen(Modifier.imePadding()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar(ParentCopy.GATE_TITLE, onBack)
             Column(
@@ -132,7 +142,8 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                 )
                 PasswordField(password, { password = it; note = null }, ParentCopy.PASSWORD_LABEL, last = !setting, onDone = ::submit)
                 if (setting) PasswordField(again, { again = it; note = null }, ParentCopy.PASSWORD_AGAIN_LABEL, last = true, onDone = ::submit)
-                Text(note ?: " ", style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                if (setting && note == null) Text(ParentCopy.PASSWORD_TOO_SHORT, style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                note?.let { GateNote(it) }
                 AksharButton(if (setting) ParentCopy.PASSWORD_SAVE else ParentCopy.PASSWORD_OPEN, ::submit, Modifier.fillMaxWidth(), ButtonStyle.Teal)
                 if (!setting) {
                     Box(
@@ -145,6 +156,16 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
             }
         }
     }
+}
+
+/** Why the password was not accepted, in a box that is hard to miss (amber, never red). */
+@Composable
+private fun GateNote(text: String) {
+    Box(
+        Modifier.fillMaxWidth().clip(Shapes.Md).background(AksharColors.SecondarySoft)
+            .border(1.5.dp, AksharColors.Secondary, Shapes.Md).padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) { Text(text, style = AksharType.TitleSm, color = AksharColors.OnSecondarySoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
 }
 
 @Composable
