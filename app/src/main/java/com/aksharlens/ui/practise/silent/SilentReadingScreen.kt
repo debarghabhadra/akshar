@@ -120,7 +120,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 }
                 Phase.READING -> analyzer?.let { a ->
                     a.add(s)
-                    currentLine = a.currentLine
+                    currentLine = a.displayLine
                 }
                 else -> Unit
             }
