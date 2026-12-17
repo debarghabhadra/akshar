@@ -136,4 +136,16 @@ class NeuralSpeechLogicTest {
         assertTrue(VoiceLoadGuard.retryAgain(marked, installedAtMs = day, nowMs = marked + day))
         assertTrue(VoiceLoadGuard.retryAgain(0L, installedAtMs = day, nowMs = marked))
     }
+
+    @Test fun familysLanguageVoiceLoadsFirst() {
+        // Unchanged for Hindi, both, or not chosen yet: Hindi first.
+        assertEquals(listOf(Lang.HINDI, Lang.ENGLISH), com.aksharlens.language.LanguageModule.voiceOrder(null))
+        assertEquals(listOf(Lang.HINDI, Lang.ENGLISH), com.aksharlens.language.LanguageModule.voiceOrder(setOf(Lang.HINDI, Lang.ENGLISH)))
+        assertEquals(listOf(Lang.HINDI, Lang.ENGLISH), com.aksharlens.language.LanguageModule.voiceOrder(setOf(Lang.HINDI)))
+        assertEquals(listOf(Lang.ENGLISH, Lang.HINDI), com.aksharlens.language.LanguageModule.voiceOrder(setOf(Lang.ENGLISH)))
+        // Every voice still loads, each once.
+        assertEquals(listOf(Lang.ENGLISH, Lang.HINDI), NeuralVoices.loadOrder(listOf(Lang.ENGLISH)))
+        assertEquals(Lang.entries.toList(), NeuralVoices.loadOrder(emptyList()))
+        assertEquals(listOf(Lang.ENGLISH, Lang.HINDI), NeuralVoices.loadOrder(listOf(Lang.ENGLISH, Lang.ENGLISH, Lang.HINDI)))
+    }
 }
