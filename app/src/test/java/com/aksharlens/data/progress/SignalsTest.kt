@@ -63,5 +63,10 @@ class SignalsTest {
         assertTrue(Signals.silentReading(Lang.HINDI, 3, 3, 0, 0, enoughData = false).isEmpty())
         assertEquals(Outcome.EASY, Signals.silentReading(Lang.HINDI, 3, 3, 0, 0, true).single().outcome)
         assertEquals(Outcome.STRUGGLED, Signals.silentReading(Lang.HINDI, 3, 1, 9, 3, true).single().outcome)
+        // A rest between paragraphs: one more long pause allowed per extra paragraph.
+        assertEquals(Outcome.OK, Signals.silentReading(Lang.HINDI, 5, 5, 0, 1, true).single().outcome)
+        assertEquals(Outcome.EASY, Signals.silentReading(Lang.HINDI, 5, 5, 0, 1, true, paragraphs = 2).single().outcome)
+        assertEquals(Outcome.HELPED, Signals.silentReading(Lang.HINDI, 5, 5, 2, 2, true).single().outcome)
+        assertEquals(Outcome.OK, Signals.silentReading(Lang.HINDI, 5, 5, 2, 2, true, paragraphs = 2).single().outcome)
     }
 }

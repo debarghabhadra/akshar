@@ -1,6 +1,8 @@
 package com.aksharlens.ui.practise.silent
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,8 +31,11 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,13 +62,12 @@ import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.parent.ParentGateScreen
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
+import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
 private enum class Phase { INTRO, LOOK, READING, DONE, GATE, SUMMARY }
 
-/** Short passages from the Stitch design; 3 lines each. */
-private val HINDI = listOf("सुबह का समय था।", "बच्चे स्कूल जा रहे थे।", "अध्यापक ने किताब खोली।")
-private val ENGLISH = listOf("It was early in the morning.", "The children walked to school.", "The teacher opened the book.")
+/** Passages are in SilentPassages.kt: several per language, each with more than one paragraph. */
 
 /** How long Ollie rests at each calibration spot, and the first part skipped while the eyes move there. */
 private const val LOOK_MS = 1_400L
@@ -98,6 +103,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
 
     var phase by remember { mutableStateOf(Phase.INTRO) }
     var hindi by remember { mutableStateOf(true) }
+    var passageIdx by remember { mutableIntStateOf(0) }
     var tries by remember { mutableIntStateOf(0) }
     var look by remember { mutableIntStateOf(0) }
     var lookStart by remember { mutableStateOf(0L) }
@@ -106,7 +112,12 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     var analyzer by remember { mutableStateOf<GazeSweepAnalyzer?>(null) }
     var rhythm by remember { mutableStateOf<ReadingRhythm?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    val lines = if (hindi) HINDI else ENGLISH
+    val passages = if (hindi) HINDI_PASSAGES else ENGLISH_PASSAGES
+    val passage = passages[passageIdx.coerceIn(0, passages.size - 1)]
+    val lines = passage.lines
+    // Where each line sits on the calibration card (same layout as the reading card), measured
+    // during calibration so the paragraph gaps are known to the eye tracker.
+    val lineCentres = remember(passage) { mutableStateMapOf<Int, Float>() }
 
     LaunchedEffect(tracker) {
         tracker.samples.collect { s ->
@@ -120,7 +131,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 }
                 Phase.READING -> analyzer?.let { a ->
                     a.add(s)
-                    currentLine = a.currentLine
+                    currentLine = a.displayLine
                 }
                 else -> Unit
             }
@@ -149,7 +160,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             // Without a usable calibration the child still reads; no words are estimated then,
             // and the summary says the eyes weren't clear if the face was hard to see.
             val cal = fit.cal ?: GazeCalibration(0f, 1f, quality = 0f)
-            analyzer = GazeSweepAnalyzer(cal, lineTexts = lines)
+            analyzer = GazeSweepAnalyzer(cal, lineTexts = lines, lineY = lineFractions(lineCentres, lines.size))
             currentLine = 0
             phase = Phase.READING
         }
@@ -178,6 +189,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                             com.aksharlens.data.progress.Signals.silentReading(
                                 if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
                                 lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
+                                paragraphs = passage.paragraphs.size,
                             ).let { m.recordAll(it) }
                         }
                         phase = Phase.DONE
@@ -207,40 +219,39 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         ChoiceChip("हिंदी", hindi, { hindi = true })
                         ChoiceChip("English", !hindi, { hindi = false })
                     }
+                    PassageChoice(passages, passageIdx) { passageIdx = it }
                     Text(
                         "Hold the phone at arm's length, in good light. First, look at Ollie when he moves.",
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
                     )
                 }
                 Phase.LOOK -> {
-                    Text("Look at Ollie", style = AksharType.TitleMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     // Ollie sits where the text will be: line ends, middle, top line, bottom line.
+                    // The card holds the passage, unseen, so it has the reading card's exact size
+                    // and place; the title goes below so the card doesn't move when reading starts.
                     val t = LOOKS[look.coerceAtMost(LOOKS.size - 1)]
                     AksharCard(Modifier.fillMaxWidth()) {
-                        Box(
-                            Modifier.fillMaxWidth().height(200.dp),
-                            contentAlignment = BiasAlignment(horizontalBias = t.x * 2f - 1f, verticalBias = t.y * 2f - 1f),
-                        ) {
-                            Ollie(48.dp)
+                        Box(Modifier.fillMaxWidth()) {
+                            PassageText(
+                                passage,
+                                highlight = -1,
+                                modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                                onLineCentre = { i, y -> lineCentres[i] = y },
+                            )
+                            Box(
+                                Modifier.matchParentSize(),
+                                contentAlignment = BiasAlignment(horizontalBias = t.x * 2f - 1f, verticalBias = t.y * 2f - 1f),
+                            ) {
+                                Ollie(48.dp)
+                            }
                         }
                     }
+                    Text("Look at Ollie", style = AksharType.TitleMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
                 Phase.READING -> {
                     AksharCard(Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            // Guided reading: the line the child is on gets a soft band.
-                            lines.forEachIndexed { i, l ->
-                                Text(
-                                    l,
-                                    style = AksharType.ReadingWord,
-                                    color = AksharColors.TextPrimary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(if (i == currentLine) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
+                        // Guided reading: the line the child is on gets a soft band.
+                        PassageText(passage, highlight = currentLine)
                     }
                     Text(
                         "No need to speak—just read with your eyes at your own pace.",
@@ -249,22 +260,82 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     )
                 }
                 Phase.DONE -> OllieSays("Lovely quiet reading!")
-                Phase.SUMMARY -> ParentSummary(rhythm, lines.size)
+                Phase.SUMMARY -> ParentSummary(rhythm, lines.size, passage.paragraphs.size)
                 Phase.GATE -> Unit
             }
         }
     }
 }
 
+/**
+ * Line centres (pixels, by line index) as 0 for the first line to 1 for the last, for the eye
+ * tracker. Empty (evenly spaced lines) unless every line was measured.
+ */
+internal fun lineFractions(centres: Map<Int, Float>, n: Int): List<Float> {
+    if (n < 2 || (0 until n).any { it !in centres }) return emptyList()
+    val first = centres.getValue(0)
+    val span = centres.getValue(n - 1) - first
+    if (span <= 0f) return emptyList()
+    return List(n) { ((centres.getValue(it) - first) / span).coerceIn(0f, 1f) }
+}
+
+/** Gap between paragraphs, on top of the usual gap between lines. */
+private val PARAGRAPH_GAP = 18.dp
+
+/**
+ * The passage, paragraph by paragraph, with the [highlight] line (index into [SilentPassage.lines])
+ * on a soft band. Used for reading and, unseen, for calibration, so both have the same layout.
+ * [onLineCentre] gets each line's vertical centre on screen, in pixels.
+ */
 @Composable
-private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int) {
+private fun PassageText(
+    passage: SilentPassage,
+    highlight: Int,
+    modifier: Modifier = Modifier,
+    onLineCentre: ((Int, Float) -> Unit)? = null,
+) {
+    val starts = passage.paragraphStarts
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp + PARAGRAPH_GAP)) {
+        passage.paragraphs.forEachIndexed { p, para ->
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                para.forEachIndexed { j, l ->
+                    val i = starts[p] + j
+                    Text(
+                        l,
+                        style = AksharType.ReadingWord,
+                        color = AksharColors.TextPrimary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (onLineCentre == null) Modifier
+                                else Modifier.onGloballyPositioned { c -> onLineCentre(i, c.positionInRoot().y + c.size.height / 2f) },
+                            )
+                            .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PassageChoice(passages: List<SilentPassage>, selected: Int, onSelect: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+        passages.forEachIndexed { i, p -> ChoiceChip(p.title, i == selected, { onSelect(i) }) }
+    }
+}
+
+@Composable
+private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, paragraphs: Int) {
     AksharCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Silent reading summary", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
             if (rhythm == null) {
                 Text("No reading was recorded this time.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
             } else {
-                Text(rhythm.summary(expectedLines), style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                Text(rhythm.summary(expectedLines, paragraphs), style = AksharType.BodyMd, color = AksharColors.TextPrimary)
                 if (rhythm.enoughData) {
                     Text(
                         "Lines followed: ${rhythm.linesFollowed.coerceAtMost(expectedLines)} of $expectedLines · Looked back: ${rhythm.reReads} · Long pauses: ${rhythm.longPauses}",

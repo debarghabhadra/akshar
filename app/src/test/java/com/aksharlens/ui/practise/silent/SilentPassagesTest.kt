@@ -1,0 +1,67 @@
+package com.aksharlens.ui.practise.silent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Silent Reading passages: several per language, each with paragraphs, short enough to fit. */
+class SilentPassagesTest {
+    private val all = HINDI_PASSAGES + ENGLISH_PASSAGES
+    private val banned = Regex("wrong|incorrect|fail|test|score|dyslexia|diagnosis", RegexOption.IGNORE_CASE)
+
+    @Test
+    fun severalPassagesInEachLanguage() {
+        assertTrue(HINDI_PASSAGES.size >= 4)
+        assertTrue(ENGLISH_PASSAGES.size >= 4)
+        assertEquals(HINDI_PASSAGES.size, HINDI_PASSAGES.map { it.title }.distinct().size)
+        assertEquals(ENGLISH_PASSAGES.size, ENGLISH_PASSAGES.map { it.title }.distinct().size)
+        assertTrue(HINDI_PASSAGES.all { p -> p.lines.all { l -> l.any { it in '\u0900'..'\u097F' } } })
+        assertTrue(ENGLISH_PASSAGES.all { p -> p.lines.all { l -> l.none { it in '\u0900'..'\u097F' } } })
+    }
+
+    @Test
+    fun everyPassageHasParagraphsAndFitsOnScreen() {
+        for (p in all) {
+            assertTrue(p.title, p.paragraphs.size >= 2)
+            assertTrue(p.title, p.paragraphs.all { it.isNotEmpty() && it.all { l -> l.isNotBlank() } })
+            // Long enough to read, short enough not to scroll (scrolling would move the lines away from calibration).
+            assertTrue(p.title, p.lines.size in 4..6)
+        }
+    }
+
+    @Test
+    fun theOriginalPassageIsStillFirst() {
+        assertEquals(listOf("सुबह का समय था।", "बच्चे स्कूल जा रहे थे।", "अध्यापक ने किताब खोली।"), HINDI_PASSAGES[0].paragraphs[0])
+        assertEquals(listOf("It was early in the morning.", "The children walked to school.", "The teacher opened the book."), ENGLISH_PASSAGES[0].paragraphs[0])
+    }
+
+    @Test
+    fun linesAndParagraphStartsLineUp() {
+        val p = SilentPassage("x", listOf(listOf("a", "b", "c"), listOf("d"), listOf("e", "f")))
+        assertEquals(listOf("a", "b", "c", "d", "e", "f"), p.lines)
+        assertEquals(listOf(0, 3, 4), p.paragraphStarts)
+        for (q in all) q.paragraphStarts.forEachIndexed { i, s -> assertEquals(q.paragraphs[i][0], q.lines[s]) }
+    }
+
+    @Test
+    fun childSafeWords() {
+        for (p in all) (p.lines + p.title).forEach { assertFalse(it, banned.containsMatchIn(it)) }
+    }
+
+    @Test
+    fun lineFractionsFollowTheMeasuredGaps() {
+        // Lines 64 px apart, with an extra 46 px paragraph gap before the third line.
+        val c = mapOf(0 to 100f, 1 to 164f, 2 to 274f, 3 to 338f)
+        val f = lineFractions(c, 4)
+        assertEquals(4, f.size)
+        assertEquals(0f, f[0], 1e-4f)
+        assertEquals(64f / 238f, f[1], 1e-4f)
+        assertEquals(174f / 238f, f[2], 1e-4f)
+        assertEquals(1f, f[3], 1e-4f)
+        // Not all measured, or no height: fall back to evenly spaced lines.
+        assertTrue(lineFractions(mapOf(0 to 1f, 1 to 2f), 4).isEmpty())
+        assertTrue(lineFractions(mapOf(0 to 5f, 1 to 5f), 2).isEmpty())
+        assertTrue(lineFractions(emptyMap(), 1).isEmpty())
+    }
+}
