@@ -29,7 +29,7 @@ Ollie the owl is a peer, not a teacher. No timers. Never "wrong".
 ## 4. Tech (30 s)
 - 100 % on-device: **CameraX** + **ML Kit Text Recognition v2 (Devanagari + Latin)** run **once per page**, then the page is tracked so the overlay stays stable; **MediaPipe Hand Landmarker** finds the index fingertip; we pick the word **just above** the fingertip (the finger hides the one under it).
 - Our own **Unicode akshara engine** for Devanagari (matras, nukta, conjuncts, left-side ि) and an English syllable splitter.
-- Android **offline TTS** in hi-IN and en-IN; **Room** for local storage; **QR** generated on the phone.
+- Built-in **offline voices** in Hindi and English (Piper on sherpa-onnx) and offline speech recognition (Vosk); **Room** for local storage; **QR** generated on the phone.
 - Runs on minSdk 26 phones (~ ₹10k class) **[SOURCE NEEDED — share of Indian Android phones on Android 8+ / ≤ 4 GB RAM]**.
 
 ## 5. Privacy (15 s)

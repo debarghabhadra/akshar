@@ -99,7 +99,7 @@ Setup: phone on a stand ~30 cm above the page, back camera down, screen brightne
 | 13 | **Profile + QR** | Parent gate → profile → scan QR with a 2nd phone in airplane mode | Text card readable; no URL |
 | 14 | **Restart** | Kill app, reopen | Child, screening, tricky words still there |
 | 15 | **Demo safe mode** | Toggle in parent settings → Lens | Replay runs, badge says Demo |
-| 16 | **TTS voice missing** | Remove hi-IN voice (on a spare phone) | Popover still shows; Ollie says voice is missing; no crash |
+| 16 | **TTS voice missing** | Built-in voices (docs/VOICES.md) are the default; to test the fallback, use a build where a voice fails to load | Popover still shows; the phone's voice is used, or Ollie says the voice is missing; no crash |
 | 17 | **Low-end phone** (≤ 4 GB RAM) | Lens for 3 min | No ANR; phone warm but usable; overlay ≥ 15 fps |
 | 18 | **Permissions** | Deny camera once | Friendly screen, recover via Settings |
 | 19 | **Child-safe copy** | Read every screen | No "wrong/incorrect/fail/test/dyslexia/diagnosis" on child screens |

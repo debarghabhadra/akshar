@@ -50,6 +50,8 @@ class NeuralSpeaker(
     context: Context,
     private val fallbackFactory: () -> Speaker,
     nowMs: () -> Long = { System.currentTimeMillis() },
+    /** Languages in the order their voices load (the family's language first). */
+    loadOrder: List<Lang> = Lang.entries,
 ) : Speaker {
 
     private val app = context.applicationContext
@@ -72,9 +74,16 @@ class NeuralSpeaker(
     private val fallbackLock = Any()
 
     init {
+        val order = NeuralVoices.loadOrder(loadOrder)
+        // The first voice loads alone. The others are queued only after it is ready, so a word
+        // asked for meanwhile plays as soon as the first voice can say it, instead of waiting
+        // for every voice. A word in a language not loaded yet loads its voice on the spot.
         submit {
-            Lang.entries.forEach { engine(it) }
-            if (_status.value == SpeakerStatus.INITIALISING) _status.value = SpeakerStatus.READY
+            engine(order.first())
+            submit {
+                order.drop(1).forEach { engine(it) }
+                if (_status.value == SpeakerStatus.INITIALISING) _status.value = SpeakerStatus.READY
+            }
         }
     }
 
