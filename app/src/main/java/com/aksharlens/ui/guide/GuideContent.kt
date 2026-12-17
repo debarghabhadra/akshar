@@ -15,10 +15,10 @@ data class GuideStep(val say: Say, val target: String? = null)
 enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = false) {
     LIVE_LENS(
         listOf(
-            GuideStep(Say("This is a practice page. Let's try it together first!", "यह अभ्यास वाला पन्ना है। पहले साथ में करके देखें!")),
+            GuideStep(Say("Put your book under the phone. Let's read it together!", "किताब फ़ोन के नीचे रखो। चलो, साथ में पढ़ें!")),
             GuideStep(Say("Point just under a word with one finger.", "एक उंगली से शब्द के ठीक नीचे इशारा करो।")),
             GuideStep(Say("Keep your finger still for a moment. I'll show the word in colours and say it.", "उंगली थोड़ी देर रुकी रहे। मैं शब्द रंगों में दिखाऊँगा और बोलूँगा।")),
-            GuideStep(Say("Tap a coloured part to hear it on its own. Now try your own book!", "रंगीन हिस्सा छुओ, वह अलग से सुनाई देगा। अब अपनी किताब से करो!")),
+            GuideStep(Say("Tap a coloured part to hear it on its own.", "रंगीन हिस्सा छुओ, वह अलग से सुनाई देगा।")),
         ),
     ),
     QUICK_CHECK(
