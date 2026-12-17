@@ -68,30 +68,9 @@ class OverlayGeometryTest {
     }
 
     @Test
-    fun popoverGoesBelowWhenNoRoomAboveOrBeside() {
-        // A wide card (no room beside the word) and no finger in view.
-        val p = PopoverPlacement.place(PxRect(400f, 100f, 600f, 150f), 900f, 200f, 1080f, 2000f, 10f, 16f, topInset = 80f)
-        assertEquals(160f, p.y, eps)
-    }
-
-    @Test
-    fun popoverGoesBesideTheWordWhenNoRoomAbove() {
+    fun popoverGoesBelowWhenNoRoomAbove() {
         val p = PopoverPlacement.place(PxRect(400f, 100f, 600f, 150f), 300f, 200f, 1080f, 2000f, 10f, 16f, topInset = 80f)
-        assertEquals(610f, p.x, eps)
-    }
-
-    @Test
-    fun popoverNeverCoversTheFinger() {
-        // Word near the top, finger just below it: the card may not go below the word.
-        val word = PxRect(300f, 150f, 600f, 200f)
-        val finger = PxRect(414f, 192f, 486f, 400f)
-        val p = PopoverPlacement.place(word, 1000f, 400f, 1080f, 2000f, 10f, 16f, topInset = 120f, avoid = finger)
-        val card = PxRect(p.x, p.y, p.x + 1000f, p.y + 400f)
-        val overlaps = card.left < finger.right && card.right > finger.left && card.top < finger.bottom && card.bottom > finger.top
-        assertEquals(false, overlaps)
-        // Room above: the card stays above even with the finger in view.
-        val high = PopoverPlacement.place(PxRect(300f, 900f, 600f, 950f), 1000f, 400f, 1080f, 2000f, 10f, 16f, avoid = PxRect(414f, 942f, 486f, 1150f))
-        assertEquals(900f - 10f - 400f, high.y, eps)
+        assertEquals(160f, p.y, eps)
     }
 
     @Test

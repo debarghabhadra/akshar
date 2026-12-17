@@ -149,12 +149,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     var decoded by remember(engine) { mutableStateOf<Pair<WordBox, DecodedWord>?>(null) }
     val reducedMotion = remember { animationsOff(context) }
 
-    // The page the card's word belongs to. A fresh read of the page renumbers the words, so a
-    // new page id re-baselines instead of closing the card.
-    var cardBase by remember(engine) { mutableStateOf<Triple<Long, Int?, Int?>?>(null) }
-
     fun decode(word: WordBox, source: String) {
-        cardBase = Triple(state.page?.pageId ?: -1L, word.id, word.lineIndex)
         scope.launch {
             val d = graph.wordDecoder.decode(word.text)
             decoded = word to d
@@ -172,20 +167,11 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     }
     // Hide the card as soon as the finger points at another word, so an old word never
     // stays up while the child is already on the next one.
-    LaunchedEffect(state.focusedWord?.id, state.activeLine?.index, state.page?.pageId) {
-        if (decoded == null) return@LaunchedEffect
-        val base = cardBase ?: return@LaunchedEffect
+    LaunchedEffect(state.focusedWord?.id, state.activeLine?.index) {
+        val shown = decoded ?: return@LaunchedEffect
         val word = state.focusedWord
         val line = state.activeLine
-        val pageId = state.page?.pageId ?: -1L
-        if (pageId != base.first) {
-            cardBase = Triple(pageId, word?.id, line?.index)
-            return@LaunchedEffect
-        }
-        val movedWord = word != null && base.second != null && word.id != base.second
-        val movedLine = line != null && base.third != null && line.index != base.third
-        if (movedWord || movedLine) decoded = null
-        else if (base.second == null && word != null) cardBase = Triple(pageId, word.id, line?.index ?: base.third)
+        if ((word != null && word.id != shown.first.id) || (line != null && shown.first.lineIndex != line.index)) decoded = null
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(AksharColors.CameraScrim)) {
@@ -258,13 +244,6 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                     gap = with(density) { 12.dp.toPx() },
                     margin = margin,
                     topInset = topInset,
-                    // The fingertip (and the top of the finger) stay visible; the hand lower
-                    // down may be covered.
-                    avoid = state.finger?.let { f ->
-                        val tip = mapper.map(f.position)
-                        val half = with(density) { 36.dp.toPx() }
-                        PxRect(tip.x - half, tip.y - with(density) { 8.dp.toPx() }, tip.x + half, tip.y + with(density) { 140.dp.toPx() })
-                    },
                 )
                 Box(
                     Modifier
