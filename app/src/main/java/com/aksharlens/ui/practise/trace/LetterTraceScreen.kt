@@ -433,18 +433,16 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                     // Wide ink, clipped to the letter, so the fill takes the exact printed shape.
                     clipPath(outline) { filled.forEach { drawPolyline(it.map(::map), fill, tw * 2.2f) } }
                 } else {
-                    // While the child traces, the ink is thinner than the grey guide so the guide
-                    // still shows around it; a finished letter fills the whole guide.
-                    val inkW = if (done || roundCheer != null) tw else tw * TraceInk.TRACING
-                    filled.forEach { drawPolyline(it.map(::map), fill, inkW) }
+                    // The ink stays thin, the same while tracing and once the letter is done.
+                    filled.forEach { drawPolyline(it.map(::map), fill, tw * TraceInk.TRACING) }
                 }
                 // From memory: the child's own writing stays on the page until it is checked.
                 if (round == MEMORY && !done && roundCheer == null) {
-                    memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * 0.6f) }
+                    memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * TraceInk.TRACING) }
                 }
 
                 if (fullDemoOn) {
-                    TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw) }
+                    TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw * TraceInk.TRACING) }
                     TraceDemo.penAt(card.strokes, fullDemo.value)?.let { drawPen(map(it), tw, pen, dot) }
                     return@Canvas
                 }
@@ -463,7 +461,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                     }
                     if (strokeDemoOn) {
                         val part = TraceDemo.prefix(current.points, strokeDemo.value)
-                        drawPolyline(part.map(::map), pen.copy(alpha = 0.5f), tw)
+                        drawPolyline(part.map(::map), pen.copy(alpha = 0.5f), tw * TraceInk.TRACING)
                         drawPen(map(part.last()), tw, pen, dot)
                     }
                 }
@@ -471,7 +469,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                     drawCircle(start, tw * 0.62f, map(a))
                     drawCircle(dot, tw * 0.22f, map(a))
                 }
-                if (live.size > 1) drawPolyline(live.toList(), liveColor, 4.dp.toPx())
+                if (live.size > 1) drawPolyline(live.toList(), liveColor, 3.dp.toPx())
             }
         }
 
@@ -669,8 +667,8 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
     drawLine(main, Offset(x0, oy + l.base * side), Offset(x1, oy + l.base * side), strokeWidth = w * 1.3f)
 }
 
-/** How thick the child's ink is, as a share of the grey guide's width. */
+/** How thick the ink is (the child's, and Show me's), as a share of the grey guide's width. */
 internal object TraceInk {
-    /** While tracing: thinner than the guide, so it reads as a pen line inside the track. */
-    const val TRACING = 0.55f
+    /** Thin, like a pen line inside the track; the same while tracing and once a letter is done. */
+    const val TRACING = 0.4f
 }
