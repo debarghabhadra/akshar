@@ -135,6 +135,8 @@ fun ParentProfileScreen(
                         com.aksharlens.data.settings.GuideStore.get(context).clear()
                         com.aksharlens.data.progress.SkillMemory.get(context).clear()
                         com.aksharlens.ui.practise.write.WritingModels.clear(context)
+                        // Words of the last page read in Live Lens (memory only; "Check my writing" uses them).
+                        com.aksharlens.data.progress.RecentPage.clear()
                         graph.demoSafeMode.value = false
                         onDeleted()
                     }

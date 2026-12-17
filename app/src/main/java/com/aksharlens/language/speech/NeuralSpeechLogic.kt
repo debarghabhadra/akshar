@@ -29,6 +29,12 @@ data class NeuralVoiceSpec(
 )
 
 object NeuralVoices {
+    /**
+     * The order voices load at start: [preferred] first, then any language it leaves out, each
+     * once. An empty list keeps the old order (all languages, Hindi first).
+     */
+    fun loadOrder(preferred: List<Lang>): List<Lang> = (preferred + Lang.entries).distinct()
+
     /** Folder under assets/ that holds the voices. Filled at build time (app/build.gradle.kts). */
     const val ASSET_ROOT = "tts"
 
