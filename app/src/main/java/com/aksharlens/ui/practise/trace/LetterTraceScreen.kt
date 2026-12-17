@@ -24,9 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,6 +59,7 @@ import com.aksharlens.data.progress.Signals
 import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.FlexSquare
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.ChoiceChip
@@ -98,7 +97,7 @@ private const val DOT_ONLY = 1
 private const val MEMORY = 2
 
 @Composable
-fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?) {
+fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier = Modifier) {
     var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
     val sessions = remember { mutableMapOf<TraceSet, TraceSession>() }
     val session = if (lesson != null) remember(lesson.card) { TraceSession(listOf(lesson.card)) }
@@ -227,7 +226,8 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     }
 
     Column(
-        Modifier.fillMaxWidth().then(if (lesson == null) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier),
+        // Bounded height, no scroll: the tracing area shrinks so the buttons always show.
+        modifier.fillMaxWidth().then(if (lesson == null) Modifier.fillMaxSize() else Modifier),
         verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -260,10 +260,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             )
         }
 
-        Box(
+        FlexSquare(
+            if (lesson == null) 0.86f else 0.8f,
             Modifier
-                .fillMaxWidth(if (lesson == null) 0.86f else 0.8f)
-                .aspectRatio(1f)
                 .clip(Shapes.Lg)
                 .background(AksharColors.Surface)
                 .border(2.dp, if (done) AksharColors.SageGreen else AksharColors.Primary, Shapes.Lg)
