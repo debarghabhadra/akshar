@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +85,14 @@ object TeachWords {
         ReadAloudOutcome.UNAVAILABLE -> ChildCopy.teachNoMic
         else -> ChildCopy.listenAgain
     }
+
+    /**
+     * Whether a listen is saved (reading event + skill memory). Only real tries count: a missing
+     * microphone or speech model (UNAVAILABLE) or silence (NOTHING_HEARD) says nothing about the
+     * child's reading, so it must not show up as a "retry" on the parent pages.
+     */
+    fun recordsAttempt(outcome: ReadAloudOutcome): Boolean =
+        outcome != ReadAloudOutcome.UNAVAILABLE && outcome != ReadAloudOutcome.NOTHING_HEARD
 }
 
 /**
@@ -116,15 +125,17 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
             val result = graph.readAloudChecker.check(word.original, lang, maxListenMs = 6_000)
             outcome = result
             listening = false
-            val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
-            graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
-            if (result != ReadAloudOutcome.UNAVAILABLE && result != ReadAloudOutcome.NOTHING_HEARD) {
+            if (TeachWords.recordsAttempt(result)) {
+                val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
+                graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
                 com.aksharlens.data.progress.SkillMemory.get(context).let { m ->
                     com.aksharlens.data.progress.Signals.readAloud(word.original, word.lang, result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE).forEach { m.record(it.id, it.outcome, it.detail) }
                 }
             }
         }
     }
+    // Leaving the screen (Back, or the app closing it) stops a listen at once: the mic is released.
+    DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
     }
