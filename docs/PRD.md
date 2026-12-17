@@ -74,7 +74,7 @@ Acceptance criteria
 - [ ] "Delete all data" in the parent area wipes Room.
 
 ## 2. Stretch (only after hour 8 integration passes)
-- **S1. Read-aloud check ("Teach Ollie")**: child reads the *one expected word*; on-device `SpeechRecognizer` (prefer offline) compares the hypothesis with the expected word. Outcomes: "Ollie learned it!" or "Let's listen once more together". Never "wrong". If offline recognition is not available, the screen hides the mic and offers "Hear Hint".
+- **S1. Read-aloud check ("Teach Ollie")**: child reads the *one expected word*; on-device Vosk speech recognition (models in the APK) compares the hypothesis with the expected word. Outcomes: "Ollie learned it!" or "Let's listen once more together". Never "wrong". If offline recognition is not available, the screen hides the mic and offers "Hear Hint".
 - **S2. Child-as-teacher character**: Ollie "doesn't know" a tricky word and asks the child to teach it (Stitch "Teach Ollie" screen).
 
 ## 3. Pitch-only screens (static UI, no logic, clearly labelled "Coming soon" in the parent area)
@@ -110,4 +110,4 @@ Acceptance criteria
 - minSdk 26, runs on a ~₹10k phone (4 GB RAM, Snapdragon 6-series / Helio G-series class).
 - Cold start < 3 s; Lens overlay ≥ 15 fps; decode popover < 300 ms after dwell completes.
 - APK < 80 MB (ML Kit bundled models + MediaPipe hand model).
-- Works fully in airplane mode from first install (all models bundled; TTS voices must be pre-installed — see [`RISKS.md`](RISKS.md)).
+- Works fully in airplane mode from first install (all models bundled, including Ollie's voices — see [`VOICES.md`](VOICES.md)).

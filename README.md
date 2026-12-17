@@ -31,9 +31,9 @@ Team Schrödinger's Cats · Smart Education track · iQOO hackathon 2026
 
 - **Android phone:** Android 8.0 (API 26) or newer, **arm64-v8a**. We developed and tested on an iQOO.
   - Uses the rear camera (autofocus recommended), front camera, microphone, speaker and vibration motor.
-  - About **400 MB free space**: the APK is ~158 MB, and the speech models unpack on first use.
+  - About **400 MB free space**: the APK is about 92 MB without the Teach Ollie speech models (measured 17 Dec 2026) and grows by the size of the models when they are included; the speech models and voice data unpack on first use.
 - **Optional:** a phone stand or a stack of books, so the rear camera looks down at the page from about 25–35 cm.
-- **Text-to-speech:** the phone's own Android TTS engine with Hindi (hi-IN) and English (en-IN) voices installed (Settings → Accessibility → Text-to-speech). On most phones these come preinstalled or download once through system settings.
+- **Text-to-speech:** nothing to install. Ollie's Hindi and English voices are built into the app ([docs/VOICES.md](docs/VOICES.md)). The phone's own TTS engine is used only if a built-in voice cannot load.
 - **Build machine:** Windows, macOS or Linux; JDK 17 or newer; Android SDK platform 35 and build-tools 35.0.0. Android Studio is not required.
 
 ## Models and APIs
@@ -62,12 +62,19 @@ cd akshar
 # Tell Gradle where the Android SDK is (or set ANDROID_HOME)
 echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir=C\:\\path\\to\\android-sdk
 
+# Teach Ollie speech models (not in git, about 134 MB): put them in app/src/main/assets/vosk/
+#   vosk-model-small-hi-0.22    -> app/src/main/assets/vosk/hi/   (contents of the zip's top folder)
+#   vosk-model-small-en-in-0.4  -> app/src/main/assets/vosk/en/
+# from https://alphacephei.com/vosk/models, then list them:
+(cd app/src/main/assets && find vosk -type f ! -name files.txt | sort > vosk/files.txt)
+
 # Unit tests + debug APK + lint
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # Windows: gradlew.bat ...
 ```
 
 - The first build downloads Gradle 8.14.3 and the dependencies, so it needs internet once. After that, `./gradlew --offline` works.
 - The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+- Without the speech models the app still builds and runs; Teach Ollie then hides the mic and offers Hear Hint. One unit test (`VoskJsonTest.bothModelsAreBundled`) checks the models are in place and fails without them.
 - If you have only command-line tools, install the SDK pieces with:
   ```bash
   sdkmanager "platforms;android-35" "build-tools;35.0.0"
@@ -129,3 +136,5 @@ More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The decision l
 
 - Fonts: Lexend and Noto Sans Devanagari (SIL Open Font License).
 - Models: MediaPipe `hand_landmarker.task` and `face_landmarker.task` (Apache 2.0), and the Vosk small Hindi and Indian English models (Apache 2.0).
+- Voices: Piper `en_US-lessac-medium` and `hi_IN-rohan-medium` (non-commercial licences) on sherpa-onnx (Apache 2.0), which includes espeak-ng (GPL-3.0) and ONNX Runtime. Details and attribution: [docs/VOICES.md](docs/VOICES.md).
+- Libraries: Google ML Kit Text Recognition v2 (bundled), MediaPipe Tasks, Vosk Android, ZXing, AndroidX and Kotlin.
