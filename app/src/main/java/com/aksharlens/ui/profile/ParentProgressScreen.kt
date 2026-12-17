@@ -39,6 +39,7 @@ import com.aksharlens.core.di.AppGraph
 import com.aksharlens.data.progress.AreaRow
 import com.aksharlens.data.progress.Band
 import com.aksharlens.data.progress.Lookalikes
+import com.aksharlens.data.progress.NextLesson
 import com.aksharlens.data.progress.ParentReportBuilder
 import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.SupportNote
@@ -54,8 +55,9 @@ import com.aksharlens.ui.theme.Spacing
 
 /**
  * Parent "Progress and support" page (behind the parent lock): where the child needs more
- * support right now (with an example and a tip), what is getting easier, each area with a
- * 7-day view, tricky words grouped by why they are hard, and practice this week.
+ * support right now (with an example and a tip), what the next lesson will practise and why,
+ * what is getting easier, each area with a 7-day view, tricky words grouped by why they are hard,
+ * and practice this week.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,10 +66,17 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
     val memory = remember { SkillMemory.get(context) }
     val skills by memory.skills.collectAsState()
     val days by memory.days.collectAsState()
+    val model by memory.model.collectAsState()
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
+    val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
     val name = profile?.child?.firstName?.substringBefore(' ') ?: "your child"
-    val report = remember(skills, days, profile) {
-        ParentReportBuilder.build(skills, days, profile?.trickyWords.orEmpty(), System.currentTimeMillis())
+    val report = remember(skills, days, profile, model) {
+        ParentReportBuilder.build(skills, days, profile?.trickyWords.orEmpty(), System.currentTimeMillis(), model.weights)
+    }
+    val next = remember(skills, model, profile, child) {
+        // The same languages and words Today with Ollie uses, so the card shows that lesson.
+        val langs = child?.languages?.ifEmpty { null } ?: setOf(com.aksharlens.core.contracts.Lang.HINDI, com.aksharlens.core.contracts.Lang.ENGLISH)
+        NextLesson.preview(skills, model, langs, profile?.trickyWords.orEmpty(), System.currentTimeMillis())
     }
 
     AksharScreen {
@@ -95,6 +104,18 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                         "This page fills in as $name plays Today with Ollie, Letter Trace, Quick Check or reads with the lens. Come back after a few days of practice.",
                         style = AksharType.BodyMd, color = AksharColors.TextPrimary,
                     )
+                }
+            }
+
+            if (report.hasData && next.isNotEmpty()) {
+                Section("Next lesson") {
+                    Text("What Ollie picked for $name's next Today with Ollie, and why:", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                    next.forEach { line ->
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Lightbulb, null, tint = AksharColors.Primary, modifier = Modifier.size(18.dp))
+                            Text(line, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                        }
+                    }
                 }
             }
 

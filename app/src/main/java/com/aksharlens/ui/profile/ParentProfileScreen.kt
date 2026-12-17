@@ -98,7 +98,7 @@ fun ParentProfileScreen(
             val memory = remember { com.aksharlens.data.progress.SkillMemory.get(context) }
             val skills by memory.skills.collectAsState()
             val report = remember(skills, profile) {
-                com.aksharlens.data.progress.ParentReportBuilder.build(skills, memory.days.value, profile?.trickyWords.orEmpty(), System.currentTimeMillis())
+                com.aksharlens.data.progress.ParentReportBuilder.build(skills, memory.days.value, profile?.trickyWords.orEmpty(), System.currentTimeMillis(), memory.model.value.weights)
             }
             ProgressTeaser(report, onProgress)
             val p = profile

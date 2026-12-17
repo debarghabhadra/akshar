@@ -52,6 +52,9 @@ object Curriculum {
             add(SkillId(SkillKind.LOOKALIKE, "$a|$b", lang))
             if (trace) add(SkillId(SkillKind.LETTER_SHAPE, b, lang))
         }
+        // Hearing sounds in words comes early: it is where many children who find reading hard need help.
+        add(SkillId(SkillKind.FIRST_SOUND, "first sound", lang))
+        add(SkillId(SkillKind.RHYME, "rhyme", lang))
         letters(lang).forEach { add(SkillId(SkillKind.LETTER_SOUND, it, lang)) }
         if (lang == Lang.HINDI) MatraPairs.pairs.forEach { add(SkillId(SkillKind.MATRA, MatraPairs.key(it), lang)) }
         if (trace) letters(lang).forEach { add(SkillId(SkillKind.LETTER_SHAPE, it, lang)) }
