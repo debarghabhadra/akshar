@@ -92,6 +92,7 @@ import com.aksharlens.lens.DemoRecordable
 import com.aksharlens.lens.LensBackdrop
 import com.aksharlens.lens.LensModule
 import com.aksharlens.lens.TorchControl
+import com.aksharlens.lens.TrackingQuality
 import com.aksharlens.lens.camera.CameraUseCases
 import com.aksharlens.lens.overlay.ImageToViewMapper
 import com.aksharlens.lens.overlay.PopoverPlacement
@@ -149,7 +150,11 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     var decoded by remember(engine) { mutableStateOf<Pair<WordBox, DecodedWord>?>(null) }
     val reducedMotion = remember { animationsOff(context) }
 
+    // The page the decoded word was read from: its box is followed on that page (task 6).
+    var decodedPageId by remember(engine) { mutableStateOf<Long?>(null) }
+
     fun decode(word: WordBox, source: String) {
+        decodedPageId = state.page?.pageId
         scope.launch {
             val d = graph.wordDecoder.decode(word.text)
             decoded = word to d
@@ -169,6 +174,8 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     // stays up while the child is already on the next one.
     LaunchedEffect(state.focusedWord?.id, state.activeLine?.index) {
         val shown = decoded ?: return@LaunchedEffect
+        // A fresh read renumbers the words; ids from another page can't be compared.
+        if (state.page?.pageId != decodedPageId) return@LaunchedEffect
         val word = state.focusedWord
         val line = state.activeLine
         if ((word != null && word.id != shown.first.id) || (line != null && shown.first.lineIndex != line.index)) decoded = null
@@ -202,10 +209,12 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         }
 
         // 2. Overlay. Tapping a word is the backup input (RISKS R4): same popover path.
+        // While tracking recovers (grace period) the last highlight stays, a little faded.
+        val recovering by ((engine as? TrackingQuality)?.recovering ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
         LensOverlay(
             state = state,
             mapper = mapper,
-            modifier = Modifier.fillMaxSize().pointerInput(page, mapper) {
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (recovering) 0.6f else 1f }.pointerInput(page, mapper) {
                 detectTapGestures { pos ->
                     val p = page ?: return@detectTapGestures
                     val n = mapper.unmap(pos.x, pos.y)
@@ -225,6 +234,10 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         // 3. Matra popover, anchored above the decoded word and kept on screen.
         val current = decoded
         var cardSize by remember { mutableStateOf(IntSize.Zero) }
+        // Where the card sits relative to its word, chosen once when it opens. After that the
+        // card moves with the word's tracked box, so a shake moves it with the page instead of
+        // making it jump to a new spot (polish plan task 6).
+        var cardOffset by remember(current) { mutableStateOf<Offset?>(null) }
         AnimatedVisibility(
             visible = current != null,
             enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(Motion.PopoverEnter)) + slideInVertically(tween(Motion.PopoverEnter)) { it / 4 },
@@ -232,7 +245,9 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         ) {
             if (current != null) {
                 val (wb, d) = current
-                val anchor = mapper.map(wb.box)
+                val live = state.page?.takeIf { it.pageId == decodedPageId }
+                    ?.lines?.firstOrNull { it.index == wb.lineIndex }?.words?.firstOrNull { it.id == wb.id }
+                val anchor = mapper.map((live ?: wb).box)
                 val margin = with(density) { 16.dp.toPx() }
                 val topInset = with(density) { 96.dp.toPx() }
                 val pos = PopoverPlacement.place(
@@ -245,9 +260,15 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                     margin = margin,
                     topInset = topInset,
                 )
+                val fixed = cardOffset
+                if (fixed == null && cardSize != IntSize.Zero) cardOffset = Offset(pos.x - anchor.left, pos.y - anchor.top)
+                val placed = if (fixed == null) Offset(pos.x, pos.y) else Offset(
+                    (anchor.left + fixed.x).coerceIn(margin, (viewW - cardSize.width - margin).coerceAtLeast(margin)),
+                    (anchor.top + fixed.y).coerceIn(topInset, (viewH - cardSize.height - margin).coerceAtLeast(topInset)),
+                )
                 Box(
                     Modifier
-                        .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+                        .offset { IntOffset(placed.x.roundToInt(), placed.y.roundToInt()) }
                         .widthIn(max = with(density) { (viewW - 2 * margin).toDp() })
                         .onSizeChanged { cardSize = it }
                         .graphicsLayer { alpha = if (cardSize == IntSize.Zero) 0f else 1f },
