@@ -22,8 +22,19 @@ class VoskJsonTest {
         assertEquals("[\"ice cream\",\"ice\",\"cream\",\"[unk]\"]", VoskJson.grammar("ice cream"))
     }
 
+    @Test fun onlyTheTopGuessCounts() {
+        val json = "{\"alternatives\" : [{\"confidence\" : 1.2, \"text\" : \"look\"}, {\"confidence\" : 0.9, \"text\" : \"book\"}]}"
+        assertEquals(listOf("look"), VoskJson.best(json))
+        assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("book", VoskJson.best(json), "", Lang.ENGLISH))
+        assertEquals(emptyList<String>(), VoskJson.best("{\"text\" : \"\"}"))
+    }
+
     @Test fun combineIsKindButHonest() {
-        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI))
+        // The word-only recogniser alone is not enough: it guesses the word for almost any sound.
+        assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI))
+        assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("पानी", listOf("रानी"), "पानी", Lang.HINDI))
+        // ...but it lifts a near reading of a long word to MATCHED.
+        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("किताब", listOf("कीताब"), "किताब", Lang.HINDI))
         assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("book", listOf("a book"), "", Lang.ENGLISH))
         assertEquals(ReadAloudOutcome.CLOSE, VoskJson.combine("water", listOf("watr"), "", Lang.ENGLISH))
         assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("water", listOf("elephant"), "", Lang.ENGLISH))
@@ -67,7 +78,7 @@ class VoskJsonTest {
     @Test fun wordOnlyRecogniserNeedsAVoice() {
         // Hum or a tap on the table: the word-only recogniser may still "hear" the word.
         assertEquals(ReadAloudOutcome.NOTHING_HEARD, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI, voiced = false))
-        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI, voiced = true))
+        assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI, voiced = true))
         // The free recogniser's own words still count without the voice gate.
         assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("book", listOf("book"), "", Lang.ENGLISH, voiced = false))
     }
