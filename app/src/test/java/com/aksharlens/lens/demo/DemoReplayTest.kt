@@ -49,4 +49,18 @@ class DemoReplayTest {
         assertEquals(listOf("किताब", "पढ़", "book."), completed)
         assertTrue(driver.state.pageLocked)
     }
+
+    @Test
+    fun recordingWithoutPhotoDropsTheOldPhoto() {
+        val dir = java.nio.file.Files.createTempDirectory("demo").toFile()
+        try {
+            val oldPhoto = java.io.File(dir, DemoFiles.PHOTO).apply { writeText("old page") }
+            DemoFiles.saveTo(dir, null, DemoPage.page, DemoPage.fingerPath)
+            assertTrue(!oldPhoto.exists())
+            assertEquals(DemoPage.page.copy(recognizedAtMs = 0), DemoJson.pageFromJson(java.io.File(dir, DemoFiles.PAGE).readText(), pageId = DemoPage.page.pageId))
+            assertEquals(DemoPage.fingerPath.size, DemoJson.pathFromJson(java.io.File(dir, DemoFiles.PATH).readText()).size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
