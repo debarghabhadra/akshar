@@ -1,0 +1,133 @@
+# Akshar handwriting reader (standalone prototype)
+
+Reads a child's handwritten Hindi or English words **letter by letter, as written**, and says where
+the writing differs from the word the child meant: letters written backwards, b/d-style swaps,
+letters in a different order, left out or added, and (Hindi, through PP-OCRv5) matras. It is the
+engine for a future "where the writing differed" part of the parent report.
+
+**Not in the app yet.** Nothing under `app/` changed. Everything here is Python and runs offline.
+
+## What is in it
+
+| Piece | What it does |
+|---|---|
+| `model/letters.tflite` (835 KB) | Our letter model: a small CNN, 26 English + 49 Hindi letters, plus a "written backwards" output. int8 weights, 0.14 ms per letter on a laptop CPU. Matches the float model on 1,000 of 1,000 test letters. |
+| PP-OCRv5 mobile (Apache 2.0) | PaddleOCR's text detector and its Devanagari and English recognisers, about 20 MB together. Not committed; see "Getting the PP-OCRv5 files". |
+| `hwocr.py` | Letter splitting (Hindi: lifts the shirorekha first), the readers, and `compare`, which lines up the meant word with what was written and names each difference. |
+| `page.py` | Whole photo: finds words with the PP-OCRv5 detector, reads each, pairs them with the meant words, writes the report. |
+| `report.py` | The parent report page (Warm Cream, Soft Coral, "This is not a diagnosis"). |
+| `train.py`, `prep_data.py` | Training. |
+| `make_bench.py`, `bench.py`, `tune.py`, `eval_letters.py` | The dyslexic-style test set and scoring. |
+| `prep_zenodo.py`, `eval_zenodo.py`, `trocr_reader.py` | Ready for the Zenodo children's letters and TrOCR; **not run yet** (files are on rae's computer). |
+
+The reader used is `read_word_akshar`: for **English**, PP-OCRv5 places the letters and our model
+re-reads each one literally and checks if it is backwards; for **Hindi**, our model alone (it beat
+PP-OCRv5 on Hindi handwriting). Each word is marked **sure** when our model and PP-OCRv5, reading
+independently, agree on every letter. Sure words go straight into the report; the rest go under
+"Please check these words" with Ollie's best guess, like the app's existing grown-up check.
+
+## Results
+
+### Single letters, from writers the model never saw
+
+| Set | Letters | Letter read right | Backwards letter caught | Upright letter called backwards |
+|---|---|---|---|---|
+| English (EMNIST, unseen writers a–s, held-out t–z) | 17,600 | 93.5% | 96.9% | 2.4% |
+| Hindi consonants (DHCD test) | 10,800 | 98.2% | 99.8% | 0.6% |
+| Hindi vowels (synthetic, see limits) | 2,340 | 99.1% | 99.8% | 0.2% |
+
+b was read as d on 0.25% of b's; p as q on none.
+
+### Words with dyslexic-style mistakes (held-back half: 200 English + 200 Hindi words)
+
+Words built from real handwritten letters of unseen writers, with mistakes put in: one letter
+mirrored, b/d-style swaps (ब/व, भ/म, घ/ध in Hindi), two letters swapped, a letter left out or
+written twice; about 45% written just as meant. "Mistake found" = the right kind of mistake was
+reported; "false alarm" = a mistake was reported on a word written just as meant.
+
+| Reader | Words read exactly | Mistake found | False alarm | Mistake hidden (read as the meant word) | ms per word |
+|---|---|---|---|---|---|
+| English: PP-OCRv5 alone | 61% | 77% | 29% | 0.9% | 6 |
+| English: our model alone | 51% | 88% | 27% | 0% | 59 |
+| **English: Akshar reader (hybrid)** | **65%** | **84%** | **16%** | 0.9% | 129 |
+| Hindi: PP-OCRv5 alone | 38% | 61% | 56% | 2.7% | 5 |
+| **Hindi: Akshar reader (our model)** | **68%** | **91%** | **22%** | **0%** | 65 |
+
+Backwards (mirrored) letters inside words: PP-OCRv5 never reports them (0%); our model catches
+91% in Hindi and 50% in English (English is harder because many letters look the same mirrored).
+
+**Sure words only** (both readers agree): 35% of English and 30% of Hindi words. On those, every
+mistake was found (100%) and there were **no false alarms (0%)**, and 98–99% were read exactly.
+The other words go to "Please check".
+
+PP-OCRv5 rarely "fixes" a child's mistake into the meant word (it reads characters without a word
+list), which is why it was the right existing model to build on. TrOCR, which decodes whole word
+pieces, could not be tested yet.
+
+Full numbers: `results_letters.json`, `results_bench.json`.
+
+## Limits (read these before trusting the numbers)
+
+- **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
+  and students (EMNIST, DHCD), put together into words with typical dyslexic mistakes. That shows
+  whether the reader keeps the mistakes, but children's pages will be messier.
+- **The Zenodo children's letters** (normal / reversal / corrected, from Malaysian primary pupils)
+  and **TrOCR** were downloaded to rae's computer (`ocr-test/ocr-downloads`) but could not be
+  copied into the training machine before it went offline. The scripts for both are ready.
+- **The two Mendeley datasets** (children's letters labelled dyslexic / not; dysgraphia samples)
+  sit behind a browser check and need a manual download.
+- **Hindi vowels** were trained and tested only on synthetic handwriting (Akshar's own trace
+  strokes and font, wobbled). No open handwritten Hindi vowel set was reachable.
+- **Hindi matras** are read only by PP-OCRv5; our model reads base letters. The Hindi test words have
+  no matras, so matra mistakes are not scored yet.
+- Letter splitting is the main source of false alarms (two letters touching, a letter in pieces).
+- The demo pages in `demo/` are test words laid out on a page, not photos.
+
+## Getting the PP-OCRv5 files
+
+From PaddleOCR's PP-OCRv5 release (Apache 2.0), via
+`github.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models` (git LFS):
+
+```
+d7fe3ea7…c7924  detection/PP-OCRv5_mobile_det_infer.onnx
+932e2d53…1f3ce  recognition/multi/devanagari/v5/devanagari_PP-OCRv5_mobile_rec_infer.onnx
+1081b104…124bf  recognition/multi/en/v5/en_PP-OCRv5_mobile_rec_infer.onnx
+4bfb5fc5…46cfe  recognition/multi/devanagari/v5/ppocrv5_devanagari_dict.txt (starts with an empty line; the reader drops it)
+c60d46e9…1a0a1b recognition/multi/en/v5/ppocrv5_en_dict.txt
+```
+
+Put them in `model/ppocr/`.
+
+## Reproduce
+
+```bash
+pip install tensorflow-cpu opencv-python-headless onnxruntime pillow numpy
+python prep_data.py EMNIST_DIR DHCD_DIR TRACE_JSON_DIR app/src/main/res/font letters.npz
+python train.py letters.npz out/ --epochs 8          # about 30 min on 4 CPU cores
+python export.py out/ letters.npz
+python eval_letters.py out/letters.keras letters.npz
+python make_bench.py EMNIST_DIR DHCD_DIR bench/ 400
+python bench.py bench/ out/letters.keras model/ppocr bench_out.json
+python page.py photo.png "dog bed sun" --script en --out report.html
+```
+
+`EMNIST_DIR` holds `train.csv` and `test.csv` (EMNIST letters as CSV; the copy used has a test file
+that stops at "s", so t–z are tested on 400 held-out training letters each). `DHCD_DIR` is the UCI
+Devanagari Handwritten Character Dataset (`Train/`, `Test/`). `TRACE_JSON_DIR` is `json/` from
+`letter-tracing/hindi-letter-tracing-fixed.zip`.
+
+## Licences and credits
+
+- EMNIST: Cohen et al. 2017, from NIST Special Database 19 (public domain US government data).
+- DHCD: Acharya, Pant and Gyawali 2015, UCI, CC BY 4.0.
+- PaddleOCR PP-OCRv5: Apache 2.0.
+- Our letter model's weights are derived from the above.
+
+## Next steps
+
+1. Copy `ocr-test/ocr-downloads` here; run `prep_zenodo.py`, fine-tune with
+   `train.py letters.npz out/ zenodo.npz`, then `eval_zenodo.py`, and add TrOCR to `bench.py`.
+2. Collect 30–50 real children's pages (with consent) and score on them.
+3. Hindi words with matras in the test set.
+4. Port to the app: the TFLite model and Kotlin versions of `segment` and `compare`, behind the
+   existing grown-up check in Show Ollie my writing.

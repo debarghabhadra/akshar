@@ -232,7 +232,7 @@ def read_word(img, script, model, paddle=None):
             best = CLASSES[order[0]]
             rev = float(f[1]) if best not in NO_MIRROR else 0.0
             letters.append({"box": [int(v) for v in b], "letter": _label(order[0]), "p": float(c[order[0]]),
-                            "alts": [(_label(i), float(c[i])) for i in order[1:]],
+                            "alts": [(_label(i), float(c[i])) for i in np.argsort(-c)[:5]],
                             "reversed": rev, "corrected": float(f[2])})
     out = {"letters": letters, "literal": "".join(l["letter"] for l in letters)}
     if paddle is not None:
@@ -297,7 +297,9 @@ def read_word_hybrid(img, script, model, paddle, trust=0.85):
                 letter, src = base, "paddle"
             best = ("en:" if script == "en" else "hi:") + letter
             rev = float(f[1]) if best not in NO_MIRROR else 0.0
+            top = np.argsort(-c)[:5]
             letters.append({"box": [int(v) for v in b], "letter": letter + signs, "p": float(c[i]), "ours": ours,
+                            "alts": [(_label(t), float(c[t])) for t in top],
                             "paddle": g["text"] if g else "", "src": src, "reversed": rev, "corrected": float(f[2])})
     return {"letters": letters, "literal": "".join(l["letter"] for l in letters), "paddle": text, "paddle_conf": conf}
 
@@ -374,10 +376,39 @@ def classify(op, script):
     return ("extra", f"added \"{b}\"")
 
 
-def compare(meant, reading, script, mirror_threshold=0.5):
+def benefit_of_doubt(meant, reading, script, ratio):
+    """Where a letter differs from the meant one but our model found the meant letter almost as
+    likely (>= ratio x the letter it picked), read it as the meant letter. A fair try is not
+    reported as a mistake; a clear difference still is (same idea as the app's HandwritingRecognizer)."""
+    if ratio is None:
+        return reading
+    want = units(meant, script)
+    letters = [dict(l) for l in reading["letters"]]
+    lit = []; owner = []
+    for k, l in enumerate(letters):
+        for u in units(l["letter"], script):
+            lit.append(u); owner.append(k)
+    for op in align(want, lit):
+        if op[0] != "sub":
+            continue
+        k = owner[op[4]]
+        l = letters[k]
+        alts = dict(l.get("alts") or [])
+        if not alts:
+            continue
+        top = max(alts.values())
+        if alts.get(op[1], 0.0) >= ratio * top:
+            l["letter"] = l["letter"].replace(op[2], op[1], 1)
+            l["doubt"] = True
+    out = dict(reading); out["letters"] = letters
+    out["literal"] = "".join(l["letter"] for l in letters)
+    return out
+
+
+def compare(meant, reading, script, mirror_threshold=0.95, ratio=0.1):  # tuned on the dev half (tune.py)
     """meant: the word the child meant. reading: read_word's result.
     Returns a list of findings, each with kind, note and the letter boxes it points at."""
-    written = [l["letter"] for l in reading["letters"]]
+    reading = benefit_of_doubt(meant, reading, script, ratio)
     findings = []
     lit_units = [] ; owner = []
     for k, l in enumerate(reading["letters"]):
@@ -398,3 +429,18 @@ def compare(meant, reading, script, mirror_threshold=0.5):
         if l["reversed"] >= mirror_threshold:
             findings.append({"kind": "reversal", "note": f"\"{l['letter']}\" is written backwards (mirror image)", "letters": [k]})
     return findings
+
+
+def read_word_akshar(img, script, model, paddle):
+    """The reader to use. English: the hybrid (PP-OCRv5 places the letters, our model re-reads them).
+    Hindi: our letter model on its own (it beat PP-OCRv5 and the hybrid on Hindi handwriting).
+    `sure` is True when our model and PP-OCRv5, reading independently, agree on every letter;
+    then the differences can be shown as they are. Otherwise the grown-up is asked to check the word."""
+    ours = read_word(img, script, model)
+    ptxt, pconf, chars = paddle.read_positions(img)
+    main = read_word_hybrid(img, script, model, paddle) if script == "en" else ours
+    pl = "".join(g["text"] for g in base_groups(chars, script))
+    main["sure"] = units(ours["literal"], script) == units(pl, script)
+    main["paddle"] = pl
+    main["ours_alone"] = ours["literal"]
+    return main

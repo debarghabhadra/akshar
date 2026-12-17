@@ -41,11 +41,25 @@ def _img_tag(img, boxes, marked, max_h=90):
 
 def render(page, results, script, title="Show Ollie my writing: what we noticed"):
     """page: the photo (BGR or grey) or None. results: [{meant, reading, findings, image?}]"""
-    counts = Counter(f["kind"] for r in results for f in r["findings"])
-    right = [r["meant"] for r in results if not r["findings"]]
-    rows = []
+    sure = [r for r in results if r.get("sure", True)]
+    check = [r for r in results if not r.get("sure", True)]
+    counts = Counter(f["kind"] for r in sure for f in r["findings"])
+    right = [r["meant"] for r in sure if not r["findings"]]
+    rows, maybe = [], []
     for r in results:
         rd = r["reading"]
+        if r in check and rd is not None:
+            img = r.get("image")
+            if img is None and page is not None and rd.get("box"):
+                x0, y0, x1, y1 = rd["box"]; img = page[y0:y1, x0:x1]
+            marked = {k for f in r["findings"] for k in f["letters"]}
+            pic = _img_tag(img, [l.get("box") for l in rd["letters"]], marked) if img is not None else ""
+            notes = "".join(f"<li>{html.escape(f['note'])}?</li>" for f in r["findings"]) or "<li>Probably written as meant.</li>"
+            maybe.append(f"""<div class="word"><div class="pic">{pic}</div><div class="txt">
+              <div class="pair"><span class="lab">Meant</span> <b>{html.escape(r['meant'])}</b>
+              <span class="lab">Ollie's best guess</span> <b>{html.escape(rd['literal'])}</b></div>
+              <ul class="tip">{notes}</ul></div></div>""")
+            continue
         if r["findings"] and rd is not None:
             marked = {k for f in r["findings"] for k in f["letters"]}
             img = r.get("image")
@@ -74,5 +88,6 @@ ul{{margin:6px 0 0 18px;padding:0}} .tip{{color:{MUTED}}} .right{{color:{SAGE}}}
 <p class="note">For grown-ups. This shows patterns in one page of writing to help choose what to practise. <b>This is not a diagnosis.</b> Ollie reads handwriting letter by letter and can misread messy letters, so please check each one.</p>
 <div class="card"><b>What came up most</b><ul>{summary or '<li>Everything was written just as meant.</li>'}</ul></div>
 {f'<div class="card right"><b>Written just right:</b> {html.escape(", ".join(right))}</div>' if right else ''}
+{f'<div class="card"><b>Please check these words</b> <span class="note">Ollie wasn\'t sure how to read them. Look at the writing and fix anything Ollie got wrong.</span>{"".join(maybe)}</div>' if maybe else ''}
 <div class="card"><b>Word by word</b> <span class="key"><span style="background:{CORAL}"></span>where it differed<span style="background:{SAGE}"></span>as meant</span>{''.join(rows) or '<p>Nothing to show.</p>'}</div>
 </body></html>"""
