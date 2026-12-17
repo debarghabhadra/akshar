@@ -6,6 +6,7 @@ import java.io.File
 import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,5 +125,15 @@ class NeuralSpeechLogicTest {
             val spec = NeuralVoices.forLang(lang)
             assertTrue(spec.modelAsset, spec.modelAsset.removePrefix("tts/") in text)
         }
+    }
+
+    @Test
+    fun aVoiceThatStoppedLoadingIsTriedAgainAfterAnUpdateOrADay() {
+        val day = VoiceLoadGuard.RETRY_AFTER_MS
+        val marked = 10 * day
+        assertFalse(VoiceLoadGuard.retryAgain(marked, installedAtMs = day, nowMs = marked + 60_000))
+        assertTrue(VoiceLoadGuard.retryAgain(marked, installedAtMs = marked + 1, nowMs = marked + 60_000))
+        assertTrue(VoiceLoadGuard.retryAgain(marked, installedAtMs = day, nowMs = marked + day))
+        assertTrue(VoiceLoadGuard.retryAgain(0L, installedAtMs = day, nowMs = marked))
     }
 }

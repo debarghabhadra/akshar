@@ -164,3 +164,16 @@ object PcmShaper {
         return normalise(out)
     }
 }
+
+/**
+ * When to try a built-in voice again after loads that never finished (the process ended while
+ * the voice was loading). That happens on a native crash, but also when the app is closed or
+ * swiped away during the load, so the block lasts until the app is updated or for a day.
+ */
+object VoiceLoadGuard {
+    const val RETRY_AFTER_MS = 24L * 60 * 60 * 1000
+
+    /** [markedAtMs] = when the last unfinished load was recorded; [installedAtMs] = app install or update time. */
+    fun retryAgain(markedAtMs: Long, installedAtMs: Long, nowMs: Long): Boolean =
+        markedAtMs <= 0L || installedAtMs > markedAtMs || nowMs - markedAtMs >= RETRY_AFTER_MS
+}
