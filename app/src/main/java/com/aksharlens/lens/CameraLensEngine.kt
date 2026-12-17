@@ -58,7 +58,7 @@ class CameraLensEngine(
     private val scope: CoroutineScope,
     locator: WordLocator,
     dwell: DwellDetector,
-) : LensEngine, DemoRecordable, TorchControl {
+) : LensEngine, DemoRecordable, TorchControl, TrackingQuality {
 
     private val lock = Any()
     private val pipeline = LensPipeline(locator, dwell)
@@ -104,6 +104,11 @@ class CameraLensEngine(
     private val skinFps = RateCounter("lens.skinTips")
 
     private val fps = RateCounter("lens.fps")
+    private val _recovering = MutableStateFlow(false)
+    override val recovering: StateFlow<Boolean> = _recovering.asStateFlow()
+    private var lastMetricsMs = 0L
+    // First read: from the preview frame at once, then refined from a sharp still photo.
+    private var refineAsked = false
     private val handFps = RateCounter("lens.handFps")
 
     init {
@@ -187,16 +192,19 @@ class CameraLensEngine(
                 want to (pipeline.state.status == LensStatus.TRACKING || pipeline.state.status == LensStatus.NO_HAND)
             }
             exposure?.onFrame(luma.mean(), pageKnown, now)
-            if (wantOcr) runOcr(transform(src, rotation, 1f), luma)
+            if (wantOcr) {
+                val quick = synchronized(lock) { pipeline.referencePage == null }
+                runOcr(transform(src, rotation, 1f), luma, quick)
+            }
         } catch (e: Exception) {
             DevLog.e(TAG, "frame analysis failed", e)
         }
     }
 
-    private fun runOcr(fallback: Bitmap, keyframe: LumaFrame) {
+    private fun runOcr(fallback: Bitmap, keyframe: LumaFrame, quick: Boolean = false) {
         DevLog.i(TAG, "OCR pass started")
         scope.launch(Dispatchers.Default) {
-            val shot = still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
+            val shot = if (quick) null else still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
             val photo = shot?.takeIf { sameView(it, fallback) }
             if (shot != null && photo == null) shot.recycle()
             val upright: Bitmap
@@ -217,6 +225,11 @@ class CameraLensEngine(
                 val page = ocr.read(upright, SystemClock.uptimeMillis())
                 val keep = synchronized(lock) {
                     pipeline.onOcrResult(page, key, SystemClock.uptimeMillis())
+                    if (quick && !page.isEmpty && still != null && !refineAsked) {
+                        refineAsked = true
+                        DevLog.i(TAG, "quick first read done; refining from a still photo")
+                        pipeline.requestRefine(SystemClock.uptimeMillis())
+                    }
                     publish()
                     if (!page.isEmpty && recordStart == null) {
                         // Keep this photo for the demo recorder; drop the previous one.
@@ -322,6 +335,12 @@ class CameraLensEngine(
     private fun publish() {
         val s = pipeline.state
         _state.value = s
+        val now = SystemClock.uptimeMillis()
+        _recovering.value = pipeline.recovering(now)
+        if (now - lastMetricsMs >= 1_000L) {
+            lastMetricsMs = now
+            pipeline.metrics.snapshot(now).forEach { (k, v) -> DevLog.metric(k, v) }
+        }
         if (s.status != lastStatus) {
             lastStatus = s.status
             DevLog.i(TAG, "status ${s.status}")
@@ -346,7 +365,7 @@ class CameraLensEngine(
     private fun recordSample(tip: FingerTip?, now: Long) {
         val start = recordStart ?: return
         val t = pipeline.pageTransform
-        val local = tip?.let { it.copy(position = NPoint(it.position.x - t.dx, it.position.y - t.dy), timestampMs = now - start) }
+        val local = tip?.let { it.copy(position = t.unmap(it.position), timestampMs = now - start) }
         recordPath += (now - start) to local
         if (now < recordUntil) return
         val page = recordPage!!

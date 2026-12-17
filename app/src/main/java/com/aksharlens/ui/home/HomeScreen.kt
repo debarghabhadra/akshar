@@ -69,7 +69,7 @@ fun HomeScreen(
                         .clip(Shapes.Full)
                         .background(AksharColors.Surface)
                         .border(1.dp, AksharColors.SurfaceBorder, Shapes.Full)
-                        .clickable(onClick = onParent)
+                        .clickable(onClickLabel = "Open the grown-ups area", role = androidx.compose.ui.semantics.Role.Button, onClick = onParent)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -96,7 +96,7 @@ fun HomeScreen(
                         .heightIn(min = 120.dp)
                         .clip(Shapes.Lg)
                         .background(AksharColors.Primary)
-                        .clickable(onClick = onOpenLens)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenLens)
                         .padding(Spacing.CardPaddingLg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -136,7 +136,7 @@ private fun ModeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AksharCard(modifier.clip(Shapes.Lg).clickable(onClick = onClick)) {
+    AksharCard(modifier.clip(Shapes.Lg).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(48.dp).clip(Shapes.Md).background(iconBg), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(28.dp))
