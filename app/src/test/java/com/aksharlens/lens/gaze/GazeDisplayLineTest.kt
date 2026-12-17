@@ -1,6 +1,7 @@
 package com.aksharlens.lens.gaze
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -123,6 +124,33 @@ class GazeDisplayLineTest {
         trace(n = 6, flatY = true).forEach(a::add)
         assertEquals(2, a.displayLine)
         assertTrue(a.result().linesFollowed >= 3)
+    }
+
+    @Test
+    fun paragraphGapsAreUsedForTheVerticalLine() {
+        // Four lines; a wide paragraph gap before the last one.
+        val four = listOf("a b", "c d", "e f", "g h")
+        val gaps = listOf(0f, 0.15f, 0.3f, 1f)
+        val withGaps = GazeSweepAnalyzer(withLines, lineTexts = four, lineY = gaps)
+        val even = GazeSweepAnalyzer(withLines, lineTexts = four)
+        var t = 0L
+        repeat(30) { val smp = s(t, 0.3f, 0.75f); withGaps.add(smp); even.add(smp); t += 48 }
+        assertEquals(3, withGaps.displayLine) // 0.75 is past the gap: the last line
+        assertEquals(2, even.displayLine) // evenly spaced, 0.75 is the third line
+        // A list that doesn't match the lines is ignored (evenly spaced, as before).
+        val wrongSize = GazeSweepAnalyzer(withLines, lineTexts = four, lineY = listOf(0f, 1f))
+        repeat(30) { wrongSize.add(s(t, 0.3f, 0.75f)); t += 48 }
+        assertEquals(2, wrongSize.displayLine)
+    }
+
+    @Test
+    fun aRestBetweenParagraphsIsNotCountedAgainstSmoothReading() {
+        val r = ReadingRhythm(linesFollowed = 5, reReads = 1, longPauses = 2, durationMs = 20_000, trackedFraction = 0.9f)
+        assertFalse(r.smooth(5))
+        assertTrue(r.smooth(5, paragraphs = 2))
+        assertTrue(r.summary(5, paragraphs = 2).startsWith("Reading rhythm: smooth"))
+        assertTrue(r.summary(5).contains("re-reading"))
+        assertFalse(r.copy(longPauses = 3).smooth(5, paragraphs = 2))
     }
 
     @Test
