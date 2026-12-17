@@ -28,14 +28,27 @@ object MatraPairs {
     fun inWord(word: String): List<String> = pairs.filter { (a, b) -> a in word || b in word }.map(::key)
 }
 
-/** One thing to remember: which skill, how it went, and an optional parent-facing detail. */
-data class Signal(val id: SkillId, val outcome: Outcome, val detail: String? = null)
+/**
+ * One thing to remember: which skill, how it went, and an optional parent-facing detail.
+ * [evidence] feeds the learning model (response time, replays, choices, lens asks...);
+ * [activity] names the lesson activity when the try came from Today with Ollie.
+ */
+data class Signal(
+    val id: SkillId,
+    val outcome: Outcome,
+    val detail: String? = null,
+    val evidence: Evidence = Evidence.NONE,
+    val activity: String? = null,
+)
 
 /**
  * Turns what the child did in each activity into skill signals. Pure, so every mapping is
  * unit-tested. Nothing here is ever shown to the child.
  */
 object Signals {
+    /** Detail of a Live Lens ask (also used to rebuild lens counts from old files). */
+    const val LENS_DETAIL = "asked Ollie in the lens"
+
     /** Letter Trace finished (or left after trying). */
     fun trace(letter: String, lang: Lang, completed: Boolean, hints: Int, showMeReplays: Int, offLetterFraction: Float, coverage: Float): List<Signal> {
         val outcome = when {
@@ -52,7 +65,7 @@ object Signals {
             offLetterFraction > 0.35f -> "tracing wandered off the letter"
             else -> null
         }
-        return listOf(Signal(SkillId(SkillKind.LETTER_SHAPE, letter, lang), outcome, detail))
+        return listOf(Signal(SkillId(SkillKind.LETTER_SHAPE, letter, lang), outcome, detail, Evidence(replays = showMeReplays, hints = hints)))
     }
 
     /** One Quick Check answer (same "Nice listening!" for the child whatever happens). */
@@ -67,21 +80,23 @@ object Signals {
         }
         val out = mutableListOf<Signal>()
         val detail = if (!r.matchedExpected && chosen != null) "picked $chosen for $expected" else null
+        val ev = Evidence(responseMs = r.responseMs, replays = r.replays, choices = item.options.size)
         out += when (item.round) {
-            ScreeningRound.LETTER_NAMING -> Signal(SkillId(SkillKind.LETTER_SOUND, expected, item.lang), outcome, detail)
-            ScreeningRound.RHYME -> Signal(SkillId(SkillKind.RHYME, "rhyme", item.lang), outcome, detail)
-            ScreeningRound.SOUND_MATCH -> Signal(SkillId(SkillKind.FIRST_SOUND, "first sound", item.lang), outcome, detail)
+            ScreeningRound.LETTER_NAMING -> Signal(SkillId(SkillKind.LETTER_SOUND, expected, item.lang), outcome, detail, ev)
+            ScreeningRound.RHYME -> Signal(SkillId(SkillKind.RHYME, "rhyme", item.lang), outcome, detail, ev)
+            ScreeningRound.SOUND_MATCH -> Signal(SkillId(SkillKind.FIRST_SOUND, "first sound", item.lang), outcome, detail, ev)
         }
         if (chosen != null && !r.matchedExpected && Lookalikes.map[expected] == chosen) {
-            out += Signal(SkillId(SkillKind.LOOKALIKE, Lookalikes.pairKey(expected, chosen), item.lang), Outcome.STRUGGLED, "picked $chosen for $expected")
+            out += Signal(SkillId(SkillKind.LOOKALIKE, Lookalikes.pairKey(expected, chosen), item.lang), Outcome.STRUGGLED, "picked $chosen for $expected", ev)
         }
         return out
     }
 
     /** The child rested a finger on a word in Live Lens: that word needed help. */
     fun lensWord(word: String, lang: Lang): List<Signal> {
-        val out = mutableListOf(Signal(SkillId(SkillKind.WORD, word, lang), Outcome.HELPED, "asked Ollie in the lens"))
-        if (lang == Lang.HINDI) MatraPairs.inWord(word).forEach { out += Signal(SkillId(SkillKind.MATRA, it, Lang.HINDI), Outcome.HELPED, "in $word") }
+        val lens = Evidence(lens = true)
+        val out = mutableListOf(Signal(SkillId(SkillKind.WORD, word, lang), Outcome.HELPED, LENS_DETAIL, lens))
+        if (lang == Lang.HINDI) MatraPairs.inWord(word).forEach { out += Signal(SkillId(SkillKind.MATRA, it, Lang.HINDI), Outcome.HELPED, "in $word", lens) }
         return out
     }
 
@@ -130,6 +145,6 @@ object Signals {
             reReads <= expectedLines * 2 -> Outcome.HELPED
             else -> Outcome.STRUGGLED
         }
-        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "looked back $reReads, long pauses $longPauses"))
+        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "looked back $reReads, long pauses $longPauses", Evidence(reReads = reReads)))
     }
 }
