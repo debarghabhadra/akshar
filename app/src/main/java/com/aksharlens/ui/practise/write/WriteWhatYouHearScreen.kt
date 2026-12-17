@@ -97,9 +97,10 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
 private fun pickWords(memory: SkillMemory, langs: Set<Lang>, round: Int): List<Pair<String, Lang>> {
     val now = System.currentTimeMillis()
     val skills = memory.skills.value.values.filter { it.id.lang in langs }
-    val weak = skills.filter { it.id.kind == SkillKind.WRITE_WORD && SkillRules.effective(it, now) < 0.75f }
-        .sortedBy { SkillRules.effective(it, now) }.map { it.id.key to it.id.lang }
-    val patterns = skills.filter { it.id.kind == SkillKind.SPELLING && it.id.lang == Lang.ENGLISH && SkillRules.effective(it, now) < 0.75f }
+    val w = memory.model.value.weights
+    val weak = skills.filter { it.id.kind == SkillKind.WRITE_WORD && SkillRules.effective(it, now, w) < 0.75f }
+        .sortedBy { SkillRules.effective(it, now, w) }.map { it.id.key to it.id.lang }
+    val patterns = skills.filter { it.id.kind == SkillKind.SPELLING && it.id.lang == Lang.ENGLISH && SkillRules.effective(it, now, w) < 0.75f }
         .flatMap { s -> Curriculum.soundWords[s.id.key.substringBefore('|')].orEmpty().map { it to Lang.ENGLISH } }
     val starters = langs.flatMap { l -> Curriculum.starterWords[l].orEmpty().map { it to l } }.shuffled(kotlin.random.Random(now + round))
     return (weak + patterns + starters).distinct().take(5)

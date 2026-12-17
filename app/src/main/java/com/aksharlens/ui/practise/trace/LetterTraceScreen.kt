@@ -143,7 +143,8 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         val coverage = if (completed) 1f else (round + follower.coverage) / rounds
         val signals = Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), coverage)
         lastOutcome = signals.first().outcome
-        memory.recordAll(signals)
+        // In a lesson, tag the try so the lesson chooser can credit tracing when it helped.
+        memory.recordAll(if (lesson != null) signals.map { it.copy(activity = com.aksharlens.data.progress.Activity.TRACE) } else signals)
     }
     DisposableEffect(key) { onDispose { saveToMemory(completed = false) } }
     if (lesson == null) CountPracticeTime()

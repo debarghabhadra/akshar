@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.progress.Evidence
 import com.aksharlens.data.progress.Lookalikes
 import com.aksharlens.data.progress.Outcome
 import com.aksharlens.data.progress.SkillId
@@ -49,13 +50,23 @@ import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
 
-/** What a finished step reports back: how it went, plus any extra skill to remember. */
-data class StepResult(val outcome: Outcome, val detail: String? = null, val extra: List<Pair<SkillId, Outcome>> = emptyList())
+/**
+ * What a finished step reports back: how it went, any extra skill to remember, and what the
+ * learning model should know about the try (time to first pick, replays, number of choices).
+ */
+data class StepResult(
+    val outcome: Outcome,
+    val detail: String? = null,
+    val extra: List<Pair<SkillId, Outcome>> = emptyList(),
+    val evidence: Evidence = Evidence.NONE,
+)
 
 /**
- * Pick-one activity used by Spot the letter, Hear and find, and Matra match.
+ * Pick-one activity used by Spot the letter, Hear and find, Matra match, First sound and Rhyme.
  * Child-safe: there is no red and no "wrong". After a pick that is not the target, Ollie names
  * what was picked, gently shows the target, and the child taps it to go on.
+ * [hear] is what the speaker says (the target, or the whole word); [prompt] is shown big, e.g. a
+ * word with a gap ("_ed"). Time to the first pick is measured silently, never shown.
  */
 @Composable
 fun PickOne(
@@ -67,23 +78,38 @@ fun PickOne(
     lang: Lang,
     hearFirst: Boolean,
     tip: String?,
+    hear: String = target,
+    prompt: String? = null,
     onDone: (StepResult) -> Unit,
 ) {
     val view = LocalView.current
     var firstPick by remember(target, options) { mutableStateOf<String?>(null) }
     var found by remember(target, options) { mutableStateOf(false) }
     var replays by remember(target, options) { mutableIntStateOf(0) }
-    fun hear() = graph.speaker.speak(target, lang)
+    val shownAt = remember(target, options) { System.currentTimeMillis() }
+    var firstPickMs by remember(target, options) { mutableStateOf<Long?>(null) }
+    fun hear() = graph.speaker.speak(hear, lang)
     LaunchedEffect(target, options) { if (hearFirst) hear() }
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-        Box(
-            Modifier.size(72.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
-                .clickable(role = Role.Button) { replays++; hear() }
-                .semantics { contentDescription = "Hear it again" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(36.dp)) }
+        // The word with a gap sits beside the speaker, so the no-scroll layout keeps its height.
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(72.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
+                    .clickable(role = Role.Button) { replays++; hear() }
+                    .semantics { contentDescription = "Hear it again" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(36.dp)) }
+            prompt?.let {
+                Text(
+                    it,
+                    style = (if (lang == Lang.HINDI) AksharType.DisplayReading else AksharType.HeadlineLg).copy(fontSize = 44.sp),
+                    color = AksharColors.TextPrimary,
+                    modifier = Modifier.semantics { contentDescription = "Word with a gap" },
+                )
+            }
+        }
         tip?.let { OllieSays(it, Modifier.fillMaxWidth(), ollieSize = 44.dp) }
 
         options.chunked(2).forEach { row ->
@@ -111,7 +137,7 @@ fun PickOne(
                                 Shapes.Lg,
                             )
                             .clickable(enabled = !found, role = Role.Button) {
-                                if (firstPick == null) firstPick = opt
+                                if (firstPick == null) { firstPick = opt; firstPickMs = System.currentTimeMillis() - shownAt }
                                 if (isTarget) {
                                     found = true
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -139,15 +165,16 @@ fun PickOne(
         }
         if (found) {
             AksharButton("Continue", {
+                val ev = Evidence(responseMs = firstPickMs, replays = replays, hints = if (tip != null) 1 else 0, choices = options.size)
                 val outcome = when {
                     fp != target -> Outcome.STRUGGLED
                     replays >= 2 -> Outcome.HELPED
-                    replays == 1 -> Outcome.OK
+                    replays == 1 || ev.slow -> Outcome.OK
                     else -> Outcome.EASY
                 }
                 val extra = if (fp != null && fp != target && Lookalikes.map[target] == fp)
                     listOf(SkillId(SkillKind.LOOKALIKE, Lookalikes.pairKey(target, fp), lang) to Outcome.STRUGGLED) else emptyList()
-                onDone(StepResult(outcome, if (fp != null && fp != target) "picked $fp for $target" else null, extra))
+                onDone(StepResult(outcome, if (fp != null && fp != target) "picked $fp for $target" else null, extra, ev))
             }, Modifier.fillMaxWidth())
         }
     }
