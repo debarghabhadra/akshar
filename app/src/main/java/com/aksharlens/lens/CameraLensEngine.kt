@@ -224,14 +224,14 @@ class CameraLensEngine(
             try {
                 val page = ocr.read(upright, SystemClock.uptimeMillis())
                 val keep = synchronized(lock) {
-                    pipeline.onOcrResult(page, key, SystemClock.uptimeMillis())
-                    if (quick && !page.isEmpty && still != null && !refineAsked) {
+                    val accepted = pipeline.onOcrResult(page, key, SystemClock.uptimeMillis())
+                    if (quick && accepted && still != null && !refineAsked) {
                         refineAsked = true
                         DevLog.i(TAG, "quick first read done; refining from a still photo")
                         pipeline.requestRefine(SystemClock.uptimeMillis())
                     }
                     publish()
-                    if (!page.isEmpty && recordStart == null) {
+                    if (accepted && recordStart == null) {
                         // Keep this photo for the demo recorder; drop the previous one.
                         ocrFrame?.takeIf { it !== recordPhoto }?.recycle()
                         ocrFrame = upright
@@ -403,11 +403,13 @@ class CameraLensEngine(
         }
     }
 
+    /** "New page": drop the page that was read and read the next one from scratch. */
     override fun rescan() {
-        DevLog.i(TAG, "rescan requested")
+        DevLog.i(TAG, "new page: old page dropped, reading again")
         exposure?.reset(SystemClock.uptimeMillis())
         synchronized(lock) {
-            pipeline.rescan(SystemClock.uptimeMillis())
+            pipeline.newPage(SystemClock.uptimeMillis())
+            refineAsked = false // the new page gets its own sharper second read
             publish()
         }
     }

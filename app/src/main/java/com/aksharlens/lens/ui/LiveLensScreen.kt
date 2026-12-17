@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -316,6 +317,17 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
             note = if (recording) RECORDING else recordNote,
             modifier = Modifier.align(Alignment.BottomCenter),
             onToggleLock = { engine.setPageLocked(!state.pageLocked) },
+            // Live camera only: the demo page is a recording and stays the same.
+            onNewPage = if (demo) null else {
+                {
+                    DevLog.i(TAG, "new page tapped")
+                    graph.speaker.stop()
+                    decoded = null
+                    decodedPageId = null
+                    com.aksharlens.data.progress.RecentPage.clear()
+                    engine.rescan()
+                }
+            },
             onHoldOllie = {
                 if (recorder != null) {
                     recordNote = if (recorder.recordDemo()) RECORDING else "Show me a page first"
@@ -467,6 +479,7 @@ private fun BottomControls(
     note: String?,
     modifier: Modifier,
     onToggleLock: () -> Unit,
+    onNewPage: (() -> Unit)?,
     onHoldOllie: () -> Unit,
 ) {
     // While a word card is open, Ollie's hint would only compete with it.
@@ -502,6 +515,20 @@ private fun BottomControls(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(if (torchOn) " Light off" else " Light on", style = AksharType.LabelLg, color = AksharColors.OnPrimary)
+                }
+            }
+        }
+        if (onNewPage != null && state.page != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.LensGlass)
+                        .border(1.dp, AksharColors.OnPrimary.copy(alpha = 0.2f), Shapes.Full)
+                        .clickable(role = Role.Button, onClickLabel = "Read a new page", onClick = onNewPage)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Refresh, null, tint = AksharColors.OnPrimary, modifier = Modifier.size(16.dp))
+                    Text(" New page", style = AksharType.LabelLg, color = AksharColors.OnPrimary)
                 }
             }
         }
