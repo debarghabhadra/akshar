@@ -183,3 +183,23 @@ object VoiceLoadGuard {
     fun retryAgain(markedAtMs: Long, installedAtMs: Long, nowMs: Long): Boolean =
         markedAtMs <= 0L || installedAtMs > markedAtMs || nowMs - markedAtMs >= RETRY_AFTER_MS
 }
+
+/**
+ * The callback handed to sherpa-onnx's generateWithCallback: 1 = keep going, 0 = stop.
+ *
+ * It must be a real class. sherpa-onnx's native code looks the callback up by the exact JVM
+ * method `invoke([F)Ljava/lang/Integer;`. A Kotlin lambda is compiled with invokedynamic (Kotlin 2),
+ * and on Android D8 turns it into a class that only has the erased `invoke(Object)Object`, so the
+ * lookup fails and leaves a NoSuchMethodError pending inside native code. In a debuggable APK
+ * (CheckJNI on) Android then aborts the whole app the first time Ollie speaks; in a release build
+ * every word fails silently. This class has the exact method, which [hasNativeInvoke] checks.
+ */
+class SynthesisCallback(private val keepGoing: () -> Boolean) : (FloatArray) -> Int {
+    override fun invoke(samples: FloatArray): Int = if (keepGoing()) 1 else 0
+
+    companion object {
+        /** True when [cls] has the method sherpa-onnx's JNI calls. */
+        fun hasNativeInvoke(cls: Class<*>): Boolean =
+            runCatching { cls.getMethod("invoke", FloatArray::class.java).returnType == Integer::class.java }.getOrDefault(false)
+    }
+}
