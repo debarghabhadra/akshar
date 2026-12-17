@@ -62,11 +62,10 @@ cd akshar
 # Tell Gradle where the Android SDK is (or set ANDROID_HOME)
 echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir=C\:\\path\\to\\android-sdk
 
-# Teach Ollie speech models (not in git, about 134 MB): put them in app/src/main/assets/vosk/
-#   vosk-model-small-hi-0.22    -> app/src/main/assets/vosk/hi/   (contents of the zip's top folder)
-#   vosk-model-small-en-in-0.4  -> app/src/main/assets/vosk/en/
-# from https://alphacephei.com/vosk/models, then list them:
-(cd app/src/main/assets && find vosk -type f ! -name files.txt | sort > vosk/files.txt)
+# Teach Ollie speech models and the built-in voices are not in git. The first build fetches
+# them (vosk-model-small-hi-0.22, vosk-model-small-en-in-0.4 from alphacephei.com, Piper voices
+# from the sherpa-onnx releases), checks their SHA-256 sums and caches them in .voices/.
+# Offline: copy the zips into .voices/ by hand. Do not put models in app/src/main/assets/vosk/.
 
 # Unit tests + debug APK + lint
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # Windows: gradlew.bat ...
@@ -74,7 +73,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir
 
 - The first build downloads Gradle 8.14.3 and the dependencies, so it needs internet once. After that, `./gradlew --offline` works.
 - The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-- Without the speech models the app still builds and runs; Teach Ollie then hides the mic and offers Hear Hint. One unit test (`VoskJsonTest.bothModelsAreBundled`) checks the models are in place and fails without them.
+- The speech models are unpacked into `app/build/generated/voskAssets/` at build time (`prepareVoskAssets`). If an APK ever lacks them, Teach Ollie hides the mic and offers Hear Hint. `VoskJsonTest.bothModelsAreBundled` checks they were unpacked.
 - If you have only command-line tools, install the SDK pieces with:
   ```bash
   sdkmanager "platforms;android-35" "build-tools;35.0.0"

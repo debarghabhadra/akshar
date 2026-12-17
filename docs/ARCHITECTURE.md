@@ -91,7 +91,7 @@ Backpressure: `STRATEGY_KEEP_ONLY_LATEST` + "drop if busy" flags. Target: overla
 | ML Kit Text Recognition v2 **Latin** | bundled AAR `com.google.mlkit:text-recognition:16.0.1` | ~4 MB per ABI *(verify with APK Analyzer)* | A |
 | ML Kit Text Recognition v2 **Devanagari** | bundled AAR `com.google.mlkit:text-recognition-devanagari:16.0.1` | ~4–6 MB per ABI *(verify)* | A |
 | Piper voices en_US-lessac-medium, hi_IN-rohan-medium (int8) + sherpa-onnx | Fetched at build time with SHA-256 checks into `assets/tts/` (docs/VOICES.md) | about 38 MB in the APK (two models, espeak-ng data, engine) | B |
-| Vosk small Hindi + Indian English models (Teach Ollie) | `assets/vosk/` (not in git: download and add before building, see README) | about 134 MB unpacked | B |
+| Vosk small Hindi + Indian English models (Teach Ollie) | `assets/vosk/` (not in git: fetched and SHA-256 checked at build time by `fetchVoskModels`, unpacked by `prepareVoskAssets`) | about 134 MB unpacked | B |
 | Fonts: Lexend (variable), Noto Sans Devanagari (variable) | `res/font/` | 0.17 MB + 0.64 MB | C |
 
 Bundled (not Play-services "unbundled") ML Kit models are used on purpose so the app works on first launch in airplane mode.

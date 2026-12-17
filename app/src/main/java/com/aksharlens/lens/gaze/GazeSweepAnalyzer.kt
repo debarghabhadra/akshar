@@ -1,21 +1,44 @@
 package com.aksharlens.lens.gaze
 
 /**
- * Maps raw iris positions to "where along the line" (0 = line start, 1 = line end), from a short
- * calibration where the child looks at Ollie on the left, then on the right. Works whichever way
- * the front camera mirrors, because the two ends are measured, not assumed.
+ * Maps gaze to the text: x = where along the line (0 = line start, 1 = line end), y = which
+ * line (0 = top line, 1 = bottom line). Works whichever way the front camera mirrors, because
+ * the ends are measured, not assumed. Uses the head-corrected gaze ([GazeSample.hc], [vc]).
+ *
+ * [top] and [bottom] are NaN after the old two-look calibration: then there is no line estimate.
+ * [quality] is 0..1 (how well the looks fitted a straight map); 1 for the two-look form.
  */
-class GazeCalibration(val left: Float, val right: Float) {
+class GazeCalibration(
+    val left: Float,
+    val right: Float,
+    val top: Float = Float.NaN,
+    val bottom: Float = Float.NaN,
+    val quality: Float = 1f,
+) {
     fun map(h: Float): Float = (h - left) / (right - left)
+    fun mapX(s: GazeSample): Float = map(s.hc)
+    val hasLines: Boolean get() = !top.isNaN() && !bottom.isNaN()
+    fun mapY(s: GazeSample): Float = if (hasLines) (s.vc - top) / (bottom - top) else Float.NaN
+
+    /** The five places Ollie sits during calibration, on the passage card (x, y in 0..1). */
+    enum class Target(val x: Float, val y: Float) {
+        LEFT(0f, 0.5f), CENTRE(0.5f, 0.5f), RIGHT(1f, 0.5f), TOP(0.5f, 0f), BOTTOM(0.5f, 1f),
+    }
+
+    /** Outcome of a five-point calibration: [cal] is null if it can't be used at all. */
+    data class Fit(val cal: GazeCalibration?, val good: Boolean)
 
     companion object {
         const val MIN_SPAN = 0.03f
+        const val MIN_V_SPAN = 0.015f
         const val MIN_SAMPLES = 5
+        /** Below this fit quality the child is gently asked to look once more. */
+        const val GOOD_QUALITY = 0.6f
 
-        /** Median of each look; null if the eyes weren't seen enough or barely moved. */
+        /** Two looks (left end, right end). Median of each; null if eyes unseen or barely moved. */
         fun from(lookLeft: List<GazeSample>, lookRight: List<GazeSample>): GazeCalibration? {
-            val l = lookLeft.usable()
-            val r = lookRight.usable()
+            val l = lookLeft.filter { it.usable }.map { it.hc }
+            val r = lookRight.filter { it.usable }.map { it.hc }
             if (l.size < MIN_SAMPLES || r.size < MIN_SAMPLES) return null
             val lm = median(l)
             val rm = median(r)
@@ -23,7 +46,70 @@ class GazeCalibration(val left: Float, val right: Float) {
             return GazeCalibration(lm, rm)
         }
 
-        private fun List<GazeSample>.usable() = filter { it.faceFound && it.eyesOpen && !it.h.isNaN() }.map { it.h }
+        /**
+         * Five looks, each possibly done twice (polish plan task 30). A straight line is fitted
+         * from target x to gaze x over all looks, and from target y to gaze y. Quality is how
+         * much of the spread the lines explain (R squared), lowered when single looks were
+         * unsteady. The vertical part is used only if the top and bottom looks really differ.
+         */
+        fun fromFive(looks: Map<Target, List<List<GazeSample>>>): Fit {
+            val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
+            var noisy = 0
+            var total = 0
+            for ((t, reps) in looks) for (rep in reps) {
+                val u = rep.filter { it.usable }
+                if (u.size < MIN_SAMPLES) continue
+                total++
+                val hs = u.map { it.hc }
+                val hm = median(hs)
+                // Unsteady look: half the samples further than this from the median.
+                if (median(hs.map { kotlin.math.abs(it - hm) }) > 0.04f) noisy++
+                pts += Triple(t, hm, median(u.map { it.vc }))
+            }
+            val xs = pts.filter { it.first.y == 0.5f } // left, centre, right
+            if (xs.map { it.first }.distinct().size < 2) return Fit(null, false)
+            val (ax, bx, r2x) = line(xs.map { it.first.x }, xs.map { it.second })
+            val left = bx
+            val right = ax + bx
+            if (kotlin.math.abs(right - left) < MIN_SPAN) return Fit(null, false)
+            val ys = pts.filter { it.first.x == 0.5f } // top, centre, bottom
+            var top = Float.NaN
+            var bottom = Float.NaN
+            var r2y = 1f
+            if (ys.any { it.first == Target.TOP } && ys.any { it.first == Target.BOTTOM }) {
+                val (ay, by, r2) = line(ys.map { it.first.y }, ys.map { it.third })
+                if (kotlin.math.abs(ay) >= MIN_V_SPAN) {
+                    top = by
+                    bottom = ay + by
+                    r2y = r2
+                }
+            }
+            val steady = if (total == 0) 0f else 1f - noisy.toFloat() / total
+            val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
+            val cal = GazeCalibration(left, right, top, bottom, quality)
+            return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
+        }
+
+        /** Least squares y = a x + b, and R squared. */
+        private fun line(x: List<Float>, y: List<Float>): Triple<Float, Float, Float> {
+            val n = x.size
+            val mx = x.average().toFloat()
+            val my = y.average().toFloat()
+            var sxx = 0f
+            var sxy = 0f
+            var syy = 0f
+            for (i in 0 until n) {
+                sxx += (x[i] - mx) * (x[i] - mx)
+                sxy += (x[i] - mx) * (y[i] - my)
+                syy += (y[i] - my) * (y[i] - my)
+            }
+            if (sxx < 1e-9f) return Triple(0f, my, 0f)
+            val a = sxy / sxx
+            val b = my - a * mx
+            val r2 = if (syy < 1e-12f) 1f else (sxy * sxy / (sxx * syy))
+            return Triple(a, b, r2)
+        }
+
         internal fun median(v: List<Float>): Float = v.sorted().let { it[it.size / 2] }
     }
 }
@@ -35,6 +121,10 @@ data class ReadingRhythm(
     val longPauses: Int,
     val durationMs: Long,
     val trackedFraction: Float,
+    /** Words near which a long pause was noticed, only when the gaze estimate was confident. */
+    val pauseWords: List<String> = emptyList(),
+    /** Words the eyes went back to, only when the gaze estimate was confident. */
+    val reReadWords: List<String> = emptyList(),
 ) {
     val enoughData: Boolean get() = trackedFraction >= 0.6f
     fun smooth(expectedLines: Int): Boolean = reReads <= expectedLines && longPauses <= 1
@@ -46,6 +136,16 @@ data class ReadingRhythm(
         else -> "Some re-reading noticed: the eyes went back over words $reReads times" +
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
     }
+
+    /** Where it happened, in words, when Ollie was sure enough; null otherwise. */
+    fun whereNote(): String? {
+        if (!enoughData) return null
+        val parts = buildList {
+            if (pauseWords.isNotEmpty()) add("paused near " + pauseWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
+            if (reReadWords.isNotEmpty()) add("looked back at " + reReadWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
+        }
+        return if (parts.isEmpty()) null else "Probably " + parts.joinToString(" and ") + " (a rough estimate)."
+    }
 }
 
 /**
@@ -53,9 +153,19 @@ data class ReadingRhythm(
  * - a big jump back to the left after reaching the right side = moving to the next line;
  * - a smaller jump back within a line = re-reading;
  * - no forward progress for [Config.pauseMs] = a long pause.
- * Blinks and frames without a face are skipped, and counted for [ReadingRhythm.trackedFraction].
+ * Blinks and frames without a face are skipped, and counted for [ReadingRhythm.trackedFraction];
+ * just after a blink the eyes settle for [Config.blinkSettleMs] before samples count again.
+ *
+ * Guided reading (polish plan task 32): [currentLine] is the line the child is on (from the
+ * return sweeps), and with [lineTexts] the word along the line is estimated. A word is noted
+ * only when the estimate is confident: good calibration, steady gaze, and the vertical gaze
+ * agreeing with the line (when the calibration has lines).
  */
-class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Config = Config()) {
+class GazeSweepAnalyzer(
+    private val cal: GazeCalibration,
+    private val config: Config = Config(),
+    private val lineTexts: List<String> = emptyList(),
+) {
     data class Config(
         val smoothWindow: Int = 5,
         val sweepDrop: Float = 0.45f,
@@ -64,9 +174,12 @@ class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Co
         val recover: Float = 0.05f,
         val progressStep: Float = 0.02f,
         val pauseMs: Long = 1_500,
+        val blinkSettleMs: Long = 100,
+        val steadySpread: Float = 0.12f,
     )
 
     private val window = ArrayDeque<Float>()
+    private val yFilter = com.aksharlens.lens.filter.OneEuroFilter(minCutoff = 0.8f, beta = 2f)
     private var total = 0
     private var valid = 0
     private var firstT = -1L
@@ -78,16 +191,26 @@ class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Co
     private var lastProgressT = -1L
     private var pauses = 0
     private var inPause = false
+    private var blinkUntil = -1L
+    private var y = Float.NaN
+    private val pauseWords = mutableListOf<String>()
+    private val reReadWords = mutableListOf<String>()
+
+    /** The line the child is on now (0-based), from the return sweeps. */
+    val currentLine: Int get() = if (lineTexts.isEmpty()) lines - 1 else (lines - 1).coerceAtMost(lineTexts.size - 1)
 
     fun add(s: GazeSample) {
         total++
         if (firstT < 0) firstT = s.tMs
         lastT = s.tMs
-        if (!s.faceFound || !s.eyesOpen || s.h.isNaN()) return
+        if (s.faceFound && !s.eyesOpen) blinkUntil = s.tMs + config.blinkSettleMs
+        if (!s.usable) return
         valid++
-        window.addLast(cal.map(s.h))
+        if (s.tMs < blinkUntil) return
+        window.addLast(cal.mapX(s))
         if (window.size > config.smoothWindow) window.removeFirst()
         val x = GazeCalibration.median(window.toList())
+        if (cal.hasLines) y = yFilter.filter(cal.mapY(s), s.tMs)
 
         if (lineMax.isNaN()) {
             lineMax = x
@@ -110,6 +233,7 @@ class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Co
                 if (!inDip) {
                     reReads++
                     inDip = true
+                    confidentWord(x)?.let { reReadWords += it }
                 }
             }
             x >= lineMax - config.recover -> inDip = false
@@ -117,7 +241,22 @@ class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Co
         if (!inPause && s.tMs - lastProgressT >= config.pauseMs) {
             pauses++
             inPause = true
+            confidentWord(lineMax)?.let { pauseWords += it }
         }
+    }
+
+    /** The word at [x] on the current line, or null when Ollie is not sure enough. */
+    fun confidentWord(x: Float = lineMax): String? {
+        if (lineTexts.isEmpty() || x.isNaN()) return null
+        if (cal.quality < GazeCalibration.GOOD_QUALITY) return null
+        if (window.size < config.smoothWindow) return null
+        if (window.max() - window.min() > config.steadySpread) return null
+        val line = currentLine
+        if (cal.hasLines && !y.isNaN() && lineTexts.size > 1) {
+            val fromEyes = kotlin.math.round(y.coerceIn(0f, 1f) * (lineTexts.size - 1)).toInt()
+            if (fromEyes != line) return null
+        }
+        return wordAt(lineTexts[line], x)
     }
 
     private fun progress(t: Long) {
@@ -131,5 +270,27 @@ class GazeSweepAnalyzer(private val cal: GazeCalibration, private val config: Co
         longPauses = pauses,
         durationMs = if (firstT < 0) 0 else lastT - firstT,
         trackedFraction = if (total == 0) 0f else valid.toFloat() / total,
+        pauseWords = pauseWords.toList(),
+        reReadWords = reReadWords.toList(),
     )
+
+    companion object {
+        /** The word of [line] at fraction [x] of its length, by characters (punctuation dropped). */
+        fun wordAt(line: String, x: Float): String? {
+            val words = line.split(' ').filter { it.isNotBlank() }
+            if (words.isEmpty()) return null
+            val total = words.sumOf { it.length + 1 }.toFloat()
+            val target = x.coerceIn(0f, 1f) * total
+            var acc = 0f
+            for (w in words) {
+                acc += w.length + 1
+                if (target <= acc) return clean(w)
+            }
+            return clean(words.last())
+        }
+
+        private fun clean(w: String) = w.trim { c ->
+            !(c.isLetterOrDigit() || Character.getType(c).let { it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt() })
+        }
+    }
 }
