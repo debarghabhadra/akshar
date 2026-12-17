@@ -114,6 +114,9 @@ class StrokeFollower(
     fun down(x: Float, y: Float): Feedback {
         lastX = x; lastY = y
         engaged = false
+        // Nothing of this stroke is done yet, so ink from before (a finger sliding on past the
+        // last stroke's end) is not part of it and must not fail its shape check.
+        if (progress == 0f) ink.clear()
         return step(x, y, budget = 0f, stepLen = 0f)
     }
 
