@@ -6,19 +6,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,90 +40,74 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.settings.AppLanguage
+import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.LocalAppLanguage
 import com.aksharlens.ui.components.OfflineBadge
-import com.aksharlens.ui.components.OllieSays
+import com.aksharlens.ui.components.Ollie
 import com.aksharlens.ui.components.PillBadge
+import com.aksharlens.ui.components.bilingualLines
+import com.aksharlens.ui.guide.GuideSpeech
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
+import com.aksharlens.ui.theme.Sizes
 import com.aksharlens.ui.theme.Spacing
+import java.util.Calendar
 
-/** Stitch "home_launchpad". */
+/**
+ * Home (design option A, "Today first"): Ollie's hello, the Today with Ollie card, Read my book
+ * (Live Lens) and the games, in one scrolling column so nothing floats in an empty middle.
+ */
 @Composable
 fun HomeScreen(
     graph: AppGraph,
     onOpenLens: () -> Unit,
-    onQuickCheck: () -> Unit,
-    onPractise: () -> Unit,
+    onToday: () -> Unit,
     onParent: () -> Unit,
-    onToday: () -> Unit = onPractise,
+    onGame: (HomeGame) -> Unit,
 ) {
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
+    val appLang = LocalAppLanguage.current
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val hello = HomeGreeting.say(child?.firstName, hour)
     val context = androidx.compose.ui.platform.LocalContext.current
     val days by remember { com.aksharlens.data.progress.SkillMemory.get(context).days }.collectAsState()
     val practisedDays = com.aksharlens.data.progress.PracticeStats.daysThisWeek(days, System.currentTimeMillis())
+
     AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Hi, ${child?.firstName ?: "friend"}!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
-                    OfflineBadge(text = "Offline Ready")
-                }
-                Row(
-                    Modifier
-                        .heightIn(min = Spacing.TouchTarget)
-                        .clip(Shapes.Full)
-                        .background(AksharColors.Surface)
-                        .border(1.dp, AksharColors.SurfaceBorder, Shapes.Full)
-                        .clickable(onClickLabel = "Open the grown-ups area", role = androidx.compose.ui.semantics.Role.Button, onClick = onParent)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Lock, null, tint = AksharColors.TextSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Parent", style = AksharType.LabelMd, color = AksharColors.TextPrimary)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+        ) {
+            Greeting(
+                hello = hello,
+                appLang = appLang,
+                onHear = {
+                    val (text, lang) = GuideSpeech.line(hello, appLang)
+                    graph.speaker.speak(text, lang)
+                },
+                onParent = onParent,
+            )
+            TodayHero(onToday)
+            ReadMyBookCard(onOpenLens)
+
+            Text("Play with Ollie", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+            // Two equal tiles per row; every tile is the same height, even when a title wraps.
+            HomeGame.entries.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                    row.forEach { game -> GameTile(game, { onGame(game) }, Modifier.weight(1f).fillMaxHeight()) }
+                    if (row.size == 1) Box(Modifier.weight(1f))
                 }
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-                Box(
-                    Modifier.clip(Shapes.Lg).background(AksharColors.PrimarySoft).padding(Spacing.CardPadding),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                        OllieSays(com.aksharlens.ui.copy.ChildCopy.homeHello)
-                        com.aksharlens.ui.components.AksharButton("Start today's practice", onToday, Modifier.fillMaxWidth())
-                    }
-                }
-
-                // Hero: Open Live Lens
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp)
-                        .clip(Shapes.Lg)
-                        .background(AksharColors.Primary)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenLens)
-                        .padding(Spacing.CardPaddingLg),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Open Live Lens", style = AksharType.HeadlineMd, color = AksharColors.OnPrimary)
-                        Text("Point at your Hindi or English book", style = AksharType.LabelLg, color = AksharColors.PrimarySoft)
-                    }
-                    Icon(Icons.Filled.CameraAlt, null, tint = AksharColors.PrimarySoft, modifier = Modifier.size(56.dp))
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-                    ModeCard("Quick Check", "5-min sound game", Icons.Filled.PlayCircle, AksharColors.Secondary, AksharColors.SecondarySoft, onQuickCheck, Modifier.weight(1f))
-                    ModeCard("Practise", "Letters & reading", Icons.Filled.Draw, AksharColors.SageGreen, AksharColors.PrimarySoft, onPractise, Modifier.weight(1f))
-                }
-            }
-
+            // Kept from the old Home, unchanged.
             if (practisedDays > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 PillBadge(
                     if (practisedDays == 1) "Practised today with Ollie" else "Practised $practisedDays days this week",
@@ -122,29 +116,109 @@ fun HomeScreen(
                     content = AksharColors.OnSecondarySoft,
                 )
             }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                OfflineBadge(text = "Offline Ready")
+            }
         }
     }
 }
 
 @Composable
-private fun ModeCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    tint: Color,
-    iconBg: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AksharCard(modifier.clip(Shapes.Lg).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(48.dp).clip(Shapes.Md).background(iconBg), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(28.dp))
+private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, onHear: () -> Unit, onParent: () -> Unit) {
+    val (main, second) = bilingualLines(hello.en, hello.hi, appLang)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(main, style = if (main == hello.hi) AksharType.HeadlineLg.copy(fontFamily = com.aksharlens.ui.theme.NotoDevanagari) else AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+            if (second != null) Text(second, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
+        }
+        RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie say hello", AksharColors.Primary, onHear)
+        RoundIconButton(Icons.Filled.Lock, "Open the grown-ups area", AksharColors.TextSecondary, onParent)
+    }
+}
+
+@Composable
+private fun RoundIconButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(Spacing.TouchTarget)
+            .clip(CircleShape)
+            .background(AksharColors.Surface)
+            .border(1.dp, AksharColors.SurfaceBorder, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(Sizes.IconMd))
+    }
+}
+
+/** "Today with Ollie": the adaptive lesson, as the biggest thing on the screen. */
+@Composable
+private fun TodayHero(onToday: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Shapes.Lg)
+            .background(AksharColors.Primary)
+            .clickable(role = Role.Button, onClick = onToday)
+            .padding(Spacing.CardPaddingLg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            Ollie(Sizes.OllieMd)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Today with Ollie", style = AksharType.HeadlineMd, color = AksharColors.OnPrimary)
+                Text("A few short games, picked for you", style = AksharType.LabelLg, color = AksharColors.PrimarySoft)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = AksharType.TitleSm, color = AksharColors.TextPrimary)
-                Text(subtitle, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-            }
+        }
+        AksharButton("Let's go!", onToday, Modifier.fillMaxWidth())
+    }
+}
+
+/** Live Lens, in a child's words. Opens the camera straight away. */
+@Composable
+private fun ReadMyBookCard(onOpenLens: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 92.dp)
+            .clip(Shapes.Lg)
+            .background(AksharColors.SecondarySoft)
+            .border(1.dp, AksharColors.SurfaceBorder, Shapes.Lg)
+            .clickable(role = Role.Button, onClick = onOpenLens)
+            .padding(Spacing.CardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
+    ) {
+        Box(Modifier.size(56.dp).clip(Shapes.Md).background(AksharColors.Secondary), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = AksharColors.OnSecondary, modifier = Modifier.size(30.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Read my book", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+            Text("Live Lens · Hindi or English", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
         }
     }
 }
+
+@Composable
+private fun GameTile(game: HomeGame, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val (icon, tint, iconBg) = when (game) {
+        HomeGame.TRACE -> Triple(Icons.Filled.Gesture, AksharColors.Primary, AksharColors.PrimarySoft)
+        HomeGame.TEACH_OLLIE -> Triple(Icons.Filled.School, AksharColors.Secondary, AksharColors.SecondarySoft)
+        HomeGame.WRITE_HEAR -> Triple(Icons.Filled.Edit, AksharColors.SageGreen, AksharColors.PrimarySoft)
+        HomeGame.SOUND_GAME -> Triple(Icons.Filled.PlayCircle, AksharColors.SoftCoral, AksharColors.SecondarySoft)
+        HomeGame.WRITING_PHOTO -> Triple(Icons.Filled.PhotoCamera, AksharColors.Primary, AksharColors.PrimarySoft)
+        HomeGame.SILENT_READING -> Triple(Icons.Filled.Visibility, AksharColors.Secondary, AksharColors.SecondarySoft)
+    }
+    AksharCard(modifier.heightIn(min = TILE_MIN_HEIGHT).clip(Shapes.Lg).clickable(role = Role.Button, onClick = onClick)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+            Box(Modifier.size(Sizes.Illustration).clip(Shapes.Md).background(iconBg), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+            }
+            Text(game.title, style = AksharType.TitleSm, color = AksharColors.TextPrimary, maxLines = 2)
+        }
+    }
+}
+
+/** Room for the picture and a two-line title, so tiles match even when only one title wraps. */
+private val TILE_MIN_HEIGHT = 140.dp

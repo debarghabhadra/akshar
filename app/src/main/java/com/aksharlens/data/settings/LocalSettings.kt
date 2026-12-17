@@ -45,7 +45,18 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit { putBoolean(KEY_DEV, on) } }
     fun setDefaultLang(lang: Lang) { _defaultLang.value = lang; prefs.edit { putString(KEY_LANG, lang.name) } }
 
-    /** "Delete all data" also resets these. */
+    /** The parent area's password, as salt + hash; null until the parent sets one. */
+    fun parentPassword(): ParentPassword.Stored? {
+        val salt = prefs.getString(KEY_PW_SALT, null) ?: return null
+        val hash = prefs.getString(KEY_PW_HASH, null) ?: return null
+        return ParentPassword.Stored(salt, hash)
+    }
+
+    fun setParentPassword(stored: ParentPassword.Stored) {
+        prefs.edit(commit = true) { putString(KEY_PW_SALT, stored.salt); putString(KEY_PW_HASH, stored.hash) }
+    }
+
+    /** "Delete all data" also resets these, the parent password included. */
     fun clear() {
         prefs.edit { clear() }
         _demoSafeMode.value = false; _developerMode.value = false; _defaultLang.value = Lang.HINDI
@@ -57,6 +68,8 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_DEV = "developer_mode"
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"
+        private const val KEY_PW_SALT = "parent_pw_salt"
+        private const val KEY_PW_HASH = "parent_pw_hash"
 
         @Volatile private var instance: LocalSettings? = null
 
