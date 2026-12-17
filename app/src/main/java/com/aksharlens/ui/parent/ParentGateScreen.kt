@@ -170,23 +170,28 @@ private fun GateNote(text: String) {
 
 @Composable
 private fun PasswordField(value: String, onChange: (String) -> Unit, label: String, last: Boolean, onDone: () -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        singleLine = true,
-        label = { Text(label, style = AksharType.LabelMd) },
-        textStyle = AksharType.TitleSm,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = if (last) ImeAction.Done else ImeAction.Next),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        shape = com.aksharlens.ui.theme.Shapes.Default,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = AksharColors.Primary,
-            unfocusedBorderColor = AksharColors.SurfaceBorder,
-            focusedContainerColor = AksharColors.Surface,
-            unfocusedContainerColor = AksharColors.Surface,
-            cursorColor = AksharColors.Primary,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    // The name sits above the box, not as the field's floating label: Material animates that label
+    // between the theme's bodyLarge (Lexend, em spacing) and bodySmall (sp spacing), and mixing
+    // em with sp crashes ("Cannot perform operation for Em and Sp"). Onboarding's field has no label either.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = AksharType.LabelMd, color = AksharColors.TextSecondary, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = AksharType.TitleSm,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            shape = com.aksharlens.ui.theme.Shapes.Default,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AksharColors.Primary,
+                unfocusedBorderColor = AksharColors.SurfaceBorder,
+                focusedContainerColor = AksharColors.Surface,
+                unfocusedContainerColor = AksharColors.Surface,
+                cursorColor = AksharColors.Primary,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
