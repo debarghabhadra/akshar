@@ -25,7 +25,7 @@ for l in lines:
     for im in l:
         h, w = im.shape
         # blend onto the page: keep the darker pixel
-        page[y:y + h, x:x + w] = np.minimum(page[y:y + h, x:x + w], cv2.normalize(im, None, 30, 236, cv2.NORM_MINMAX))
+        page[y:y + h, x:x + w] = np.minimum(page[y:y + h, x:x + w], np.clip(im.astype(int) + (236 - int(np.median(im))), 0, 255).astype(np.uint8))
         x += w + 70
     y += max(i.shape[0] for i in l) + 60
 cv2.imwrite(out + ".png", page)
