@@ -127,12 +127,18 @@ data class ReadingRhythm(
     val reReadWords: List<String> = emptyList(),
 ) {
     val enoughData: Boolean get() = trackedFraction >= 0.6f
-    fun smooth(expectedLines: Int): Boolean = reReads <= expectedLines && longPauses <= 1
+
+    /**
+     * Smooth reading. A passage with several [paragraphs] allows one more long pause per extra
+     * paragraph, since a rest between paragraphs is normal; one paragraph is the same as before.
+     */
+    fun smooth(expectedLines: Int, paragraphs: Int = 1): Boolean =
+        reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
 
     /** Plain words for the parent summary (no scores, no labels). */
-    fun summary(expectedLines: Int): String = when {
+    fun summary(expectedLines: Int, paragraphs: Int = 1): String = when {
         !enoughData -> "Ollie couldn't see the eyes clearly enough this time. Try again in brighter light, with the phone at arm's length."
-        smooth(expectedLines) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
+        smooth(expectedLines, paragraphs) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
         else -> "Some re-reading noticed: the eyes went back over words $reReads times" +
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
     }
@@ -160,11 +166,19 @@ data class ReadingRhythm(
  * return sweeps), and with [lineTexts] the word along the line is estimated. A word is noted
  * only when the estimate is confident: good calibration, steady gaze, and the vertical gaze
  * agreeing with the line (when the calibration has lines).
+ *
+ * [lineY] is where each line sits on the card, 0 for the first line to 1 for the last. Leave it
+ * empty for evenly spaced lines; pass it when paragraphs leave bigger gaps between some lines.
+ *
+ * [displayLine] is the line to highlight on screen. It never changes the counts above: it moves
+ * with each counted return sweep, a little earlier on a quick check of the newest samples, and
+ * (with a good calibration that has lines) to the line the eyes are clearly on for a moment.
  */
 class GazeSweepAnalyzer(
     private val cal: GazeCalibration,
     private val config: Config = Config(),
     private val lineTexts: List<String> = emptyList(),
+    private val lineY: List<Float> = emptyList(),
 ) {
     data class Config(
         val smoothWindow: Int = 5,
@@ -176,6 +190,12 @@ class GazeSweepAnalyzer(
         val pauseMs: Long = 1_500,
         val blinkSettleMs: Long = 100,
         val steadySpread: Float = 0.12f,
+        /** Samples in the quick return-sweep check used only for [displayLine]. */
+        val fastWindow: Int = 3,
+        /** How long the vertical gaze must stay on another line before the highlight follows it. */
+        val lineHoldMs: Long = 300,
+        /** How far past halfway to the next line (in line spacings) the vertical gaze must be. */
+        val lineMargin: Float = 0.2f,
     )
 
     private val window = ArrayDeque<Float>()
@@ -195,9 +215,18 @@ class GazeSweepAnalyzer(
     private var y = Float.NaN
     private val pauseWords = mutableListOf<String>()
     private val reReadWords = mutableListOf<String>()
+    private val fast = ArrayDeque<Float>()
+    private var display = 0
+    private var early = false
+    private var earlyFrom = Float.NaN
+    private var yLine = -1
+    private var yLineSince = -1L
 
     /** The line the child is on now (0-based), from the return sweeps. */
     val currentLine: Int get() = if (lineTexts.isEmpty()) lines - 1 else (lines - 1).coerceAtMost(lineTexts.size - 1)
+
+    /** The line to highlight now (0-based). Follows the eyes sooner than [currentLine]; see the class note. */
+    val displayLine: Int get() = display
 
     fun add(s: GazeSample) {
         total++
@@ -207,10 +236,15 @@ class GazeSweepAnalyzer(
         if (!s.usable) return
         valid++
         if (s.tMs < blinkUntil) return
-        window.addLast(cal.mapX(s))
+        val mx = cal.mapX(s)
+        window.addLast(mx)
         if (window.size > config.smoothWindow) window.removeFirst()
+        fast.addLast(mx)
+        if (fast.size > config.fastWindow) fast.removeFirst()
         val x = GazeCalibration.median(window.toList())
         if (cal.hasLines) y = yFilter.filter(cal.mapY(s), s.tMs)
+        val linesBefore = lines
+        val maxBefore = lineMax
 
         if (lineMax.isNaN()) {
             lineMax = x
@@ -243,6 +277,42 @@ class GazeSweepAnalyzer(
             inPause = true
             confidentWord(lineMax)?.let { pauseWords += it }
         }
+        if (!maxBefore.isNaN()) updateDisplay(s.tMs, swept = lines > linesBefore, maxBefore = maxBefore)
+    }
+
+    private val lastLine: Int get() = if (lineTexts.isEmpty()) Int.MAX_VALUE else lineTexts.size - 1
+
+    /** Moves [displayLine] only; the counts are never touched here. */
+    private fun updateDisplay(t: Long, swept: Boolean, maxBefore: Float) {
+        val fx = GazeCalibration.median(fast.toList())
+        when {
+            swept -> { display = currentLine; early = false; yLine = -1 }
+            // Quick check: the newest few samples already show the jump back to the line start.
+            !early && display == currentLine && currentLine < lastLine && fast.size >= config.fastWindow &&
+                maxBefore >= config.sweepFrom && fx < maxBefore - config.sweepDrop -> {
+                display = currentLine + 1
+                early = true
+                earlyFrom = maxBefore
+            }
+            // It was only a quick glance back; the eyes returned to where they were.
+            early && fx >= earlyFrom - config.recover -> { display = currentLine; early = false }
+        }
+        followVertical(t)
+    }
+
+    /** With a good calibration that has lines, follow the line the eyes clearly stay on. */
+    private fun followVertical(t: Long) {
+        val n = lineTexts.size
+        if (n < 2 || !cal.hasLines || cal.quality < GazeCalibration.GOOD_QUALITY || y.isNaN()) { yLine = -1; return }
+        val pos = linePos(y)
+        if (kotlin.math.abs(pos - display) <= 0.5f + config.lineMargin) { yLine = -1; return }
+        val target = kotlin.math.round(pos).toInt().coerceIn(0, n - 1)
+        if (target != yLine) { yLine = target; yLineSince = t; return }
+        if (t - yLineSince >= config.lineHoldMs) {
+            display = target
+            early = false
+            yLine = -1
+        }
     }
 
     /** The word at [x] on the current line, or null when Ollie is not sure enough. */
@@ -253,10 +323,26 @@ class GazeSweepAnalyzer(
         if (window.max() - window.min() > config.steadySpread) return null
         val line = currentLine
         if (cal.hasLines && !y.isNaN() && lineTexts.size > 1) {
-            val fromEyes = kotlin.math.round(y.coerceIn(0f, 1f) * (lineTexts.size - 1)).toInt()
+            val fromEyes = kotlin.math.round(linePos(y)).toInt()
             if (fromEyes != line) return null
         }
         return wordAt(lineTexts[line], x)
+    }
+
+    /** Vertical gaze (0..1) as a line number with a fraction, using [lineY] when it fits. */
+    private fun linePos(y: Float): Float {
+        val n = lineTexts.size
+        val yc = y.coerceIn(0f, 1f)
+        if (lineY.size != n || n < 2) return yc * (n - 1)
+        for (i in 0 until n - 1) {
+            val a = lineY[i]
+            val b = lineY[i + 1]
+            if (yc <= b || i == n - 2) {
+                if (yc <= a) return i.toFloat()
+                return i + if (b - a < 1e-6f) 0f else ((yc - a) / (b - a)).coerceIn(0f, 1f)
+            }
+        }
+        return (n - 1).toFloat()
     }
 
     private fun progress(t: Long) {
