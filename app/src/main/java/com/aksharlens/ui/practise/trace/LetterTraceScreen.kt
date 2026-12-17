@@ -432,7 +432,12 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 } else if (outline != null) {
                     // Wide ink, clipped to the letter, so the fill takes the exact printed shape.
                     clipPath(outline) { filled.forEach { drawPolyline(it.map(::map), fill, tw * 2.2f) } }
-                } else filled.forEach { drawPolyline(it.map(::map), fill, tw) }
+                } else {
+                    // While the child traces, the ink is thinner than the grey guide so the guide
+                    // still shows around it; a finished letter fills the whole guide.
+                    val inkW = if (done || roundCheer != null) tw else tw * TraceInk.TRACING
+                    filled.forEach { drawPolyline(it.map(::map), fill, inkW) }
+                }
                 // From memory: the child's own writing stays on the page until it is checked.
                 if (round == MEMORY && !done && roundCheer == null) {
                     memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * 0.6f) }
@@ -662,4 +667,10 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
     drawLine(soft, Offset(x0, oy + l.headline * side), Offset(x1, oy + l.headline * side), strokeWidth = w,
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
     drawLine(main, Offset(x0, oy + l.base * side), Offset(x1, oy + l.base * side), strokeWidth = w * 1.3f)
+}
+
+/** How thick the child's ink is, as a share of the grey guide's width. */
+internal object TraceInk {
+    /** While tracing: thinner than the guide, so it reads as a pen line inside the track. */
+    const val TRACING = 0.55f
 }

@@ -227,4 +227,15 @@ class LetterTraceTest {
         assertEquals(0, s.index)
         assertTrue(s.isDone())
     }
+
+    @Test
+    fun inkWhileTracingIsThinnerButTheGuideAndCountingZoneStayTheSame() {
+        assertTrue(TraceInk.TRACING > 0.3f && TraceInk.TRACING < 1f)
+        // Only the drawn ink changed: the grey guide and the zone where movement counts did not.
+        assertEquals(0.11f, TraceLetterData.STROKE_WIDTH, 0f)
+        assertEquals(0.06f, TraceLetterData.BAND, 0f)
+        assertEquals(0.07f, StrokeFollower.BAND, 0f)
+        val screen = java.io.File("src/main/java/com/aksharlens/ui/practise/trace/LetterTraceScreen.kt").readText()
+        assertTrue("the grey guide is still drawn at full width", "drawPolyline(it.points.map(::map), track, tw)" in screen)
+    }
 }
