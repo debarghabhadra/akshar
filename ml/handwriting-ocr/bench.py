@@ -12,8 +12,9 @@ usage: python bench.py BENCH_DIR MODEL PPOCR_DIR [OUT.json]
 import json, os, sys, time
 import numpy as np
 import cv2
-from hwocr import LetterModel, PaddleReader, read_word, read_word_hybrid, compare, units, align
+from hwocr import LetterModel, PaddleReader, read_word, read_word_hybrid, read_word_akshar, compare, units, align
 
+PARAMS = {}
 HALF = 200  # words 0-199 of each script were used to tune segmentation and the hybrid; scores use 200+
 
 EXPECT = {"mirror": {"reversal"}, "reversal": {"reversal", "lookalike", "letter"}, "order": {"order"},
@@ -44,13 +45,14 @@ def main():
         t = time.time(); r = read_word(img, s, model); t_ours = time.time() - t
         t = time.time(); ptxt, pconf = readers[s].read(img); t_pp = time.time() - t
         t = time.time(); h = read_word_hybrid(img, s, model, readers[s]); t_h = time.time() - t
+        t = time.time(); ak = read_word_akshar(img, s, model, readers[s]); t_ak = time.time() - t
         if s == "en":
             ptxt = "".join(ch for ch in ptxt.lower() if ch.isalpha())
         else:
             ptxt = "".join(ch for ch in ptxt if "\u0900" <= ch <= "\u097f")
-        for name, reading, ms in (("ours", r, t_ours), ("ppocr_v5", text_reading(ptxt, s), t_pp), ("hybrid", h, t_h)):
+        for name, reading, ms in (("ours", r, t_ours), ("ppocr_v5", text_reading(ptxt, s), t_pp), ("hybrid", h, t_h), ("akshar", ak, t_ak)):
             lit = "".join(l["letter"] for l in reading["letters"])
-            f = compare(it["meant"], reading, s)
+            f = compare(it["meant"], reading, s, **PARAMS)
             kinds = {x["kind"] for x in f}
             rows.append({"reader": name, "script": s, "error": it["error"], "file": it["file"], "meant": it["meant"], "written": it["written"],
                          "read": lit, "word_ok": units(lit, s) == units(it["written"], s),
@@ -58,9 +60,9 @@ def main():
                          "hidden": it["error"] != "none" and it["error"] != "mirror" and units(lit, s) == units(it["meant"], s),
                          "found": bool(kinds & EXPECT.get(it["error"], set())), "any": bool(f),
                          "mirror_flag": any(l.get("reversed", 0) >= 0.5 for l in reading["letters"]), "ms": ms * 1000,
-                         "findings": f})
+                         "sure": reading.get("sure"), "findings": f, "reading": {"letters": [{k: v for k, v in l.items() if k in ("letter", "alts", "reversed", "p")} for l in reading["letters"]]}})
     summary = {}
-    for name in ("ours", "ppocr_v5", "hybrid"):
+    for name in ("ours", "ppocr_v5", "hybrid", "akshar"):
         for s in ("en", "hi"):
             R = [x for x in rows if x["reader"] == name and x["script"] == s and int(x["file"][3:7]) >= HALF]
             err = [x for x in R if x["error"] != "none"]
@@ -73,6 +75,12 @@ def main():
                 K = [x for x in R if x["error"] == k]
                 if K:
                     d["found_" + k] = np.mean([x["found"] for x in K])
+            if name == "akshar":
+                S = [x for x in R if x["sure"]]
+                d["sure_share"] = np.mean([x["sure"] for x in R])
+                d["sure_found"] = np.mean([x["found"] for x in S if x["error"] != "none"])
+                d["sure_false_alarm"] = np.mean([x["any"] for x in S if x["error"] == "none"])
+                d["sure_word_acc"] = np.mean([x["word_ok"] for x in S])
             summary[f"{name}/{s}"] = {k: (round(float(v), 4) if not isinstance(v, int) else v) for k, v in d.items()}
     print(json.dumps(summary, indent=1, ensure_ascii=False))
     if out:

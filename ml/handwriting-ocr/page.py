@@ -7,7 +7,7 @@ import argparse, base64, html, json, os
 import numpy as np
 import cv2
 import onnxruntime as ort
-from hwocr import LetterModel, PaddleReader, read_word_hybrid, compare, binarise
+from hwocr import LetterModel, PaddleReader, read_word_akshar, compare, binarise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -37,8 +37,15 @@ class Detector:
             g = int(0.4 * bh) + 2
             x0, y0, x1, y1 = max(0, x - g), max(0, y - g), min(nw, x + bw + g), min(nh, y + bh + g)
             boxes.append((int(x0 * w / nw), int(y0 * h / nh), int(x1 * w / nw), int(y1 * h / nh)))
-        boxes.sort(key=lambda b: (b[1] // max(1, (b[3] - b[1])), b[0]))
-        return boxes
+        # reading order: group into lines by vertical centre, then left to right
+        lines = []
+        for b in sorted(boxes, key=lambda b: (b[1] + b[3]) / 2):
+            cy, h = (b[1] + b[3]) / 2, b[3] - b[1]
+            if lines and abs(cy - lines[-1][0]) < 0.5 * h:
+                lines[-1][1].append(b)
+            else:
+                lines.append([cy, [b]])
+        return [b for _, l in lines for b in sorted(l, key=lambda b: b[0])]
 
 
 def split_words(grey, box):
@@ -55,7 +62,7 @@ def split_words(grey, box):
             gap = 0
         elif start is not None:
             gap += 1
-            if gap > 0.35 * h:
+            if gap > 0.8 * h:
                 words.append((x0 + start, y0, x0 + i - gap + 1, y1)); start = None
     if start is not None:
         words.append((x0 + start, y0, x1, y1))
@@ -77,7 +84,7 @@ class PageReader:
                 x0, y0, x1, y1 = wb
                 pad = 4
                 crop = grey[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad]
-                r = read_word_hybrid(crop, script, self.model, self.rec[script])
+                r = read_word_akshar(crop, script, self.model, self.rec[script])
                 r["box"] = [max(0, x0 - pad), max(0, y0 - pad), x1 + pad, y1 + pad]
                 out.append(r)
         return out
@@ -117,9 +124,10 @@ def main():
     words = pr.read(bgr, a.script)
     results = []
     for m, r in pair(a.meant.split(), words):
-        results.append({"meant": m, "reading": r, "findings": compare(m, r, a.script) if r else [{"kind": "missing", "note": "word not found on the page", "letters": []}]})
+        results.append({"meant": m, "reading": r, "sure": bool(r and r.get("sure")),
+                        "findings": compare(m, r, a.script) if r else [{"kind": "missing", "note": "word not found on the page", "letters": []}]})
     open(a.out, "w", encoding="utf-8").write(render(bgr, results, a.script))
-    print(json.dumps([{"meant": x["meant"], "read": x["reading"]["literal"] if x["reading"] else None, "findings": [f["note"] for f in x["findings"]]} for x in results], ensure_ascii=False, indent=1))
+    print(json.dumps([{"meant": x["meant"], "read": x["reading"]["literal"] if x["reading"] else None, "sure": x["sure"], "findings": [f["note"] for f in x["findings"]]} for x in results], ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
