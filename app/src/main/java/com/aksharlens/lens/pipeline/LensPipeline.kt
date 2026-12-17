@@ -79,6 +79,9 @@ class LensPipeline(
     private var locked = false
     private var finger: FingerTip? = null
     private var handGoneSince: Long? = null
+    /** Bumped by [newPage]; an OCR pass started before it belongs to the old page. */
+    private var pageEpoch = 0
+    private var ocrEpoch = 0
 
     var state: LensState = LensState()
         private set
@@ -159,29 +162,39 @@ class LensPipeline(
 
     fun onOcrStarted(nowMs: Long) {
         ocrInFlight = true
+        ocrEpoch = pageEpoch
         rescanRequested = false
         publish(nowMs)
     }
 
-    /** [keyframe] is the tiny luma copy of the frame that was OCR'd (null = no tracking). */
-    fun onOcrResult(page: PageText, keyframe: LumaFrame?, nowMs: Long) {
+    /**
+     * [keyframe] is the tiny luma copy of the frame that was OCR'd (null = no tracking).
+     * Returns false when the result was dropped: it was empty, or it was read before [newPage].
+     */
+    fun onOcrResult(page: PageText, keyframe: LumaFrame?, nowMs: Long): Boolean {
         ocrInFlight = false
+        if (ocrEpoch != pageEpoch) {
+            // Read from the page the child has just turned away from.
+            publish(nowMs)
+            return false
+        }
         if (page.isEmpty) {
             lastEmptyOcrMs = nowMs
             // Keep the old page, if any: an empty pass is usually a hand over the text.
             publish(nowMs)
-            return
+            return false
         }
         lastEmptyOcrMs = null
         metrics.onPage(nowMs)
         setPage(page.copy(pageId = nextPageId++))
         if (keyframe != null) tracker.setKeyframe(keyframe) else tracker.clear()
         publish(nowMs)
+        return true
     }
 
     fun onOcrFailed(nowMs: Long) {
         ocrInFlight = false
-        lastEmptyOcrMs = nowMs
+        if (ocrEpoch == pageEpoch) lastEmptyOcrMs = nowMs
         publish(nowMs)
     }
 
@@ -267,6 +280,29 @@ class LensPipeline(
     fun rescan(nowMs: Long) {
         rescanRequested = true
         locked = false
+        publish(nowMs)
+    }
+
+    /**
+     * "New page": forget the page that was read (its words, tracking and highlight) and read
+     * whatever is under the camera next, once the picture is still. Also unlocks the page.
+     * An OCR pass already running for the old page is dropped when it comes back.
+     */
+    fun newPage(nowMs: Long) {
+        pageEpoch++
+        refPage = null
+        currentPage = null
+        transform = PageTransform.IDENTITY
+        tracker.clear()
+        lines.reset()
+        dwell.reset()
+        lostSince = null
+        lostCounted = false
+        lastEmptyOcrMs = null
+        stillSince = null // wait for the new page to be still, not the hand turning it
+        locked = false
+        rescanRequested = true
+        state = state.copy(page = null, activeLine = null, focusedWord = null)
         publish(nowMs)
     }
 
