@@ -8,7 +8,6 @@ object Routes {
     const val LIVE_LENS = "lens"                 // Track A composable
     const val QUICK_CHECK = "quick_check"        // screening game
     const val QUICK_CHECK_DONE = "quick_check_done"
-    const val PRACTISE = "practise"              // hub for pitch screens
     const val PARENT_GATE = "parent_gate"
     const val PARENT_PROFILE = "parent_profile"
     const val TEACHER_CARD = "teacher_card"
