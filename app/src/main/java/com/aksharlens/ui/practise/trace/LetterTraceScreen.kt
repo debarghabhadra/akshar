@@ -403,7 +403,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 val showTrack = round != MEMORY || done || roundCheer != null
                 if (showTrack) {
                     if (outline != null) drawPath(outline, track)
-                    else card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw) }
+                    else card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw * TraceInk.GUIDE) }
                 }
 
                 // What the child has filled so far, snapped to clean ink.
@@ -671,4 +671,10 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
 internal object TraceInk {
     /** Thin, like a pen line inside the track; the same while tracing and once a letter is done. */
     const val TRACING = 0.4f
+
+    /**
+     * The grey guide is drawn at this share of the letter's stroke width, a little thinner so
+     * letters read clearly. Only the drawing: where the finger counts (the band) is unchanged.
+     */
+    const val GUIDE = 0.8f
 }
