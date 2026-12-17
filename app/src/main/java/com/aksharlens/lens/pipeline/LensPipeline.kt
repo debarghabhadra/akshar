@@ -5,7 +5,9 @@ import com.aksharlens.core.contracts.DwellEvent
 import com.aksharlens.core.contracts.FingerTip
 import com.aksharlens.core.contracts.LensState
 import com.aksharlens.core.contracts.LensStatus
+import com.aksharlens.core.contracts.NPoint
 import com.aksharlens.core.contracts.PageText
+import com.aksharlens.core.contracts.TextLine
 import com.aksharlens.core.contracts.WordLocator
 import com.aksharlens.lens.hand.FingerSmoother
 import com.aksharlens.lens.tracking.AboveFingerWordLocator
@@ -42,14 +44,22 @@ class LensPipeline(
     data class Config(
         val stillDiff: Float = 7f,          // mean abs luma diff between frames that counts as "still"
         val stillForMs: Long = 300L,        // how long the page must be still before OCR
+        val firstStillDiff: Float = 11f,    // no page yet: "still enough" is looser, so the first read starts sooner
+        val firstStillForMs: Long = 150L,
         val lowLightLuma: Float = 45f,      // mean luma below this = dim
         val lowLightForMs: Long = 1_000L,
-        val lostRescanMs: Long = 1_000L,    // PRD M1: re-OCR after tracking lost > 1 s
-        val lostShowMs: Long = 300L,        // show PAGE_LOST (and hide the strip) after this long
+        val lostRescanMs: Long = 1_500L,    // re-OCR after tracking lost this long, once still again
+        val lostShowMs: Long = 1_200L,      // grace: keep the last highlight this long while tracking recovers
         val emptyRetryMs: Long = 1_500L,    // wait after an OCR pass that found no text
         val noHandHintMs: Long = 3_000L,    // TESTING §2 row 10: NO_HAND after 3 s
-        val transformAlpha: Float = 0.5f,   // smoothing of the page shift
+        val transformAlpha: Float = 0.35f,  // smoothing of small page moves (sensor noise)
+        val transformFastAlpha: Float = 0.8f, // a real move of the page is followed quickly
+        val transformFastMove: Float = 0.01f, // page move (fraction of the frame) that counts as real
+        val lineMargin: Float = 0.3f,       // finger must be this many line heights into the next line
     )
+
+    /** Steadiness counters (time to first highlight, lost events, highlight changes). */
+    val metrics = LensMetrics()
 
     private var refPage: PageText? = null
     private var currentPage: PageText? = null
@@ -62,6 +72,7 @@ class LensPipeline(
     private var darkSince: Long? = null
     private var lowLight = false
     private var lostSince: Long? = null
+    private var lostCounted = false
     private var ocrInFlight = false
     private var rescanRequested = false
     private var lastEmptyOcrMs: Long? = null
@@ -80,9 +91,13 @@ class LensPipeline(
     /** Current page shift since the OCR frame. */
     val pageTransform: PageTransform get() = transform
 
+    /** Tracking failed a moment ago and the last position is being held (the grace period). */
+    fun recovering(nowMs: Long): Boolean = lostSince != null && !isLost(nowMs)
+
     /** Returns true when the engine should run OCR on THIS frame (and pass it to [onOcrResult]). */
     fun onFrame(frame: LumaFrame, nowMs: Long): Boolean {
         started = true
+        metrics.onFrame(nowMs)
 
         // Light.
         if (frame.mean() < config.lowLightLuma) {
@@ -94,7 +109,8 @@ class LensPipeline(
 
         // Stillness.
         val prev = prevFrame
-        val still = prev != null && frame.meanAbsDiff(prev) < config.stillDiff
+        val stillLimit = if (refPage == null) config.firstStillDiff else config.stillDiff
+        val still = prev != null && frame.meanAbsDiff(prev) < stillLimit
         stillSince = if (still) (stillSince ?: nowMs) else null
         prevFrame = frame
 
@@ -104,9 +120,13 @@ class LensPipeline(
             when (val r = tracker.track(frame)) {
                 is PageTracker.Result.Tracked -> {
                     lostSince = null
-                    val a = config.transformAlpha
+                    lostCounted = false
                     val t = r.transform
-                    setTransform(PageTransform(transform.dx + a * (t.dx - transform.dx), transform.dy + a * (t.dy - transform.dy)))
+                    val move = transform.distanceTo(t)
+                    val a = if (move >= config.transformFastMove) config.transformFastAlpha else config.transformAlpha
+                    val before = transform
+                    setTransform(transform.lerp(t, a))
+                    if (still) metrics.onStillJitter(before.distanceTo(transform))
                 }
                 // A hand over the page is the usual reason tracking fails. The book is still
                 // where it was, so keep the last position instead of hiding the highlight.
@@ -124,8 +144,8 @@ class LensPipeline(
     private fun shouldOcr(nowMs: Long): Boolean {
         if (ocrInFlight || darkSince != null) return false // dim frames read badly; wait for light
         val stillFor = stillSince?.let { nowMs - it } ?: return false
-        if (stillFor < config.stillForMs) return false
         val page = refPage
+        if (stillFor < (if (page == null) config.firstStillForMs else config.stillForMs)) return false
         return when {
             page == null -> lastEmptyOcrMs?.let { nowMs - it >= config.emptyRetryMs } ?: true
             locked -> false
@@ -153,6 +173,7 @@ class LensPipeline(
             return
         }
         lastEmptyOcrMs = null
+        metrics.onPage(nowMs)
         setPage(page.copy(pageId = nextPageId++))
         if (keyframe != null) tracker.setKeyframe(keyframe) else tracker.clear()
         publish(nowMs)
@@ -186,7 +207,8 @@ class LensPipeline(
 
         val page = currentPage
         val usable = page != null && !isLost(nowMs)
-        val rawLine = if (usable && f != null) locator.lineFor(f.position, page!!) else null
+        val found = if (usable && f != null) locator.lineFor(f.position, page!!) else null
+        val rawLine = if (usable && f != null) keepLine(f.position, found, page!!) else null
         val lineIdx = lines.update(rawLine?.index, nowMs)
         val activeLine = if (usable) page!!.lines.firstOrNull { it.index == lineIdx } else null
         // While the highlight is still holding the old line (hysteresis), the finger is already
@@ -199,7 +221,36 @@ class LensPipeline(
         val event = dwell.onSample(word, f, nowMs)
         state = state.copy(finger = f, activeLine = activeLine, focusedWord = word)
         publish(nowMs)
+        metrics.onHighlight(state.activeLine?.index, state.focusedWord?.id, nowMs)
         return event
+    }
+
+    /**
+     * Distance hysteresis (polish plan task 4): the shown line stays until the finger is clearly
+     * on the next one. The finger is nudged [Config.lineMargin] line heights back towards the
+     * shown line; if the locator would still pick the shown line from there, it is kept.
+     */
+    private fun keepLine(at: NPoint, found: TextLine?, page: PageText): TextLine? {
+        val shownIdx = state.activeLine?.index ?: return found
+        val shown = page.lines.firstOrNull { it.index == shownIdx } ?: return found
+        if (found?.index == shown.index) return found
+        val m = config.lineMargin * shown.box.height
+        val nudges = when {
+            found == null -> listOf(-m, m)
+            found.box.bottom > shown.box.bottom -> listOf(-m) // finger moved down: nudge it back up
+            else -> listOf(m)
+        }
+        for (d in nudges) {
+            if (locator.lineFor(NPoint(at.x, at.y + d), page)?.index == shown.index) return shown
+        }
+        return found
+    }
+
+    /** After a quick first read: read the page once more from a sharper photo. */
+    fun requestRefine(nowMs: Long) {
+        if (locked) return
+        rescanRequested = true
+        publish(nowMs)
     }
 
     fun setLocked(value: Boolean, nowMs: Long) {
@@ -225,7 +276,14 @@ class LensPipeline(
         currentPage = refPage?.let { t.apply(it) }
     }
 
-    private fun isLost(nowMs: Long) = lostSince?.let { nowMs - it >= config.lostShowMs } ?: false
+    private fun isLost(nowMs: Long): Boolean {
+        val lost = lostSince?.let { nowMs - it >= config.lostShowMs } ?: false
+        if (lost && !lostCounted) {
+            lostCounted = true
+            metrics.onLost(nowMs)
+        }
+        return lost
+    }
 
     private fun publish(nowMs: Long) {
         val page = currentPage
@@ -243,7 +301,10 @@ class LensPipeline(
         state = if (lost || page == null) {
             state.copy(status = status, page = page, activeLine = null, focusedWord = null, pageLocked = locked)
         } else {
-            state.copy(status = status, page = page, pageLocked = locked)
+            // The strip moves with the page: refresh the active line and word boxes from it.
+            val line = state.activeLine?.let { a -> page.lines.firstOrNull { it.index == a.index } }
+            val word = state.focusedWord?.let { w -> line?.words?.firstOrNull { it.id == w.id } }
+            state.copy(status = status, page = page, pageLocked = locked, activeLine = line, focusedWord = word)
         }
     }
 }

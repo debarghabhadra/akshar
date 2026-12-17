@@ -57,7 +57,8 @@ class LensPipelineTest {
         assertEquals(LensStatus.STARTING, p.state.status)
         val asked = feed(p, 0, 1_000)
         assertNotNull(asked)
-        assertTrue("asked at $asked", asked!! >= 300)
+        // First read waits for a "still enough" moment (150 ms), not a perfectly still one.
+        assertTrue("asked at $asked", asked!! >= 150)
         assertEquals(LensStatus.LOOKING_FOR_PAGE, p.state.status)
     }
 
@@ -197,6 +198,57 @@ class LensPipelineTest {
         // Hand leaves (past the 400 ms hold): now it reads the page again.
         p.onFinger(null, t)
         p.onFinger(null, t + 450)
-        assertNotNull(feed(p, t + 483, t + 1_700) { pageFrame(seed = 99) })
+        assertNotNull(feed(p, t + 483, t + 2_500) { pageFrame(seed = 99) })
+    }
+
+    @Test
+    fun highlightIsKeptDuringTheGracePeriod() {
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        p.onOcrResult(page, pageFrame(seed = 1), asked)
+        var t = asked + 33
+        repeat(10) { p.onFinger(FingerTip(under(1), 1f, t), t); p.onFrame(pageFrame(seed = 1), t); t += 33 }
+        assertNotNull(p.state.activeLine)
+        // Finger stays but its sample stream pauses; the camera loses the page (new texture).
+        p.onFinger(null, t)
+        p.onFinger(null, t + 450) // past the finger hold: no hand now
+        val lostFrom = t + 483
+        feed(p, lostFrom, lostFrom + 800) { pageFrame(seed = 77) }
+        assertTrue("still tracking in the grace period", p.state.status != LensStatus.PAGE_LOST)
+        assertTrue(p.recovering(lostFrom + 800))
+        feed(p, lostFrom + 833, lostFrom + 1_400) { pageFrame(seed = 77) }
+        assertEquals(LensStatus.PAGE_LOST, p.state.status)
+        assertEquals(1, p.metrics.lostEvents)
+    }
+
+    @Test
+    fun lineChangesOnlyWhenTheFingerIsClearlyOnTheNextLine() {
+        val p = pipeline()
+        p.setPage(page)
+        val l1 = page.lines[1]
+        val l2 = page.lines[2]
+        val x = l1.words[1].box.centerX
+        var t = 0L
+        fun at(y: Float, ms: Long = 400) { val end = t + ms; while (t <= end) { p.onFinger(FingerTip(NPoint(x, y), 1f, t), t); t += 33 } }
+        at(l1.box.bottom + 0.01f)
+        assertEquals(l1.index, p.state.activeLine?.index)
+        // Just past the point where the locator would pick the next line.
+        val edge = l2.box.bottom - 0.7f * l2.box.height
+        at(edge + 0.1f * l2.box.height)
+        assertEquals("a nudge over the boundary keeps the line", l1.index, p.state.activeLine?.index)
+        at(edge + 0.5f * l2.box.height)
+        assertEquals(l2.index, p.state.activeLine?.index)
+    }
+
+    @Test
+    fun metricsCountTimeToFirstHighlight() {
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        p.onOcrResult(page, pageFrame(), asked + 200)
+        p.onFinger(FingerTip(under(1), 1f, asked + 250), asked + 250)
+        assertEquals(asked + 200, p.metrics.timeToFirstPageMs())
+        assertEquals(asked + 250, p.metrics.timeToFirstHighlightMs())
     }
 }
