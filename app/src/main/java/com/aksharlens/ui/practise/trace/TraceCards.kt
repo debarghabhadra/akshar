@@ -21,12 +21,33 @@ data class TraceCard(
     val lang: Lang,
     val sound: String,
     val strokes: List<StrokeGuide>,
+    /** The exact printed letter (rings, even-odd), when known (Hindi from Stroke Studio). */
+    val outline: List<List<GuidePoint>> = emptyList(),
+    /** Each stroke's exact piece of [outline] (rings, even-odd), in stroke order, when known. */
+    val pieces: List<List<List<GuidePoint>>> = emptyList(),
+    /** Thickness of the printed letter's strokes, in box units, when known. */
+    val strokeWidth: Float? = null,
+    /** Per-stroke finger band, when known. */
+    val tolerances: List<Float>? = null,
+    /** The ruled lines drawn behind the letter. */
+    val lines: TraceLines = TraceLines.Notebook,
+    /** Stroke Studio group (vowel, consonant, …); empty for English. */
+    val group: String = "",
 )
 
-/** The letter sets a child can pick. Letter Trace is English only for now (Prabhat, 2026-12-15). */
+/** Ruled lines behind a letter, in box units. */
+sealed interface TraceLines {
+    /** English four-line notebook ([TracePaths.TOP], MID, BASE, DROP). */
+    data object Notebook : TraceLines
+    /** Hindi: the headline (shirorekha) and the base line. */
+    data class Hindi(val headline: Float, val base: Float) : TraceLines
+}
+
+/** The letter sets a child can pick. [HINDI] shows only when Stroke Studio letters are bundled. */
 enum class TraceSet(val label: String) {
     MIXED_UP("Mix-ups"),
     ENGLISH("a – z"),
+    HINDI("हिंदी"),
 }
 
 /**
@@ -51,13 +72,34 @@ object TraceCards {
     /** Only the mixed-up letters, each pair next to each other (b, d, p, q, …). */
     val mixedUp: List<TraceCard> = mixOrder.mapNotNull { l -> english.firstOrNull { it.letter == l } }
 
+    /** Hindi letters from Stroke Studio; empty until [loadHindi] finds the bundled file. */
+    @Volatile
+    var hindi: List<TraceCard> = emptyList()
+        private set
+
+    /** Loads `assets/trace/hi_strokes.json` text once. A bad or missing file leaves Hindi hidden. */
+    fun loadHindi(read: () -> String?): List<TraceCard> {
+        if (hindi.isNotEmpty()) return hindi
+        hindi = runCatching { read()?.let { HindiStrokes.parse(it).cards } }.getOrNull().orEmpty()
+        return hindi
+    }
+
+    /** Sets that have letters to trace. */
+    fun availableSets(): List<TraceSet> = TraceSet.entries.filter { forSet(it).isNotEmpty() }
+
     fun forSet(set: TraceSet): List<TraceCard> = when (set) {
         TraceSet.MIXED_UP -> mixedUp
         TraceSet.ENGLISH -> english
+        TraceSet.HINDI -> hindi
     }
 
     /** The card for any letter (used by lessons). */
-    fun forLetter(letter: String, lang: Lang): TraceCard = english.firstOrNull { it.letter == letter } ?: card(letter, lang)
+    fun forLetter(letter: String, lang: Lang): TraceCard =
+        english.firstOrNull { it.letter == letter } ?: hindi.firstOrNull { it.letter == letter } ?: card(letter, lang)
+
+    /** The other letters a written letter is judged against in the from-memory round. */
+    fun neighbours(card: TraceCard): List<List<StrokeGuide>> =
+        (if (card.lang == Lang.HINDI) hindi else english).filter { it.letter != card.letter }.map { it.strokes }
 
     /** The default set. */
     val all: List<TraceCard> get() = mixedUp

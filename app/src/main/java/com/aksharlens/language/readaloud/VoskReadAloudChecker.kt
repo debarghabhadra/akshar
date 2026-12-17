@@ -14,12 +14,15 @@ import com.aksharlens.core.contracts.ReadAloudOutcome
 import com.aksharlens.core.debug.DevLog
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -41,7 +44,10 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val models = ConcurrentHashMap<Lang, CompletableDeferred<Model?>>()
-    @Volatile private var cancelled = false
+    /** One listen at a time: a second tap (or a language switch) ends the first listen cleanly. */
+    private val micLock = Mutex()
+    /** Token of the listen in progress; [cancel] and a newer listen bump it. */
+    private val listenToken = AtomicInteger(0)
 
     init {
         runCatching { LibVosk.setLogLevel(LogLevel.WARNINGS) }
@@ -97,21 +103,35 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             DevLog.i(TAG, "read-aloud: no mic permission")
             return ReadAloudOutcome.UNAVAILABLE
         }
-        val model = model(lang).await() ?: return ReadAloudOutcome.UNAVAILABLE
-        cancelled = false
-        return withContext(Dispatchers.IO) {
-            // The mic can be busy for a moment (e.g. right after another app or listen): try twice.
-            val outcome = listen(model, expected, lang, maxListenMs)
-                ?: run { delay(400); listen(model, expected, lang, maxListenMs) }
-                ?: ReadAloudOutcome.UNAVAILABLE
-            DevLog.i(TAG, "read-aloud \"$expected\" -> $outcome")
-            outcome
+        val token = listenToken.incrementAndGet() // ends any listen still running
+        return micLock.withLock {
+            if (listenToken.get() != token) return@withLock ReadAloudOutcome.NOTHING_HEARD
+            withContext(Dispatchers.IO) {
+                // The mic can be busy for a moment (e.g. right after another app or listen): try twice.
+                val outcome = listen(model(lang), expected, lang, maxListenMs, token)
+                    ?: run { delay(400); listen(model(lang), expected, lang, maxListenMs, token) }
+                    ?: ReadAloudOutcome.UNAVAILABLE
+                DevLog.i(TAG, "read-aloud \"$expected\" -> $outcome")
+                outcome
+            }
         }
     }
 
-    /** One listen. Null when the microphone could not be opened. */
+    /**
+     * One listen. Null when the microphone could not be opened.
+     *
+     * Recording starts at once, even while the model is still unpacking on the first use, and the
+     * audio is kept, so the child's first word is never lost. When the model is ready the kept
+     * audio is fed first, then live audio.
+     */
     @SuppressLint("MissingPermission") // checked in check()
-    private fun listen(model: Model, expected: String, lang: Lang, maxListenMs: Long): ReadAloudOutcome? {
+    private suspend fun listen(
+        modelReady: CompletableDeferred<Model?>,
+        expected: String,
+        lang: Lang,
+        maxListenMs: Long,
+        token: Int,
+    ): ReadAloudOutcome? {
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) return null
         val record = runCatching {
@@ -121,49 +141,117 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             record.release()
             return null
         }
-        val free = Recognizer(model, RATE.toFloat()).apply { setMaxAlternatives(5) }
+        var free: Recognizer? = null
+        var limited: Recognizer? = null
         val target = ReadAloudMatcher.normalise(expected, lang)
-        val limited = runCatching { Recognizer(model, RATE.toFloat(), VoskJson.grammar(target)) }.getOrNull()
         val heard = ArrayList<String>()
         var limitedHeard = ""
+        val voice = VoiceActivity()
         try {
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) return null
-            val buf = ShortArray(RATE / 10) // 100 ms
+            val backlog = ArrayList<ShortArray>()
             val start = SystemClock.uptimeMillis()
-            var spoke = false
-            while (!cancelled && SystemClock.uptimeMillis() - start < maxListenMs) {
+            var readyAt = -1L
+            var errors = 0
+            while (listenToken.get() == token) {
+                val now = SystemClock.uptimeMillis()
+                // Listen for maxListenMs, and always at least 2.5 s after the model is ready.
+                val until = if (readyAt < 0) start + HARD_CAP_MS else maxOf(start + maxListenMs, readyAt + 2_500)
+                if (now - start >= HARD_CAP_MS || now >= until) break
+                val buf = ShortArray(RATE / 10) // 100 ms
                 val n = record.read(buf, 0, buf.size)
-                if (n <= 0) continue
-                val ended = free.acceptWaveForm(buf, n)
-                limited?.acceptWaveForm(buf, n)
-                if (!spoke) spoke = VoskJson.partial(free.partialResult).isNotBlank()
+                if (n <= 0) {
+                    if (++errors > 20) break // the mic stopped giving audio
+                    continue
+                }
+                voice.add(buf, n)
+                val chunk = if (n == buf.size) buf else buf.copyOf(n)
+                if (free == null) {
+                    if (modelReady.isCompleted) {
+                        val model = modelReady.await() ?: return ReadAloudOutcome.UNAVAILABLE
+                        readyAt = now
+                        free = Recognizer(model, RATE.toFloat()).apply { setMaxAlternatives(5) }
+                        limited = runCatching { Recognizer(model, RATE.toFloat(), VoskJson.grammar(target)) }.getOrNull()
+                        backlog += chunk
+                        var ended = false
+                        for (b in backlog) {
+                            if (free.acceptWaveForm(b, b.size)) { heard += VoskJson.texts(free.result); ended = heard.isNotEmpty() }
+                            limited?.acceptWaveForm(b, b.size)
+                            if (ended) break
+                        }
+                        backlog.clear()
+                        if (ended) break
+                    } else {
+                        backlog += chunk
+                    }
+                    continue
+                }
+                val ended = free.acceptWaveForm(chunk, chunk.size)
+                limited?.acceptWaveForm(chunk, chunk.size)
                 if (ended) {
                     heard += VoskJson.texts(free.result)
-                    if (heard.any { it.isNotBlank() }) break // the child said something and stopped
+                    if (heard.isNotEmpty()) break // the child said something and stopped
                 }
+            }
+            if (listenToken.get() != token) return ReadAloudOutcome.NOTHING_HEARD
+            if (free == null) {
+                // Model never became ready within the cap.
+                DevLog.i(TAG, "read-aloud: model not ready in time")
+                return ReadAloudOutcome.UNAVAILABLE
             }
             heard += VoskJson.texts(free.finalResult)
             limitedHeard = limited?.let { VoskJson.texts(it.finalResult).firstOrNull() }.orEmpty()
         } finally {
             runCatching { record.stop() }
             record.release()
-            free.close()
+            free?.close()
             limited?.close()
         }
-        if (cancelled) return ReadAloudOutcome.NOTHING_HEARD
-        return VoskJson.combine(target, heard, limitedHeard, lang)
+        return VoskJson.combine(target, heard, limitedHeard, lang, voiced = voice.voiced())
     }
 
     override fun cancel() {
-        cancelled = true
+        listenToken.incrementAndGet()
     }
 
     companion object {
         private const val TAG = "language"
         private const val RATE = 16_000
+        /** Longest a listen can run, including first-use model unpacking. */
+        private const val HARD_CAP_MS = 20_000L
         private const val MODEL_VERSION = "hi-0.22_en-in-0.4"
         fun dirName(lang: Lang) = if (lang == Lang.HINDI) "hi" else "en"
+    }
+}
+
+/**
+ * Was there any voice at all? Counts 100 ms chunks clearly louder than the quietest part of the
+ * listen (the room). Pure Kotlin. Used so that hum or a tap on the table never counts as the word.
+ */
+class VoiceActivity {
+    private val levels = ArrayList<Double>()
+
+    fun add(buf: ShortArray, n: Int) {
+        if (n <= 0) return
+        var sum = 0.0
+        for (i in 0 until n) { val v = buf[i].toDouble(); sum += v * v }
+        levels += kotlin.math.sqrt(sum / n)
+    }
+
+    fun addLevel(rms: Double) { levels += rms }
+
+    /** True when at least 3 chunks (300 ms) are loud enough and well above the room level. */
+    fun voiced(): Boolean {
+        if (levels.isEmpty()) return false
+        val floor = levels.sorted()[levels.size / 10]
+        val loud = levels.count { it >= MIN_RMS && it >= floor * 3 }
+        return loud >= 3
+    }
+
+    companion object {
+        /** About -50 dBFS; a quiet child near the phone is well above this. */
+        const val MIN_RMS = 100.0
     }
 }
 
@@ -206,9 +294,18 @@ object VoskJson {
      * MATCHED if the limited recogniser heard the word or the free one did; CLOSE / TRY_AGAIN
      * from the free hypotheses; NOTHING_HEARD when nothing at all was heard.
      */
-    fun combine(target: String, free: List<String>, limited: String, lang: com.aksharlens.core.contracts.Lang): ReadAloudOutcome {
+    fun combine(
+        target: String,
+        free: List<String>,
+        limited: String,
+        lang: com.aksharlens.core.contracts.Lang,
+        voiced: Boolean = true,
+    ): ReadAloudOutcome {
+        // The word-only recogniser guesses the word for almost any sound, so trust it only when a
+        // voice was actually there.
+        if (!voiced && free.isEmpty()) return ReadAloudOutcome.NOTHING_HEARD
         val lim = ReadAloudMatcher.normalise(limited, lang).replace(" ", "")
-        if (lim.isNotEmpty() && lim == target.replace(" ", "")) return ReadAloudOutcome.MATCHED
+        if (voiced && lim.isNotEmpty() && lim == target.replace(" ", "")) return ReadAloudOutcome.MATCHED
         val fromFree = ReadAloudMatcher.outcome(target, free, lang)
         if (fromFree == ReadAloudOutcome.NOTHING_HEARD && limited.isNotBlank()) return ReadAloudOutcome.TRY_AGAIN
         return fromFree

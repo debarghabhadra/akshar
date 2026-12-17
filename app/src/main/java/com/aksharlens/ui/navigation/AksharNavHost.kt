@@ -80,11 +80,29 @@ fun AksharNavHost(graph: AppGraph) {
                 onToday = { nav.navigate(Routes.TODAY) },
             )
         }
-        composable(Routes.LIVE_LENS) { LiveLensScreen(graph = graph, onExit = back) }
+        composable(Routes.LIVE_LENS) {
+            // The first-time guide runs on the demo page, so the child can practise pointing,
+            // then switches back to whatever was on before (plan task 36).
+            var demoBefore by remember { mutableStateOf<Boolean?>(null) }
+            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LIVE_LENS, floatingHelp = true, onGuideShown = { shown ->
+                if (shown) {
+                    if (demoBefore == null) demoBefore = graph.demoSafeMode.value
+                    graph.demoSafeMode.value = true
+                } else {
+                    demoBefore?.let { graph.demoSafeMode.value = it }
+                    demoBefore = null
+                }
+            }) { LiveLensScreen(graph = graph, onExit = back) }
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose { demoBefore?.let { graph.demoSafeMode.value = it } }
+            }
+        }
         composable(Routes.QUICK_CHECK) {
-            QuickCheckScreen(graph, onBack = back, onFinished = {
-                nav.navigate(Routes.QUICK_CHECK_DONE) { popUpTo(Routes.HOME) }
-            })
+            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.QUICK_CHECK) {
+                QuickCheckScreen(graph, onBack = back, onFinished = {
+                    nav.navigate(Routes.QUICK_CHECK_DONE) { popUpTo(Routes.HOME) }
+                })
+            }
         }
         composable(Routes.QUICK_CHECK_DONE) {
             QuickCheckDoneScreen(onHome = back, onGrownUps = { nav.navigate(Routes.PARENT_GATE) })
@@ -107,7 +125,7 @@ fun AksharNavHost(graph: AppGraph) {
             })
         }
         composable(Routes.PARENT_PROFILE) {
-            ParentProfileScreen(
+            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.PARENT) { ParentProfileScreen(
                 graph,
                 onBack = back,
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
@@ -115,20 +133,20 @@ fun AksharNavHost(graph: AppGraph) {
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
-            )
+            ) }
         }
         composable(Routes.PARENT_SETTINGS) {
             ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
         }
         composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back) }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
-        composable(Routes.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) }
-        composable(Routes.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) }
+        composable(Routes.TEACH_OLLIE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) } }
+        composable(Routes.LETTER_TRACE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) } }
         composable(Routes.MY_STORY) { MyStoryScreen(onBack = back) }
-        composable(Routes.SILENT_READING) { SilentReadingScreen(onBack = back) }
+        composable(Routes.SILENT_READING) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.SILENT_READING) { SilentReadingScreen(onBack = back) } }
         composable(Routes.PARENT_PROGRESS) { com.aksharlens.ui.profile.ParentProgressScreen(graph, onBack = back) }
-        composable(Routes.WRITE_HEAR) { com.aksharlens.ui.practise.write.WriteWhatYouHearScreen(graph, onBack = back) }
-        composable(Routes.WRITING_PHOTO) { com.aksharlens.ui.practise.write.WritingPhotoScreen(graph, onBack = back) }
-        composable(Routes.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) }
+        composable(Routes.WRITE_HEAR) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.WRITE_HEAR) { com.aksharlens.ui.practise.write.WriteWhatYouHearScreen(graph, onBack = back) } }
+        composable(Routes.WRITING_PHOTO) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.WRITING_PHOTO) { com.aksharlens.ui.practise.write.WritingPhotoScreen(graph, onBack = back) } }
+        composable(Routes.TODAY) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) } }
     }
 }
