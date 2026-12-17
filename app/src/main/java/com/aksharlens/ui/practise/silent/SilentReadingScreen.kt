@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aksharlens.core.debug.DevLog
+import com.aksharlens.data.progress.recordAll
 import com.aksharlens.lens.gaze.FaceGazeTracker
 import com.aksharlens.lens.gaze.GazeCalibration
 import com.aksharlens.lens.gaze.GazeSample
@@ -152,7 +153,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                             com.aksharlens.data.progress.Signals.silentReading(
                                 if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
                                 lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
-                            ).forEach { s -> m.record(s.id, s.outcome, s.detail) }
+                            ).let { m.recordAll(it) }
                         }
                         phase = Phase.DONE
                     }, Modifier.fillMaxWidth())

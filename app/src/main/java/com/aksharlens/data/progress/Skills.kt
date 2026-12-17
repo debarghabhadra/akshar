@@ -36,8 +36,13 @@ enum class Outcome(val value: Float) {
     STRUGGLED(0f),  // picked the look-alike, gave up, or went far off the letter
 }
 
-data class Attempt(val atMs: Long, val outcome: Outcome, val detail: String? = null)
+/** One try. [activity] = which lesson activity it was (for crediting activity types), if any. */
+data class Attempt(val atMs: Long, val outcome: Outcome, val detail: String? = null, val activity: String? = null)
 
+/**
+ * What the phone knows about one item. [strength] is the mastery estimate (Bayesian Knowledge
+ * Tracing, P(known) at [lastMs]); the counts feed the forgetting model (half-life regression).
+ */
 data class SkillState(
     val id: SkillId,
     val strength: Float,
@@ -45,6 +50,11 @@ data class SkillState(
     val firstMs: Long,
     val lastMs: Long,
     val history: List<Attempt>,
+    val right: Int = 0,
+    val helped: Int = 0,
+    val hard: Int = 0,
+    val slow: Int = 0,
+    val lens: Int = 0,
 ) {
     companion object {
         const val HISTORY = 10
@@ -62,41 +72,54 @@ enum class Band(val parentText: String) {
 object SkillRules {
     const val DAY_MS = 24L * 60 * 60 * 1000
 
+    /** Forgetting never takes more than half of what was learned: it shows "time to review". */
+    const val FORGET_FLOOR = 0.5
+
+    /** An item comes back for review when predicted recall drops to this. */
+    const val RECALL_TARGET = 0.75
+
     /**
-     * Moves strength toward the try's value: quickly at first, then more steadily. One slip
-     * never drops it by more than 0.15, so a good run is not wiped out by one hard moment.
+     * Updates mastery (BKT) from one try, starting from today's estimate with forgetting applied,
+     * and counts the try for the forgetting model. One slip never drops mastery by more than
+     * [Mastery.MAX_DROP].
      */
-    fun update(s: SkillState, a: Attempt): SkillState {
-        val rate = if (s.tries < 3) 0.4f else 0.25f
-        var next = s.strength + rate * (a.outcome.value - s.strength)
-        if (next < s.strength - 0.15f) next = s.strength - 0.15f
+    fun update(s: SkillState, a: Attempt, ev: Evidence = Evidence.NONE, weights: List<Double> = Forgetting.PRIOR): SkillState {
+        val prior = if (s.tries == 0) s.strength.toDouble() else effective(s, a.atMs, weights).toDouble()
+        val next = Mastery.update(prior, a.outcome, Mastery.params(s.id.kind, ev.choices, helped = ev.hints > 0))
         return s.copy(
-            strength = next.coerceIn(0f, 1f),
+            strength = next.toFloat(),
             tries = s.tries + 1,
             lastMs = maxOf(s.lastMs, a.atMs),
             history = (s.history + a).takeLast(SkillState.HISTORY),
+            right = s.right + if (a.outcome == Outcome.EASY || a.outcome == Outcome.OK) 1 else 0,
+            helped = s.helped + if (a.outcome == Outcome.HELPED) 1 else 0,
+            hard = s.hard + if (a.outcome == Outcome.STRUGGLED) 1 else 0,
+            slow = s.slow + if (ev.slow) 1 else 0,
+            lens = s.lens + if (ev.lens) 1 else 0,
         )
     }
 
-    /** Strength fades a little each day without practice (at most 0.25), so items come back. */
-    fun effective(s: SkillState, nowMs: Long): Float {
-        val days = ((nowMs - s.lastMs).coerceAtLeast(0) / DAY_MS.toFloat())
-        return (s.strength - minOf(0.25f, days * 0.03f)).coerceIn(0f, 1f)
-    }
+    /** Predicted recall now, from the item's half-life (1 right after practice). */
+    fun recall(s: SkillState, nowMs: Long, weights: List<Double> = Forgetting.PRIOR): Float =
+        Forgetting.recall(s, nowMs, weights).toFloat()
 
-    /** Spaced review: weak items are due again soon, strong ones wait longer. */
-    fun reviewAfterMs(s: SkillState): Long = when {
-        s.strength < 0.45f -> 0L
-        s.strength < 0.75f -> DAY_MS
-        s.strength < 0.9f -> 3 * DAY_MS
-        else -> 7 * DAY_MS
-    }
+    /**
+     * Mastery now: the BKT estimate scaled by predicted recall, so items fade without practice
+     * (replaces the old fixed daily fade), but never below [FORGET_FLOOR] of what was learned.
+     */
+    fun effective(s: SkillState, nowMs: Long, weights: List<Double> = Forgetting.PRIOR): Float =
+        (s.strength * (FORGET_FLOOR + (1 - FORGET_FLOOR) * Forgetting.recall(s, nowMs, weights))).toFloat().coerceIn(0f, 1f)
 
-    fun isDue(s: SkillState, nowMs: Long): Boolean = nowMs - s.lastMs >= reviewAfterMs(s)
+    /** Spaced review: weak items are due again now, others when predicted recall reaches [RECALL_TARGET]. */
+    fun reviewAfterMs(s: SkillState, weights: List<Double> = Forgetting.PRIOR): Long =
+        if (s.strength < 0.5f) 0L else (Forgetting.daysUntil(s, RECALL_TARGET, weights) * DAY_MS).toLong()
 
+    fun isDue(s: SkillState, nowMs: Long, weights: List<Double> = Forgetting.PRIOR): Boolean = nowMs - s.lastMs >= reviewAfterMs(s, weights)
+
+    /** Parent bands from mastery (BKT P(known)); 0.5 is "not sure yet", the starting point. */
     fun band(strength: Float): Band = when {
-        strength < 0.45f -> Band.SUPPORT
-        strength < 0.75f -> Band.GETTING_THERE
+        strength < 0.5f -> Band.SUPPORT
+        strength < 0.8f -> Band.GETTING_THERE
         else -> Band.COMFORTABLE
     }
 
