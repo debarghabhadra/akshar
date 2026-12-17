@@ -144,7 +144,10 @@ class MemoryCheck(target: List<StrokeGuide>, others: Collection<List<StrokeGuide
         val closestOther = otherClouds.minOfOrNull { ShapeMatch.PDollar.distance(cloud, it) } ?: Float.MAX_VALUE
         // Also every part of the letter must be written: A without its bar is not finished.
         if (d <= ACCEPT && d < closestOther && coversEveryStroke(ink.filter { it.isNotEmpty() })) return Result.MATCH
-        return if (len > targetLength * MAX_INK) Result.TRY_AGAIN else Result.KEEP_GOING
+        // A whole letter written (as many strokes and as much ink as this one has) that is not
+        // this letter: clear gently and try again, instead of leaving it on the page.
+        val wholeLetter = ink.count { it.isNotEmpty() } >= targetStrokes.size && len >= targetLength * WHOLE_INK
+        return if (wholeLetter || len > targetLength * MAX_INK) Result.TRY_AGAIN else Result.KEEP_GOING
     }
 
     /**
@@ -185,6 +188,8 @@ class MemoryCheck(target: List<StrokeGuide>, others: Collection<List<StrokeGuide
         const val ACCEPT = 0.17f
         /** Check only once the child has written at least this share of the letter's length. */
         const val MIN_INK = 0.7f
+        /** With all its strokes written and this much ink without a match, try again. */
+        const val WHOLE_INK = 1.0f
         /** Past this much ink without a match, clear gently and try again. */
         const val MAX_INK = 1.8f
         /** A stroke point counts as written when ink passes this close (letter scaled to size 1). */
