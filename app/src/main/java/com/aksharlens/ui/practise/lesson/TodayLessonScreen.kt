@@ -59,11 +59,21 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { SkillMemory.get(context) }
     val child by graph.profileRepository.observeChild().collectAsState(initial = null)
+    val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val langs = child?.languages?.ifEmpty { null } ?: setOf(Lang.HINDI, Lang.ENGLISH)
     var started by remember { mutableStateOf(false) }
     val session = remember(started) {
-        if (!started) null else LessonSession(LessonPlanner.plan(memory.skills.value, langs, System.currentTimeMillis(), seed = System.currentTimeMillis()))
-            .also { DevLog.i("ui", "today lesson: ${it.total} steps") }
+        if (!started) null else {
+            // Same inputs and seed as the parent's "Next lesson" card, so the card shows this lesson.
+            val skills = memory.skills.value
+            val now = System.currentTimeMillis()
+            LessonSession(
+                LessonPlanner.plan(
+                    skills, langs, now, seed = LessonPlanner.seedFor(skills, now),
+                    model = memory.model.value, bookWords = profile?.trickyWords.orEmpty(),
+                ),
+            ).also { s -> DevLog.i("ui", "today lesson: ${s.total} steps") }
+        }
     }
     var tick by remember { mutableIntStateOf(0) }
     CountPracticeTime()
@@ -88,7 +98,9 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
                     StepProgress(session.progress, Modifier.fillMaxWidth())
                     val step = session.current!!
                     fun finish(r: StepResult) {
-                        memory.record(step.skill, r.outcome, r.detail)
+                        // An easier step (Ollie showed it first) counts as a hint for the learning model.
+                        val ev = if (step.easier && r.evidence.hints == 0) r.evidence.copy(hints = 1) else r.evidence
+                        memory.record(step.skill, r.outcome, r.detail, ev, step.activity)
                         r.extra.forEach { (id, o) -> memory.record(id, o, r.detail) }
                         session.complete(r.outcome)
                         tick++
@@ -138,17 +150,34 @@ private fun ColumnScope.StepView(graph: AppGraph, step: LessonStep, key: Int, on
                 Text("Trace the letter", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
                 LetterTraceContent(graph, onBack = {}, lesson = TraceLesson(card, step.easier, onTraceDone), modifier = Modifier.weight(1f))
             }
-            is LessonStep.Spot -> PickOne(
+            is LessonStep.Spot -> if (step.word == null) PickOne(
                 graph, "Find ${step.target}", say = "", target = step.target, options = step.options, lang = step.skill.lang,
                 hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, onDone = onDone,
+            ) else PickOne(
+                graph, "Which letter fits?", say = "That's ${step.word}.", target = step.target, options = step.options, lang = step.skill.lang,
+                hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, hear = step.word, prompt = step.prompt, onDone = onDone,
             )
             is LessonStep.HearFind -> PickOne(
                 graph, "Listen, then find the letter", say = "", target = step.target, options = step.options, lang = step.skill.lang,
                 hearFirst = true, tip = if (step.easier) "Tap the speaker to hear it again." else null, onDone = onDone,
             )
-            is LessonStep.Matra -> PickOne(
+            is LessonStep.Matra -> if (step.word == null) PickOne(
                 graph, "Which one do you hear?", say = "Listen to the long and short sound.", target = step.target, options = step.options,
-                lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) "ि is short, ी is long. Listen for the length." else null, onDone = onDone,
+                lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) matraTip(step.skill.key) else null, onDone = onDone,
+            ) else PickOne(
+                graph, "Which one fits the word?", say = "That's ${step.word}.", target = step.target, options = step.options,
+                lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) matraTip(step.skill.key) else null,
+                hear = step.word, prompt = step.prompt, onDone = onDone,
+            )
+            is LessonStep.FirstSound -> PickOne(
+                graph, "Which letter does it start with?", say = "${step.word} starts with ${step.target}.", target = step.target, options = step.options,
+                lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Say the word slowly. Listen to the very first sound." else null,
+                hear = step.word, onDone = onDone,
+            )
+            is LessonStep.Rhyme -> PickOne(
+                graph, "Which one sounds like ${step.word}?", say = "${step.word} and ${step.target} rhyme.", target = step.target, options = step.options,
+                lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Listen to the end of the word. Tap the speaker to hear it again." else null,
+                hear = step.word, onDone = onDone,
             )
             is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
             is LessonStep.WriteWord -> com.aksharlens.ui.practise.write.WriteWordCard(graph, step.word, step.skill.lang, step.easier, Modifier.weight(1f)) { r ->
@@ -157,6 +186,11 @@ private fun ColumnScope.StepView(graph: AppGraph, step: LessonStep, key: Int, on
             }
         }
     }
+}
+
+private fun matraTip(pair: String): String {
+    val (short, long) = pair.split('|').let { p -> p[0] to p.getOrElse(1) { p[0] } }
+    return "$short is short, $long is long. Listen for the length."
 }
 
 private fun lookTip(letter: String): String = when (letter) {

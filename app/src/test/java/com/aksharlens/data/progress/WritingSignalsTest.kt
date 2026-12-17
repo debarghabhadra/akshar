@@ -43,7 +43,9 @@ class WritingSignalsTest {
         val sound = LessonPlanner.stepFor(SkillId(SkillKind.SPELLING, "ph|f", Lang.ENGLISH), null, r)
         assertTrue(sound is LessonStep.WriteWord && sound.word in Curriculum.soundWords.getValue("ph"))
         val word = LessonPlanner.stepFor(SkillId(SkillKind.WRITE_WORD, "girl", Lang.ENGLISH), null, r)
-        assertEquals(LessonStep.WriteWord(SkillId(SkillKind.WRITE_WORD, "girl", Lang.ENGLISH), "girl", false), word)
+        // A word never tried before: predicted first-try success is about 50 % unaided, so Ollie
+        // shows it first (difficulty aims at 75 %).
+        assertEquals(LessonStep.WriteWord(SkillId(SkillKind.WRITE_WORD, "girl", Lang.ENGLISH), "girl", true), word)
     }
 
     @Test fun weakWritingSkillsShowUpInTheNextLesson() {

@@ -28,6 +28,7 @@ import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.contracts.ScreeningItem
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
@@ -105,7 +106,7 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
                 val memory = com.aksharlens.data.progress.SkillMemory.get(context)
                 session.responses.forEach { r ->
                     session.items.firstOrNull { it.id == r.itemId }?.let { item ->
-                        com.aksharlens.data.progress.Signals.quickCheck(item, r).forEach { memory.record(it.id, it.outcome, it.detail) }
+                        memory.recordAll(com.aksharlens.data.progress.Signals.quickCheck(item, r))
                     }
                 }
                 DevLog.i("ui", "quick check finished (${lang.name}, ${session.responses.size} answers)")
