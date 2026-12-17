@@ -73,6 +73,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir
 
 - The first build downloads Gradle 8.14.3 and the dependencies, so it needs internet once. After that, `./gradlew --offline` works.
 - The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+- Optional smaller APK: `./gradlew :app:assembleSlim` writes `app/build/outputs/apk/slim/app-slim.apk`, about 24 MB smaller (R8 removes unused code and resources). The debug and release builds are unchanged. Try every screen on the phone before using it for a demo.
 - The speech models are unpacked into `app/build/generated/voskAssets/` at build time (`prepareVoskAssets`). If an APK ever lacks them, Teach Ollie hides the mic and offers Hear Hint. `VoskJsonTest.bothModelsAreBundled` checks they were unpacked.
 - If you have only command-line tools, install the SDK pieces with:
   ```bash
