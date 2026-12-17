@@ -95,14 +95,14 @@ object Signals {
     /** The child rested a finger on a word in Live Lens: that word needed help. */
     fun lensWord(word: String, lang: Lang): List<Signal> {
         val lens = Evidence(lens = true)
-        val out = mutableListOf(Signal(SkillId(SkillKind.WORD, word, lang), Outcome.HELPED, LENS_DETAIL, lens))
+        val out = mutableListOf(Signal(SkillId(SkillKind.WORD, WordKey.of(word), lang), Outcome.HELPED, LENS_DETAIL, lens))
         if (lang == Lang.HINDI) MatraPairs.inWord(word).forEach { out += Signal(SkillId(SkillKind.MATRA, it, Lang.HINDI), Outcome.HELPED, "in $word", lens) }
         return out
     }
 
     /** Teach Ollie read-aloud. */
     fun readAloud(word: String, lang: Lang, matched: Boolean): List<Signal> =
-        listOf(Signal(SkillId(SkillKind.WORD, word, lang), if (matched) Outcome.EASY else Outcome.HELPED, if (matched) "read it aloud" else "tried reading aloud"))
+        listOf(Signal(SkillId(SkillKind.WORD, WordKey.of(word), lang), if (matched) Outcome.EASY else Outcome.HELPED, if (matched) "read it aloud" else "tried reading aloud"))
 
     /**
      * Writing, from a photo of the child's page or from Write what you hear. Each pattern counts

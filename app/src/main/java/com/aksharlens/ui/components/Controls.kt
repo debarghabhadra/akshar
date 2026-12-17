@@ -58,6 +58,7 @@ import com.aksharlens.ui.theme.Sizes
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.motionMs
 import com.aksharlens.ui.theme.rememberReducedMotion
+import com.aksharlens.ui.guide.guideTarget
 
 /** 72dp teal play button with two soft, static rings (Stitch "Find"). No looping pulse. */
 @Composable
@@ -232,7 +233,7 @@ fun NavRow(
     },
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget).clip(Shapes.Default)
+        modifier.then(Modifier.guideTarget(text)).fillMaxWidth().heightIn(min = Spacing.TouchTarget).clip(Shapes.Default)
             .background(AksharColors.Surface).border(1.dp, AksharColors.SurfaceBorder, Shapes.Default)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

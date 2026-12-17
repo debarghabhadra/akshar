@@ -163,7 +163,7 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                             g.words.forEach { w ->
                                 Box(
                                     Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.Background)
-                                        .clickable { graph.speaker.speak(w, Lookalikes.langOf(w)) }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { graph.speaker.speak(w, Lookalikes.langOf(w)) }
                                         .semantics { contentDescription = "Hear $w" }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,

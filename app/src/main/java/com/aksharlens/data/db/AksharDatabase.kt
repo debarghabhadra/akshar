@@ -83,8 +83,8 @@ interface ReadingEventDao {
 
     /** Most-decoded words first (ties: most recent first). */
     @Query(
-        "SELECT word, COUNT(*) AS count FROM reading_event WHERE kind = 'DECODE_REQUESTED' " +
-            "GROUP BY word ORDER BY count DESC, MAX(atMs) DESC LIMIT :limit",
+        "SELECT LOWER(word) AS word, COUNT(*) AS count FROM reading_event WHERE kind = 'DECODE_REQUESTED' " +
+            "GROUP BY LOWER(word) ORDER BY count DESC, MAX(atMs) DESC LIMIT :limit",
     )
     fun observeTopWords(limit: Int): Flow<List<WordCount>>
 
