@@ -39,8 +39,22 @@ class ReadAloudMatcherTest {
     fun closeWords() {
         assertEquals(CLOSE, hi("किताब", "कीताब")) // one matra off
         assertEquals(CLOSE, en("rabbit", "rabbits"))
-        assertEquals(CLOSE, en("cat", "cap"))
-        assertEquals(CLOSE, en("elephant", "elefant"))
+        assertEquals(CLOSE, en("elephant", "elephants"))
+    }
+
+    @Test
+    fun wronglyReadWordsAreNotAccepted() {
+        // Short words must be read exactly: a different word one letter away is not the word.
+        assertEquals(TRY_AGAIN, en("cat", "cap"))
+        assertEquals(TRY_AGAIN, en("book", "look"))
+        assertEquals(TRY_AGAIN, en("fish", "dish"))
+        assertEquals(TRY_AGAIN, hi("घर", "पर"))
+        assertEquals(TRY_AGAIN, hi("पानी", "रानी"))
+        assertEquals(TRY_AGAIN, hi("मछली", "मछर"))
+        // Longer words: the first sound must match, and only one letter may differ.
+        assertEquals(TRY_AGAIN, en("rabbit", "habit"))
+        assertEquals(TRY_AGAIN, en("elephant", "elefant"))
+        assertEquals(TRY_AGAIN, hi("किताब", "हिसाब"))
     }
 
     @Test
