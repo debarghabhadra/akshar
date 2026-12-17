@@ -62,19 +62,70 @@ import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.guide.guideTarget
 
-/** Words Ollie asks about: the child's own tricky words in that language first, then a few friendly ones. */
+/** Words Ollie asks about: the child's own tricky words in that language first, then friendly everyday ones. */
 object TeachWords {
-    val FALLBACK = listOf("किताब", "पानी", "मछली", "घर")
-    val FALLBACK_ENGLISH = listOf("book", "water", "fish", "house")
+    /** Everyday Class 1 to 3 words, each with a short example sentence that uses it. */
+    val EXAMPLES: Map<String, String> = linkedMapOf(
+        "किताब" to "मेरी किताब नई है।",
+        "पानी" to "मैं पानी पीता हूँ।",
+        "मछली" to "मछली पानी में तैरती है।",
+        "घर" to "मेरा घर बड़ा है।",
+        "कमल" to "तालाब में कमल खिला है।",
+        "बादल" to "आसमान में काले बादल हैं।",
+        "केला" to "बंदर केला खाता है।",
+        "मोर" to "मोर नाच रहा है।",
+        "गाय" to "गाय दूध देती है।",
+        "बिल्ली" to "बिल्ली दूध पीती है।",
+        "तितली" to "तितली फूल पर बैठी है।",
+        "पतंग" to "मेरी पतंग ऊँची उड़ी।",
+        "सूरज" to "सूरज सुबह निकलता है।",
+        "रोटी" to "माँ रोटी बनाती है।",
+        "हाथी" to "हाथी बहुत बड़ा होता है।",
+        "बंदर" to "बंदर पेड़ पर है।",
+        "फूल" to "बगीचे में लाल फूल है।",
+        "गेंद" to "राजू गेंद से खेलता है।",
+        "नदी" to "नदी में नाव चलती है।",
+        "तोता" to "तोता हरा होता है।",
+        "घोड़ा" to "घोड़ा तेज़ दौड़ता है।",
+        "कुर्सी" to "दादी कुर्सी पर बैठी हैं।",
+        "book" to "I read my book.",
+        "water" to "I drink water.",
+        "fish" to "The fish can swim.",
+        "house" to "This is my house.",
+        "cat" to "The cat is on the mat.",
+        "dog" to "The dog can run.",
+        "sun" to "The sun is hot.",
+        "tree" to "The bird is in the tree.",
+        "ball" to "I kick the ball.",
+        "cake" to "We ate a big cake.",
+        "bird" to "The bird can fly.",
+        "milk" to "I drink milk.",
+        "moon" to "The moon is round.",
+        "star" to "I see a star.",
+        "boat" to "The boat is on the river.",
+        "rain" to "The rain is cold.",
+        "duck" to "The duck says quack.",
+        "kite" to "My kite is red.",
+        "apple" to "I eat an apple.",
+        "flower" to "The flower is pink.",
+        "school" to "I go to school.",
+        "mother" to "My mother is kind.",
+    )
 
-    fun pick(tricky: List<String>, lang: Lang = Lang.HINDI): List<String> {
-        val hindi = { w: String -> w.any { it in 'ऀ'..'ॿ' } }
-        return if (lang == Lang.HINDI) {
-            (tricky.filter(hindi) + FALLBACK).distinct().take(5)
+    private fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
+
+    val FALLBACK = EXAMPLES.keys.filter(::isHindi)
+    val FALLBACK_ENGLISH = EXAMPLES.keys.filterNot(::isHindi)
+
+    fun pick(tricky: List<String>, lang: Lang = Lang.HINDI): List<String> =
+        if (lang == Lang.HINDI) {
+            (tricky.filter(::isHindi) + FALLBACK).distinct()
         } else {
-            (tricky.filter { w -> !hindi(w) && w.all { it.isLetter() } } + FALLBACK_ENGLISH).distinct().take(5)
+            (tricky.filter { w -> !isHindi(w) && w.all { it.isLetter() } } + FALLBACK_ENGLISH).distinct()
         }
-    }
+
+    /** A short sentence that uses the word, or null for a word Ollie has no example for (e.g. the child's own). */
+    fun example(word: String): String? = EXAMPLES[word]
 
     /**
      * Child-safe mapping. MATCHED and CLOSE (one sound off, e.g. a young voice) both count as
@@ -101,6 +152,10 @@ object TeachWords {
      */
     fun recordsAttempt(outcome: ReadAloudOutcome): Boolean =
         outcome != ReadAloudOutcome.UNAVAILABLE && outcome != ReadAloudOutcome.NOTHING_HEARD
+
+    /** The child read the word (MATCHED or CLOSE): Ollie learned it, so a "Next word" button appears. */
+    fun learned(outcome: ReadAloudOutcome?): Boolean =
+        outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE
 }
 
 /**
@@ -148,6 +203,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     }
     // Leaving the screen (Back, or the app closing it) stops a listen at once: the mic is released.
     DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
+    fun nextWord() { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
     }
@@ -170,9 +226,29 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 OllieSays(if (listening) ChildCopy.teachListening else TeachWords.reply(outcome))
+                // Once the child has read the word, a big "Next word" button sits right under Ollie's thanks.
+                if (!listening && TeachWords.learned(outcome)) {
+                    AksharButton(TeachWords.label(ChildCopy.teachNextWord, appLang), ::nextWord, Modifier.fillMaxWidth(), ButtonStyle.Amber, Icons.Filled.SkipNext)
+                }
                 AksharCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         androidx.compose.material3.Text(word.original, style = AksharType.DisplayReading, color = AksharColors.TextPrimary)
+                    }
+                }
+                TeachWords.example(word.original)?.let { sentence ->
+                    AksharCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                androidx.compose.material3.Text(TeachWords.label(ChildCopy.teachExample, appLang), style = if (appLang == com.aksharlens.data.settings.AppLanguage.HINDI) AksharType.BodyHindi else AksharType.LabelLg, color = AksharColors.TextSecondary)
+                                androidx.compose.material3.Text(sentence, style = if (word.lang == Lang.HINDI) AksharType.BodyHindi.copy(fontSize = AksharType.BodyHindi.fontSize * 1.3f, lineHeight = AksharType.BodyHindi.lineHeight * 1.3f) else AksharType.BodyMd.copy(fontSize = AksharType.BodyMd.fontSize * 1.3f, lineHeight = AksharType.BodyMd.lineHeight * 1.3f), color = AksharColors.TextPrimary)
+                            }
+                            Box(
+                                Modifier.size(Spacing.TouchTarget).clip(CircleShape)
+                                    .clickable(role = Role.Button) { graph.speaker.speak(sentence, word.lang) }
+                                    .semantics { contentDescription = "Hear the example" },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary) }
+                        }
                     }
                 }
                 MatraBreakdownCard(
@@ -191,8 +267,8 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 AksharButton(
-                    TeachWords.label(if (outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE) ChildCopy.teachNextWord else ChildCopy.teachSkipWord, appLang),
-                    { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ },
+                    TeachWords.label(if (TeachWords.learned(outcome)) ChildCopy.teachNextWord else ChildCopy.teachSkipWord, appLang),
+                    ::nextWord,
                     Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext,
                 )
             }
