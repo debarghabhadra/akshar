@@ -36,9 +36,10 @@ data class ParentReport(
 }
 
 object ParentReportBuilder {
-    fun build(skills: Map<SkillId, SkillState>, days: Map<Long, Long>, trickyWords: List<String>, nowMs: Long): ParentReport {
+    /** Bands come from mastery (BKT) with the child's own forgetting [weights] applied. */
+    fun build(skills: Map<SkillId, SkillState>, days: Map<Long, Long>, trickyWords: List<String>, nowMs: Long, weights: List<Double> = Forgetting.PRIOR): ParentReport {
         val all = skills.values.toList()
-        val eff = all.associateWith { SkillRules.effective(it, nowMs) }
+        val eff = all.associateWith { SkillRules.effective(it, nowMs, weights) }
 
         val support = all.filter { it.tries >= 2 && eff.getValue(it) < 0.6f }
             .sortedWith(compareBy<SkillState> { eff.getValue(it) }.thenByDescending { it.tries })
