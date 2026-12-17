@@ -6,7 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,8 +24,10 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,13 +68,9 @@ import java.util.Calendar
 fun HomeScreen(
     graph: AppGraph,
     onOpenLens: () -> Unit,
-    onQuickCheck: () -> Unit,
-    onPractise: () -> Unit,
+    onToday: () -> Unit,
     onParent: () -> Unit,
-    onToday: () -> Unit = onPractise,
-    onLetterTrace: () -> Unit = onPractise,
-    onTeachOllie: () -> Unit = onPractise,
-    onWriteHear: () -> Unit = onPractise,
+    onGame: (HomeGame) -> Unit,
 ) {
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
     val appLang = LocalAppLanguage.current
@@ -94,23 +95,12 @@ fun HomeScreen(
             ReadMyBookCard(onOpenLens)
 
             Text("Play with Ollie", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                GameTile("Trace letters", Icons.Filled.Gesture, AksharColors.Primary, AksharColors.PrimarySoft, onLetterTrace, Modifier.weight(1f))
-                GameTile("Teach Ollie", Icons.Filled.School, AksharColors.Secondary, AksharColors.SecondarySoft, onTeachOllie, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                GameTile("Write what you hear", Icons.Filled.Edit, AksharColors.SageGreen, AksharColors.PrimarySoft, onWriteHear, Modifier.weight(1f))
-                GameTile("Sound game", Icons.Filled.PlayCircle, AksharColors.SoftCoral, AksharColors.SecondarySoft, onQuickCheck, Modifier.weight(1f))
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Spacing.TouchTarget)
-                    .clip(Shapes.Full)
-                    .clickable(role = Role.Button, onClick = onPractise),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("More games", style = AksharType.LabelLg, color = AksharColors.Primary)
+            // Two equal tiles per row; every tile is the same height, even when a title wraps.
+            HomeGame.entries.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+                    row.forEach { game -> GameTile(game, { onGame(game) }, Modifier.weight(1f).fillMaxHeight()) }
+                    if (row.size == 1) Box(Modifier.weight(1f))
+                }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 OfflineBadge(text = "Offline Ready")
@@ -197,20 +187,24 @@ private fun ReadMyBookCard(onOpenLens: () -> Unit) {
 }
 
 @Composable
-private fun GameTile(
-    title: String,
-    icon: ImageVector,
-    tint: Color,
-    iconBg: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AksharCard(modifier.heightIn(min = 112.dp).clip(Shapes.Lg).clickable(role = Role.Button, onClick = onClick)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+private fun GameTile(game: HomeGame, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val (icon, tint, iconBg) = when (game) {
+        HomeGame.TRACE -> Triple(Icons.Filled.Gesture, AksharColors.Primary, AksharColors.PrimarySoft)
+        HomeGame.TEACH_OLLIE -> Triple(Icons.Filled.School, AksharColors.Secondary, AksharColors.SecondarySoft)
+        HomeGame.WRITE_HEAR -> Triple(Icons.Filled.Edit, AksharColors.SageGreen, AksharColors.PrimarySoft)
+        HomeGame.SOUND_GAME -> Triple(Icons.Filled.PlayCircle, AksharColors.SoftCoral, AksharColors.SecondarySoft)
+        HomeGame.WRITING_PHOTO -> Triple(Icons.Filled.PhotoCamera, AksharColors.Primary, AksharColors.PrimarySoft)
+        HomeGame.SILENT_READING -> Triple(Icons.Filled.Visibility, AksharColors.Secondary, AksharColors.SecondarySoft)
+    }
+    AksharCard(modifier.heightIn(min = TILE_MIN_HEIGHT).clip(Shapes.Lg).clickable(role = Role.Button, onClick = onClick)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
             Box(Modifier.size(Sizes.Illustration).clip(Shapes.Md).background(iconBg), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
             }
-            Text(title, style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+            Text(game.title, style = AksharType.TitleSm, color = AksharColors.TextPrimary, maxLines = 2)
         }
     }
 }
+
+/** Room for the picture and a two-line title, so tiles match even when only one title wraps. */
+private val TILE_MIN_HEIGHT = 140.dp

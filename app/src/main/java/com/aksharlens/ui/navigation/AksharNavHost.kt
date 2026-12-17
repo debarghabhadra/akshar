@@ -25,7 +25,6 @@ import com.aksharlens.ui.onboarding.OnboardingScreen
 import com.aksharlens.ui.parent.ParentGateScreen
 import com.aksharlens.ui.practise.trace.LetterTraceScreen
 import com.aksharlens.ui.pitch.MyStoryScreen
-import com.aksharlens.ui.pitch.PractiseHubScreen
 import com.aksharlens.ui.practise.silent.SilentReadingScreen
 import com.aksharlens.ui.profile.ParentProfileScreen
 import com.aksharlens.ui.screening.QuickCheckDoneScreen
@@ -74,13 +73,9 @@ fun AksharNavHost(graph: AppGraph) {
             HomeScreen(
                 graph = graph,
                 onOpenLens = { nav.navigate(Routes.LIVE_LENS) },
-                onQuickCheck = { nav.navigate(Routes.QUICK_CHECK) },
-                onPractise = { nav.navigate(Routes.PRACTISE) },
-                onParent = { nav.navigate(Routes.PARENT_GATE) },
                 onToday = { nav.navigate(Routes.TODAY) },
-                onLetterTrace = { nav.navigate(Routes.LETTER_TRACE) },
-                onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
-                onWriteHear = { nav.navigate(Routes.WRITE_HEAR) },
+                onParent = { nav.navigate(Routes.PARENT_GATE) },
+                onGame = { game -> nav.navigate(game.route) },
             )
         }
         composable(Routes.LIVE_LENS) {
@@ -99,18 +94,6 @@ fun AksharNavHost(graph: AppGraph) {
         }
         composable(Routes.QUICK_CHECK_DONE) {
             QuickCheckDoneScreen(onHome = back, onGrownUps = { nav.navigate(Routes.PARENT_GATE) })
-        }
-        composable(Routes.PRACTISE) {
-            PractiseHubScreen(
-                onBack = back,
-                onLetterTrace = { nav.navigate(Routes.LETTER_TRACE) },
-                onMyStory = { nav.navigate(Routes.MY_STORY) },
-                onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
-                onSilentReading = { nav.navigate(Routes.SILENT_READING) },
-                onToday = { nav.navigate(Routes.TODAY) },
-                onWriteHear = { nav.navigate(Routes.WRITE_HEAR) },
-                onWritingPhoto = { nav.navigate(Routes.WRITING_PHOTO) },
-            )
         }
         composable(Routes.PARENT_GATE) {
             ParentGateScreen(onBack = back, onUnlocked = {
