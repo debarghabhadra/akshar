@@ -181,6 +181,31 @@ class StrictTraceTest {
     }
 
     @Test
+    fun aWholeWrongLetterFromMemoryClearsAndAsksAgain() {
+        // rae: a wrongly written letter should reset and ask the child to try again.
+        listOf("b" to "d", "p" to "q", "m" to "w", "n" to "u", "o" to "x").forEach { (want, wrote) ->
+            val card = TraceCards.forLetter(want, Lang.ENGLISH)
+            val check = MemoryCheck(card.strokes, TraceCards.neighbours(card))
+            val other = TracePaths.forLetter(wrote)
+            val scaled = ink(other)
+            // Grown to the letter's own length, so it counts as a whole letter.
+            val k = check.inkLength(ink(card.strokes)) / check.inkLength(scaled)
+            val big = if (k > 1f) ink(other) { GuidePoint(0.5f + (it.x - 0.5f) * k, 0.5f + (it.y - 0.5f) * k) } else scaled
+            val strokes = if (big.size >= card.strokes.size) big else big + List(card.strokes.size - big.size) { big.last() }
+            assertEquals("$wrote for $want", MemoryCheck.Result.TRY_AGAIN, check.check(strokes))
+        }
+    }
+
+    @Test
+    fun aRightLetterHalfWrittenFromMemoryIsNotCleared() {
+        TraceCards.english.filter { it.strokes.size >= 2 }.forEach { card ->
+            val check = MemoryCheck(card.strokes, TraceCards.neighbours(card))
+            val firstOnly = ink(card.strokes.take(1))
+            assertTrue(card.letter, check.check(firstOnly) != MemoryCheck.Result.TRY_AGAIN)
+        }
+    }
+
+    @Test
     fun aScribbleFromMemoryAsksToTryAgain() {
         val card = TraceCards.forLetter("a", Lang.ENGLISH)
         val check = MemoryCheck(card.strokes, TraceCards.neighbours(card))
