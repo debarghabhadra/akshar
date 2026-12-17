@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.LocalAppLanguage
 import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.Ollie
+import com.aksharlens.ui.components.PillBadge
 import com.aksharlens.ui.components.bilingualLines
 import com.aksharlens.ui.guide.GuideSpeech
 import com.aksharlens.ui.theme.AksharColors
@@ -76,6 +78,9 @@ fun HomeScreen(
     val appLang = LocalAppLanguage.current
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val hello = HomeGreeting.say(child?.firstName, hour)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val days by remember { com.aksharlens.data.progress.SkillMemory.get(context).days }.collectAsState()
+    val practisedDays = com.aksharlens.data.progress.PracticeStats.daysThisWeek(days, System.currentTimeMillis())
 
     AksharScreen {
         Column(
@@ -101,6 +106,15 @@ fun HomeScreen(
                     row.forEach { game -> GameTile(game, { onGame(game) }, Modifier.weight(1f).fillMaxHeight()) }
                     if (row.size == 1) Box(Modifier.weight(1f))
                 }
+            }
+            // Kept from the old Home, unchanged.
+            if (practisedDays > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PillBadge(
+                    if (practisedDays == 1) "Practised today with Ollie" else "Practised $practisedDays days this week",
+                    icon = Icons.Filled.Star,
+                    container = AksharColors.SecondarySoft,
+                    content = AksharColors.OnSecondarySoft,
+                )
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 OfflineBadge(text = "Offline Ready")
