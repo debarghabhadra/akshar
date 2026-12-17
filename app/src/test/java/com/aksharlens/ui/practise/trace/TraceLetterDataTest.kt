@@ -180,13 +180,94 @@ class TraceLetterDataTest {
 
     @Test
     fun writingEachNewLetterFromMemoryMatchesIt() {
-        val (hindi, matras, capitals) = parsed
-        // The same neighbours TraceCards gives once the file is loaded.
-        fun others(c: TraceCard) = (if (c in capitals) capitals else hindi + matras).filter { it.letter != c.letter }.map { it.strokes }
         val misses = all.filter { c ->
             MemoryCheck(c.strokes, others(c)).check(c.strokes.map { densify(it.points) }) != MemoryCheck.Result.MATCH
         }.map { it.letter }
         assertEquals(emptyList<String>(), misses)
+    }
+
+    /** The same neighbours TraceCards gives once the file is loaded. */
+    private fun others(c: TraceCard): List<List<StrokeGuide>> {
+        val (hindi, matras, capitals) = parsed
+        val near = com.aksharlens.data.progress.Lookalikes.map
+        return (if (c in capitals) capitals else (hindi + matras).filter { near[c.letter] == it.letter || near[it.letter] == c.letter })
+            .filter { it.letter != c.letter }.map { it.strokes }
+    }
+
+    /** A child's from-memory copy: a little bigger or smaller, leaning, wobbly, off-centre. */
+    private fun handwritten(strokes: List<StrokeGuide>, rnd: Random): List<List<GuidePoint>> {
+        val sx = 1f + (rnd.nextFloat() - 0.5f) * 0.25f
+        val sy = 1f + (rnd.nextFloat() - 0.5f) * 0.25f
+        val sh = (rnd.nextFloat() - 0.5f) * 0.2f
+        val ox = (rnd.nextFloat() - 0.5f) * 0.1f
+        val oy = (rnd.nextFloat() - 0.5f) * 0.1f
+        return strokes.map { s ->
+            densify(s.points).map { p ->
+                GuidePoint(0.5f + ox + (p.x - 0.5f) * sx + (p.y - 0.5f) * sh + (rnd.nextFloat() - 0.5f) * 0.01f, 0.5f + oy + (p.y - 0.5f) * sy + (rnd.nextFloat() - 0.5f) * 0.01f)
+            }
+        }
+    }
+
+    /** Writes stroke by stroke, checking after each lift like the screen does. */
+    private fun write(check: MemoryCheck, ink: List<List<GuidePoint>>): MemoryCheck.Result {
+        val so = mutableListOf<List<GuidePoint>>()
+        var r = MemoryCheck.Result.KEEP_GOING
+        for (s in ink) { so += s; r = check.check(so); if (r != MemoryCheck.Result.KEEP_GOING) return r }
+        return r
+    }
+
+    @Test
+    fun aLetterWithAPartLeftOutIsNotAcceptedFromMemory() {
+        // The video: A written from memory without its bar was taken as done.
+        val a = parsed.capitals.single { it.letter == "A" }
+        val noBar = a.strokes.dropLast(1).map { densify(it.points) }
+        assertTrue(write(MemoryCheck(a.strokes, others(a)), noBar) != MemoryCheck.Result.MATCH)
+        // Every letter with two or more strokes, each with one long stroke left out. Some strokes
+        // in the data run over others (a body that comes back along its stem); leaving one of
+        // those out changes nothing on the page, so only strokes that leave a visible gap count.
+        fun gap(c: TraceCard, i: Int): Boolean {
+            val rest = c.strokes.filterIndexed { j, _ -> j != i }.flatMap { densify(it.points) }
+            val pts = densify(c.strokes[i].points)
+            return pts.count { p -> rest.none { q -> hypot(p.x - q.x, p.y - q.y) < 0.05f } } >= pts.size * 0.5f
+        }
+        fun long(s: StrokeGuide) = s.points.zipWithNext { p, q -> hypot(q.x - p.x, q.y - p.y) }.sum() >= 0.15f
+        val cases = all.filter { it.strokes.size >= 2 }.flatMap { c -> c.strokes.indices.filter { long(c.strokes[it]) && gap(c, it) }.map { c to it } }
+        val accepted = cases.filter { (c, i) ->
+            write(MemoryCheck(c.strokes, others(c)), c.strokes.filterIndexed { j, _ -> j != i }.map { densify(it.points) }) == MemoryCheck.Result.MATCH
+        }.map { (c, i) -> "${c.letter}-$i" }
+        val tries = cases.size
+        println("part left out, still accepted: ${accepted.size} of $tries $accepted")
+        assertTrue("accepted ${accepted.size} of $tries: $accepted", accepted.size <= tries * 0.05)
+    }
+
+    @Test
+    fun everyNewLetterCanBeWrittenFromMemoryByHand() {
+        val rnd = Random(4)
+        val never = all.filter { c ->
+            val check = MemoryCheck(c.strokes, others(c))
+            (0 until 4).none { write(check, handwritten(c.strokes, rnd)) == MemoryCheck.Result.MATCH }
+        }.map { it.letter }
+        assertEquals(emptyList<String>(), never)
+    }
+
+    @Test
+    fun aToZFromMemoryIsStillAcceptedAsBefore() {
+        val rnd = Random(4)
+        val english = TraceCards.english
+        val never = english.filter { c ->
+            val check = MemoryCheck(c.strokes, english.filter { it.letter != c.letter }.map { it.strokes })
+            (0 until 3).none { write(check, handwritten(c.strokes, rnd)) == MemoryCheck.Result.MATCH }
+        }.map { it.letter }
+        assertEquals(emptyList<String>(), never)
+    }
+
+    @Test
+    fun hindiIsJudgedAgainstItsLookAlikesOnly() {
+        TraceCards.loadLetters { asset.readText() }
+        val gha = TraceCards.hindi.single { it.letter == "घ" }
+        val dha = TraceCards.hindi.single { it.letter == "ध" }
+        assertEquals(listOf(dha.strokes), TraceCards.neighbours(gha))
+        assertTrue(TraceCards.neighbours(TraceCards.hindi.single { it.letter == "अ" }).isEmpty())
     }
 
     // ---- nothing that worked before changes

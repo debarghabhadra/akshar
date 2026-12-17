@@ -237,5 +237,8 @@ class LetterTraceTest {
         assertEquals(0.07f, StrokeFollower.BAND, 0f)
         val screen = java.io.File("src/main/java/com/aksharlens/ui/practise/trace/LetterTraceScreen.kt").readText()
         assertTrue("the grey guide is still drawn at full width", "drawPolyline(it.points.map(::map), track, tw)" in screen)
+        // The same thin ink once the letter is done: nothing redraws it bolder.
+        assertTrue("filled.forEach { drawPolyline(it.map(::map), fill, tw * TraceInk.TRACING) }" in screen)
+        assertFalse("if (done || roundCheer != null) tw else" in screen)
     }
 }
