@@ -156,6 +156,58 @@ class LensPipelineTest {
     }
 
     @Test
+    fun newPageDropsTheOldPageAndReadsAgain() {
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        assertTrue(p.onOcrResult(page, pageFrame(), asked))
+        p.setLocked(true, asked + 10)
+        p.newPage(asked + 20)
+        assertNull("old words are gone", p.state.page)
+        assertNull(p.referencePage)
+        assertNull(p.state.activeLine)
+        assertNull(p.state.focusedWord)
+        assertFalse("New page also unlocks", p.state.pageLocked)
+        assertEquals(LensStatus.LOOKING_FOR_PAGE, p.state.status)
+        // Reads again once the new page is still.
+        val again = feed(p, asked + 53, asked + 1_500) { pageFrame(seed = 7) }
+        assertNotNull(again)
+        p.onOcrStarted(again!!)
+        val next = page.copy(lines = page.lines.take(1))
+        assertTrue(p.onOcrResult(next, pageFrame(seed = 7), again + 100))
+        assertEquals(1, p.state.page!!.lines.size)
+        assertTrue("a new page gets a new id", p.state.page!!.pageId > 1)
+    }
+
+    @Test
+    fun aReadOfTheOldPageThatFinishesAfterNewPageIsDropped() {
+        val p = pipeline()
+        val asked = feed(p, 0, 1_000)!!
+        p.onOcrStarted(asked)
+        p.newPage(asked + 50)          // the child turns the page while the old read is running
+        assertFalse(p.onOcrResult(page, pageFrame(), asked + 400))
+        assertNull("the old page never comes back", p.state.page)
+        assertNotNull("and the new page is read", feed(p, asked + 433, asked + 2_000))
+    }
+
+    @Test
+    fun newPageForgetsTheFingerHighlight() {
+        val p = pipeline()
+        p.setPage(page)
+        var t = 0L
+        while (t <= 600) { p.onFinger(FingerTip(under(1), 1f, t), t); t += 33 }
+        assertNotNull(p.state.focusedWord)
+        p.newPage(t)
+        assertNull(p.state.focusedWord)
+        assertNull(p.state.activeLine)
+        // A finger on the empty view points at nothing and never starts a dwell.
+        var event: DwellEvent? = null
+        while (t <= 3_000) { p.onFinger(FingerTip(under(1), 1f, t), t)?.let { event = it }; t += 33 }
+        assertNull(event)
+        assertNull(p.state.focusedWord)
+    }
+
+    @Test
     fun smallShiftMovesTheBoxes() {
         val p = pipeline()
         val asked = feed(p, 0, 1_000)!!

@@ -68,7 +68,6 @@ import com.aksharlens.data.settings.AppLanguage
 import com.aksharlens.data.settings.GuideStore
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.ButtonStyle
-import com.aksharlens.ui.components.LocalAppLanguage
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
@@ -95,8 +94,9 @@ fun Modifier.guideTarget(key: String): Modifier = composed {
  * Wraps a feature screen: shows its guide the first time (unless guides are off), lets the TopBar
  * "?" replay it, and lets controls register as spotlight targets. No timers, no auto-advance.
  *
- * [onGuideShown] runs with true when the guide opens and false when it closes (Live Lens uses it
- * to switch to the practice page and back).
+ * [onGuideShown] runs with true when the guide opens and false when it closes.
+ * [autoShow] false means the guide never opens by itself, only from the "?" (Live Lens, which
+ * goes straight to the camera).
  * [floatingHelp] draws a "?" itself, for screens without the shared TopBar (Live Lens).
  */
 @Composable
@@ -104,13 +104,14 @@ fun GuidedScreen(
     graph: AppGraph,
     feature: GuideFeature,
     floatingHelp: Boolean = false,
+    autoShow: Boolean = true,
     onGuideShown: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val store = remember { GuideStore.get(graph.app) }
     var showing by remember { mutableStateOf(false) }
     LaunchedEffect(feature) {
-        if (store.shouldAutoShow(feature.name)) {
+        if (autoShow && store.shouldAutoShow(feature.name)) {
             DevLog.i("ui", "guide ${feature.name} (first time)")
             showing = true
             onGuideShown(true)
@@ -179,14 +180,8 @@ private fun FeatureGuideOverlay(
     var step by remember(visible) { mutableIntStateOf(0) }
     val steps = feature.steps
     val current = steps[step.coerceIn(0, steps.lastIndex)]
-    val appLang = LocalAppLanguage.current
 
-    // Ollie reads each step once, when it appears. Never repeats on its own.
-    LaunchedEffect(visible, step) {
-        if (!visible) return@LaunchedEffect
-        val (text, lang) = GuideSpeech.line(current.say, appLang)
-        graph.speaker.speak(text, lang)
-    }
+    // The guides are silent: Ollie's card shows each step, but nothing is read aloud.
 
     AnimatedVisibility(
         visible = visible,
