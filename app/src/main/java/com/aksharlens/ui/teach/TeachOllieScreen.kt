@@ -60,17 +60,27 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
-/** Words Ollie asks about: the child's own tricky Hindi words first, then a few friendly ones. */
+/** Words Ollie asks about: the child's own tricky words in that language first, then a few friendly ones. */
 object TeachWords {
     val FALLBACK = listOf("किताब", "पानी", "मछली", "घर")
+    val FALLBACK_ENGLISH = listOf("book", "water", "fish", "house")
 
-    fun pick(tricky: List<String>): List<String> =
-        (tricky.filter { w -> w.any { it in 'ऀ'..'ॿ' } } + FALLBACK).distinct().take(5)
+    fun pick(tricky: List<String>, lang: Lang = Lang.HINDI): List<String> {
+        val hindi = { w: String -> w.any { it in 'ऀ'..'ॿ' } }
+        return if (lang == Lang.HINDI) {
+            (tricky.filter(hindi) + FALLBACK).distinct().take(5)
+        } else {
+            (tricky.filter { w -> !hindi(w) && w.all { it.isLetter() } } + FALLBACK_ENGLISH).distinct().take(5)
+        }
+    }
 
-    /** Child-safe mapping: anything but MATCHED is "let's listen once more together". */
+    /**
+     * Child-safe mapping. MATCHED and CLOSE (one sound off, e.g. a young voice) both count as
+     * "learned"; anything else is "let's listen once more together".
+     */
     fun reply(outcome: ReadAloudOutcome?): Say = when (outcome) {
         null -> ChildCopy.teachAsk
-        ReadAloudOutcome.MATCHED -> ChildCopy.teachLearned
+        ReadAloudOutcome.MATCHED, ReadAloudOutcome.CLOSE -> ChildCopy.teachLearned
         ReadAloudOutcome.UNAVAILABLE -> ChildCopy.teachNoMic
         else -> ChildCopy.listenAgain
     }
@@ -84,8 +94,10 @@ object TeachWords {
 @Composable
 fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
-    val words = TeachWords.pick(profile?.trickyWords.orEmpty())
-    var index by remember { mutableIntStateOf(0) }
+    val appLang = com.aksharlens.ui.components.LocalAppLanguage.current
+    var lang by remember { mutableStateOf(if (appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH) Lang.ENGLISH else Lang.HINDI) }
+    val words = TeachWords.pick(profile?.trickyWords.orEmpty(), lang)
+    var index by remember(lang) { mutableIntStateOf(0) }
     val wordText = words[index % words.size]
     val word = remember(wordText) { graph.wordDecoder.decode(wordText) }
     var outcome by remember(wordText) { mutableStateOf<ReadAloudOutcome?>(null) }
@@ -93,19 +105,22 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     com.aksharlens.ui.practise.CountPracticeTime()
-    val micReady = graph.readAloudChecker.isAvailable(Lang.HINDI)
+    val micReady = remember(lang) { graph.readAloudChecker.isAvailable(lang) }
 
     fun listen() {
         listening = true
         scope.launch {
-            val result = graph.readAloudChecker.check(word.original, word.lang)
+            // Ollie must not hear himself: stop any hint or syllable that is still playing.
+            graph.speaker.stop()
+            kotlinx.coroutines.delay(200)
+            val result = graph.readAloudChecker.check(word.original, lang, maxListenMs = 6_000)
             outcome = result
             listening = false
-            val kind = if (result == ReadAloudOutcome.MATCHED) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
+            val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
             graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
             if (result != ReadAloudOutcome.UNAVAILABLE && result != ReadAloudOutcome.NOTHING_HEARD) {
                 com.aksharlens.data.progress.SkillMemory.get(context).let { m ->
-                    com.aksharlens.data.progress.Signals.readAloud(word.original, word.lang, result == ReadAloudOutcome.MATCHED).forEach { m.record(it.id, it.outcome, it.detail) }
+                    com.aksharlens.data.progress.Signals.readAloud(word.original, word.lang, result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE).forEach { m.record(it.id, it.outcome, it.detail) }
                 }
             }
         }
@@ -117,7 +132,15 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar("Teach Ollie", onBack)
-            OfflineBadge(text = "Offline Mic")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OfflineBadge(text = "Offline Mic")
+                com.aksharlens.ui.components.ChoiceChip("हिंदी", lang == Lang.HINDI, {
+                    graph.readAloudChecker.cancel(); listening = false; outcome = null; lang = Lang.HINDI
+                }, style = AksharType.BodyHindi)
+                com.aksharlens.ui.components.ChoiceChip("English", lang == Lang.ENGLISH, {
+                    graph.readAloudChecker.cancel(); listening = false; outcome = null; lang = Lang.ENGLISH
+                })
+            }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
@@ -144,7 +167,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 AksharButton(
-                    if (outcome == ReadAloudOutcome.MATCHED) "Next Word" else "Skip Word",
+                    if (outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE) "Next Word" else "Skip Word",
                     { graph.readAloudChecker.cancel(); listening = false; index++ },
                     Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext,
                 )

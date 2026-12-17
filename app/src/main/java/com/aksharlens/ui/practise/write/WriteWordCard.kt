@@ -52,6 +52,7 @@ import com.aksharlens.data.progress.Signals
 import com.aksharlens.data.progress.WordCheck
 import com.aksharlens.data.progress.WritingCheck
 import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.FlexSquare
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.PillBadge
@@ -71,7 +72,7 @@ data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals:
  * a mistake. No timers: the child moves on with "Next letter".
  */
 @Composable
-fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone: (WriteResult) -> Unit) {
+fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier, onDone: (WriteResult) -> Unit) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val view = LocalView.current
@@ -141,7 +142,8 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
         hear()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
+    // [modifier] must give a bounded height (the pad shrinks to fit so the buttons stay on screen).
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Write what you hear", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
         Box(
             Modifier.size(64.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
@@ -229,8 +231,9 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
         } else {
             val unit = units.getOrNull(boxes.size)
             // The writing pad for the current box.
-            Box(
-                Modifier.fillMaxWidth(0.8f).aspectRatio(1f).clip(Shapes.Md)
+            FlexSquare(
+                0.8f,
+                Modifier.clip(Shapes.Md)
                     .background(AksharColors.Surface)
                     .border(2.dp, AksharColors.SurfaceBorder, Shapes.Md)
                     .semantics { contentDescription = "Writing pad, box ${boxes.size + 1} of ${units.size}" }
@@ -251,7 +254,6 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
                             redraw++
                         }
                     },
-                contentAlignment = Alignment.Center,
             ) {
                 if (easier && boxes.isEmpty() && unit != null) {
                     Text(unit, style = if (hindi) AksharType.DisplayReading.copy(fontSize = 120.sp, lineHeight = 140.sp) else AksharType.TraceLetter, color = AksharColors.SurfaceBorder)
@@ -269,13 +271,16 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, on
                     if (boxes.size >= units.size) finish()
                 }, Modifier.weight(1f))
             }
-            if (boxes.isNotEmpty()) {
-                AksharButton("Back one letter", {
-                    current.clear()
-                    current.addAll(boxes.removeAt(boxes.lastIndex))
-                }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+            // One row, always the same height, so the pad does not jump after the first letter.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                if (boxes.isNotEmpty()) {
+                    AksharButton("Back one letter", {
+                        current.clear()
+                        current.addAll(boxes.removeAt(boxes.lastIndex))
+                    }, Modifier.weight(1f), ButtonStyle.Outlined)
+                }
+                AksharButton("Skip for now", { onDone(WriteResult(Outcome.HELPED, null, emptyList())) }, Modifier.weight(1f), ButtonStyle.Outlined)
             }
-            AksharButton("Skip for now", { onDone(WriteResult(Outcome.HELPED, null, emptyList())) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
         }
     }
 }
