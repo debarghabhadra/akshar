@@ -244,4 +244,37 @@ class StrictTraceTest {
         assertTrue(runCatching { HindiStrokes.parse("{not json") }.isFailure)
         assertEquals("\u0917 \"x\"", MiniJson.parse("\"\\u0917 \\\"x\\\"\""))
     }
+
+    @Test
+    fun strayInkBeforeAStrokeStartsIsForgottenWhenTheFingerComesBack() {
+        // Stroke 2 starts where stroke 1 ends (like द्व). The finger finishes stroke 1 and slides
+        // on past it, lifts, then traces stroke 2 cleanly from its start: that must count.
+        val strokes = listOf(
+            StrokeGuide(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.5f, 0.5f))),
+            StrokeGuide(listOf(GuidePoint(0.5f, 0.5f), GuidePoint(0.5f, 0.85f))),
+        )
+        val f = StrokeFollower(strokes)
+        f.down(0.2f, 0.5f)
+        densify(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.68f, 0.5f))).drop(1).forEach { f.move(it.x, it.y) }
+        f.up()
+        assertEquals(1, f.strokeIndex)
+        assertEquals(0f, f.progress)
+        trace(f, strokes.drop(1))
+        assertTrue(f.isComplete)
+    }
+
+    @Test
+    fun inkOnAStartedStrokeStillCountsAfterALift() {
+        // The fix above only forgets ink while nothing of the stroke is done: a child who lifts
+        // halfway and comes back still has the whole stroke checked, so wandering still clears.
+        val strokes = listOf(StrokeGuide(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.8f, 0.5f))))
+        val f = StrokeFollower(strokes)
+        f.down(0.2f, 0.5f)
+        densify(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.4f, 0.5f))).drop(1).forEach { f.move(it.x, it.y) }
+        f.up()
+        val kept = f.progress
+        assertTrue(kept > 0f)
+        f.down(0.4f, 0.5f)
+        assertEquals(kept, f.progress)
+    }
 }
