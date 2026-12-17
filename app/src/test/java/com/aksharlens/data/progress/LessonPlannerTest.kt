@@ -138,6 +138,22 @@ class LessonPlannerTest {
     }
 
     @Test
+    fun theWordWithAGapNeverShowsTheAnswerElsewhere() {
+        val words = WordSource(emptyMap(), listOf("dad", "दीदी", "पानी"))
+        assertTrue(words.forLookalike(bd, "d") != "dad")
+        repeat(30) { seed -> assertTrue(words.forLookalike(bd, "d", kotlin.random.Random(seed)) != "dad") }
+        assertEquals(listOf("पानी"), words.withMatra("ि|ी"))
+        for ((a, b) in Lookalikes.pairs) {
+            val lang = Lookalikes.langOf(a)
+            val id = SkillId(SkillKind.LOOKALIKE, Lookalikes.pairKey(a, b), lang)
+            for (letter in listOf(a, b)) {
+                val w = WordSource(emptyMap(), emptyList()).forLookalike(id, letter) ?: continue
+                assertEquals("$letter appears once in $w", w.indexOf(letter), w.lastIndexOf(letter))
+            }
+        }
+    }
+
+    @Test
     fun rhymeStepHasExactlyOneRhymingChoice() {
         val rhyme = SkillId(SkillKind.RHYME, "rhyme", Lang.ENGLISH)
         repeat(20) { seed ->
