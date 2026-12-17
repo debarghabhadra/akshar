@@ -25,6 +25,17 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
                 val (pts, aspect) = Ink.normalise(Ink.resample(strokes))
                 return Template(pts, aspect, personal, Ink.normalisedLength(strokes))
             }
+            /**
+             * The shape plus copies leaning right and left, as children's letters often do.
+             * Measured on wobbly a–z: more letters read, and b/d, p/q swaps are still caught.
+             */
+            fun withSlants(strokes: List<List<Pt>>): List<Template> = SLANTS.map { k ->
+                fromStrokes(if (k == 0f) strokes else strokes.map { s -> s.map { Pt(it.x - (it.y - 0.5f) * k, it.y) } })
+            }
+
+            /** Horizontal lean per unit of height: upright, right, left. */
+            val SLANTS = listOf(0f, 0.2f, -0.15f)
+
             fun fromPoints(points: List<Pt>, length: Float = Float.NaN): Template {
                 val (pts, aspect) = Ink.normalise(points)
                 return Template(pts, aspect, length = length)
