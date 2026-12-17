@@ -36,6 +36,7 @@ Owner: Track B (branch `track-b`). Updated with every push. Tasks and acceptance
 | B6 | `AndroidTtsSpeaker` | ✅ code · 🔒 phone | `language/speech/AndroidTtsSpeaker.kt`, `SpeechLogic.kt`, `LanguageModule` | `SpeechLogicTest`: best offline voice, never a network voice, en-IN → en-GB → en-US fallback, parts plan with gaps, block → sayable text, repeat guard. Real speech needs the phone. |
 | B7 | Voice check helper | ✅ | `language/speech/VoiceCheck.kt` | `VoiceCheck.report(speaker)`, `allReady`, `openVoiceSettings(context)` (TTS settings → engine install screen). Builds; needs a phone to tap through. |
 | B8 | Read-aloud check (stretch) | ✅ code · 🔒 phone | `language/readaloud/OfflineReadAloudChecker.kt`, `ReadAloudMatcher.kt`, `LanguageModule` | On-device recogniser only (Android 12+). `ReadAloudMatcherTest`: exact / in a sentence / split words → MATCHED; nukta, ँ≈ं, ZWJ, case, punctuation ignored; near misses → CLOSE; silence → NOTHING_HEARD; errors never "wrong". |
+| B9 | Natural built-in voices | ✅ code · 🔒 phone | `language/speech/NeuralSpeaker.kt`, `NeuralSpeechLogic.kt`, `LanguageModule`, `docs/VOICES.md` | `NeuralSpeechLogicTest`: silence trimmed to 20 ms lead-in and 60 ms tail, edge fades, loudness capped, exact syllable gaps, every language and rate has a speed, build and app agree on the espeak-ng files. Real speech needs the phone. |
 
 ## Build log
 
