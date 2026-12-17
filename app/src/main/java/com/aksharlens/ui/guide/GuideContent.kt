@@ -65,7 +65,7 @@ enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = f
         listOf(
             GuideStep(Say("I don't know this word yet. Can you teach me?", "मुझे यह शब्द नहीं आता। क्या तुम सिखाओगे?")),
             GuideStep(Say("Tap the mic and say the word to me.", "माइक छुओ और मुझे शब्द बोलकर सुनाओ।"), target = TARGET_MIC),
-            GuideStep(Say("Not sure? Tap Hear Hint and we'll say it together.", "पक्का नहीं? \"Hear Hint\" छुओ, साथ में बोलेंगे।"), target = "Hear Hint"),
+            GuideStep(Say("Not sure? Tap Hear Hint and we'll say it together.", "पक्का नहीं? \"सुनो\" छुओ, साथ में बोलेंगे।"), target = "Hear Hint"),
         ),
     ),
     PARENT(

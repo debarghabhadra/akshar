@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +86,21 @@ object TeachWords {
         ReadAloudOutcome.UNAVAILABLE -> ChildCopy.teachNoMic
         else -> ChildCopy.listenAgain
     }
+
+    /**
+     * A button's label in the family's language: Hindi only when they chose Hindi alone, so a
+     * Hindi-only child is never asked to find an English word ("सुनो" matches Ollie's own line).
+     */
+    fun label(say: Say, appLang: com.aksharlens.data.settings.AppLanguage): String =
+        com.aksharlens.ui.components.bilingualLines(say.en, say.hi, appLang).first
+
+    /**
+     * Whether a listen is saved (reading event + skill memory). Only real tries count: a missing
+     * microphone or speech model (UNAVAILABLE) or silence (NOTHING_HEARD) says nothing about the
+     * child's reading, so it must not show up as a "retry" on the parent pages.
+     */
+    fun recordsAttempt(outcome: ReadAloudOutcome): Boolean =
+        outcome != ReadAloudOutcome.UNAVAILABLE && outcome != ReadAloudOutcome.NOTHING_HEARD
 }
 
 /**
@@ -107,8 +123,6 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
     com.aksharlens.ui.practise.CountPracticeTime()
     val micReady = remember(lang) { graph.readAloudChecker.isAvailable(lang) }
-    // Leaving the screen ends a listen at once, so the mic is never left open.
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
 
     var listenGen by remember { mutableIntStateOf(0) }
     fun listen() {
@@ -123,15 +137,17 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
             if (gen != listenGen) return@launch // language or word changed mid-listen: drop the old result
             outcome = result
             listening = false
-            val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
-            graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
-            if (result != ReadAloudOutcome.UNAVAILABLE && result != ReadAloudOutcome.NOTHING_HEARD) {
+            if (TeachWords.recordsAttempt(result)) {
+                val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
+                graph.profileRepository.recordReadingEvent(ReadingEvent(word.original, word.lang, kind, graph.clock.nowMs()))
                 com.aksharlens.data.progress.SkillMemory.get(context).let { m ->
                     com.aksharlens.data.progress.Signals.readAloud(word.original, word.lang, result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE).forEach { m.record(it.id, it.outcome, it.detail) }
                 }
             }
         }
     }
+    // Leaving the screen (Back, or the app closing it) stops a listen at once: the mic is released.
+    DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
     }
@@ -166,7 +182,8 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                AksharButton("Hear Hint", { graph.speaker.speak(word.original, word.lang) }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.AutoMirrored.Filled.VolumeUp)
+                // The guide's spotlight finds this button by its English name in every language.
+                AksharButton(TeachWords.label(ChildCopy.teachHearHint, appLang), { graph.speaker.speak(word.original, word.lang) }, Modifier.weight(1f).guideTarget("Hear Hint"), ButtonStyle.Outlined, Icons.AutoMirrored.Filled.VolumeUp)
                 if (micReady) {
                     MicButton(enabled = !listening) {
                         val has = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -174,7 +191,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 AksharButton(
-                    if (outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE) "Next Word" else "Skip Word",
+                    TeachWords.label(if (outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE) ChildCopy.teachNextWord else ChildCopy.teachSkipWord, appLang),
                     { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ },
                     Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext,
                 )
