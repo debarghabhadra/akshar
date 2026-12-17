@@ -38,6 +38,7 @@ import com.aksharlens.lens.gaze.GazeSweepAnalyzer
 import com.aksharlens.lens.gaze.ReadingRhythm
 import com.aksharlens.lens.ui.CameraPermissionGate
 import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.PinnedActionsColumn
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.ButtonStyle
@@ -134,11 +135,36 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     }
 
     AksharScreen {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        // Buttons pinned at the bottom; only the reading lines scroll if they are long.
+        PinnedActionsColumn(
+            top = { TopBar("Silent Reading Check", onBack) },
+            actions = {
+                when (phase) {
+                    Phase.INTRO -> AksharButton("Let's start", {
+                        left.clear(); right.clear(); tries = 0
+                        phase = Phase.LOOK_LEFT
+                    }, Modifier.fillMaxWidth(), ButtonStyle.Teal, icon = Icons.Filled.Visibility)
+                    Phase.READING -> AksharButton("I've finished", {
+                        rhythm = analyzer?.result()
+                        rhythm?.let {
+                            DevLog.i("ui", "silent reading: lines=${it.linesFollowed} reReads=${it.reReads} pauses=${it.longPauses} tracked=${"%.2f".format(it.trackedFraction)}")
+                            val m = com.aksharlens.data.progress.SkillMemory.get(context)
+                            com.aksharlens.data.progress.Signals.silentReading(
+                                if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
+                                lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
+                            ).forEach { s -> m.record(s.id, s.outcome, s.detail) }
+                        }
+                        phase = Phase.DONE
+                    }, Modifier.fillMaxWidth())
+                    Phase.DONE -> {
+                        AksharButton("Read again", { phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("For grown-ups", { phase = Phase.GATE }, Modifier.fillMaxWidth(), ButtonStyle.OutlinedAmber, icon = Icons.Filled.Lock)
+                    }
+                    Phase.SUMMARY -> AksharButton("Done", { phase = Phase.DONE }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                    else -> Unit
+                }
+            },
         ) {
-            TopBar("Silent Reading Check", onBack)
             PillBadge("Camera Processed On-Device • Not Saved", icon = Icons.Filled.Lock)
             when (status) {
                 GazeStatus.TRACKING -> PillBadge("Eyes tracked comfortably", icon = Icons.Filled.CheckCircle, container = AksharColors.PrimarySoft, content = AksharColors.SageGreen)
@@ -159,10 +185,6 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         "Hold the phone at arm's length, in good light. First, look at Ollie when he moves.",
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
                     )
-                    AksharButton("Let's start", {
-                        left.clear(); right.clear(); tries = 0
-                        phase = Phase.LOOK_LEFT
-                    }, Modifier.fillMaxWidth(), ButtonStyle.Teal, icon = Icons.Filled.Visibility)
                 }
                 Phase.LOOK_LEFT, Phase.LOOK_RIGHT -> {
                     Text("Look at Ollie", style = AksharType.TitleMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -183,25 +205,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     )
-                    AksharButton("I've finished", {
-                        rhythm = analyzer?.result()
-                        rhythm?.let {
-                            DevLog.i("ui", "silent reading: lines=${it.linesFollowed} reReads=${it.reReads} pauses=${it.longPauses} tracked=${"%.2f".format(it.trackedFraction)}")
-                            val m = com.aksharlens.data.progress.SkillMemory.get(context)
-                            com.aksharlens.data.progress.Signals.silentReading(
-                                if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
-                                lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
-                            ).forEach { s -> m.record(s.id, s.outcome, s.detail) }
-                        }
-                        phase = Phase.DONE
-                    }, Modifier.fillMaxWidth())
                 }
-                Phase.DONE -> {
-                    OllieSays("Lovely quiet reading!")
-                    AksharButton("Read again", { phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
-                    AksharButton("For grown-ups", { phase = Phase.GATE }, Modifier.fillMaxWidth(), ButtonStyle.OutlinedAmber, icon = Icons.Filled.Lock)
-                }
-                Phase.SUMMARY -> ParentSummary(rhythm, lines.size, onDone = { phase = Phase.DONE })
+                Phase.DONE -> OllieSays("Lovely quiet reading!")
+                Phase.SUMMARY -> ParentSummary(rhythm, lines.size)
                 Phase.GATE -> Unit
             }
         }
@@ -209,7 +215,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, onDone: () -> Unit) {
+private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int) {
     AksharCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Silent reading summary", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
@@ -231,5 +237,4 @@ private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, onDone: ()
             )
         }
     }
-    AksharButton("Done", onDone, Modifier.fillMaxWidth(), ButtonStyle.Teal)
 }

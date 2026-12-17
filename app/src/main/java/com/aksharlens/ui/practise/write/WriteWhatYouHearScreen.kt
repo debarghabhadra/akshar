@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,7 +51,8 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
 
     AksharScreen {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            // No page scroll: the writing pad shrinks so every button stays on screen.
+            Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -83,7 +82,7 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
                     StepProgress(index / words.size.toFloat(), Modifier.fillMaxWidth())
                     val (word, lang) = words[index]
                     androidx.compose.runtime.key(round, index) {
-                        WriteWordCard(graph, word, lang, easier = false) { r ->
+                        WriteWordCard(graph, word, lang, easier = false, modifier = Modifier.weight(1f)) { r ->
                             memory.recordAll(r.signals)
                             index++
                         }
