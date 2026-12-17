@@ -3,6 +3,7 @@ package com.aksharlens.language
 import android.app.Application
 import com.aksharlens.core.contracts.AksharaSplitter
 import com.aksharlens.core.contracts.EnglishSyllableSplitter
+import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.contracts.ReadAloudChecker
 import com.aksharlens.core.contracts.Speaker
 import com.aksharlens.core.contracts.WordDecoder
@@ -26,6 +27,17 @@ object LanguageModule {
     fun aksharaSplitter(): AksharaSplitter = DevanagariAksharaSplitter()
     fun syllableSplitter(): EnglishSyllableSplitter = HeuristicEnglishSyllableSplitter()
     fun wordDecoder(): WordDecoder = MatraWordDecoder(aksharaSplitter(), syllableSplitter())
-    fun speaker(app: Application): Speaker = NeuralSpeaker(app, fallbackFactory = { AndroidTtsSpeaker(app, wordDecoder()) })
+    fun speaker(app: Application): Speaker = NeuralSpeaker(
+        app,
+        fallbackFactory = { AndroidTtsSpeaker(app, wordDecoder()) },
+        loadOrder = voiceOrder(com.aksharlens.data.settings.LocalSettings.get(app).appLanguage.value?.langs),
+    )
+
+    /**
+     * English-only families hear English first; everyone else keeps Hindi first, as before.
+     * (The family's choice is read once at start, from the grown-up settings.)
+     */
+    fun voiceOrder(chosen: Set<Lang>?): List<Lang> =
+        if (chosen == setOf(Lang.ENGLISH)) listOf(Lang.ENGLISH, Lang.HINDI) else listOf(Lang.HINDI, Lang.ENGLISH)
     fun readAloudChecker(app: Application): ReadAloudChecker = VoskReadAloudChecker(app)
 }

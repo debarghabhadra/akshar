@@ -20,6 +20,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,18 +49,27 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
     private val models = ConcurrentHashMap<Lang, CompletableDeferred<Model?>>()
     /** One listen at a time: a second tap (or a language switch) ends the first listen cleanly. */
     private val micLock = Mutex()
-    /** Token of the listen in progress; [cancel] and a newer listen bump it. */
-    private val listenToken = AtomicInteger(0)
+    /** Each listen holds a ticket; a newer listen or [cancel] makes every earlier ticket stale. */
+    private val tickets = ListenTickets()
+
+    /** Read once: whether the models were packed into this APK (prepareVoskAssets at build time). */
+    private val modelsPacked: Boolean by lazy {
+        VoskAssets.packed(runCatching { app.assets.list("vosk") }.getOrNull())
+            .also { if (!it) DevLog.w(TAG, "speech models not in this APK (assets/vosk/files.txt missing); mic hidden") }
+    }
 
     init {
         runCatching { LibVosk.setLogLevel(LogLevel.WARNINGS) }
     }
 
     /**
-     * Always true: the models are part of the app. Also starts unpacking and loading that
-     * language's model in the background (once), so the first tap on the mic is quick.
+     * True when the speech models were packed into this APK. Also starts unpacking and loading
+     * that language's model in the background (once), so the first tap on the mic is quick.
+     * False (and nothing is loaded) when the APK was built without them, so Teach Ollie hides
+     * the mic instead of offering one that can never hear.
      */
     override fun isAvailable(lang: Lang): Boolean {
+        if (!modelsPacked) return false
         model(lang)
         return true
     }
@@ -103,14 +115,17 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             DevLog.i(TAG, "read-aloud: no mic permission")
             return ReadAloudOutcome.UNAVAILABLE
         }
-        val token = listenToken.incrementAndGet() // ends any listen still running
+        if (!modelsPacked) return ReadAloudOutcome.UNAVAILABLE
+        val ticket = tickets.take() // ends any listen still running
         return micLock.withLock {
-            if (listenToken.get() != token) return@withLock ReadAloudOutcome.NOTHING_HEARD
+            if (!tickets.isCurrent(ticket)) return@withLock ReadAloudOutcome.NOTHING_HEARD
             withContext(Dispatchers.IO) {
                 // The mic can be busy for a moment (e.g. right after another app or listen): try twice.
-                val outcome = listen(model(lang), expected, lang, maxListenMs, token)
-                    ?: run { delay(400); listen(model(lang), expected, lang, maxListenMs, token) }
+                val outcome = listen(model(lang), expected, lang, maxListenMs, ticket)
+                    ?: run { delay(400); listen(model(lang), expected, lang, maxListenMs, ticket) }
                     ?: ReadAloudOutcome.UNAVAILABLE
+                // Leaving the screen cancels the caller: stop here, never report a result.
+                ensureActive()
                 DevLog.i(TAG, "read-aloud \"$expected\" -> $outcome")
                 outcome
             }
@@ -130,7 +145,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
         expected: String,
         lang: Lang,
         maxListenMs: Long,
-        token: Int,
+        ticket: Int,
     ): ReadAloudOutcome? {
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) return null
@@ -154,7 +169,10 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             val start = SystemClock.uptimeMillis()
             var readyAt = -1L
             var errors = 0
-            while (listenToken.get() == token) {
+            // Stops when cancel() is called, a newer listen starts, or the caller's coroutine is
+            // cancelled (the screen was left), so the mic never stays on after Teach Ollie closes.
+            val job = currentCoroutineContext()
+            while (tickets.isCurrent(ticket) && job.isActive) {
                 val now = SystemClock.uptimeMillis()
                 // Listen for maxListenMs, and always at least 2.5 s after the model is ready.
                 val until = if (readyAt < 0) start + HARD_CAP_MS else maxOf(start + maxListenMs, readyAt + 2_500)
@@ -194,7 +212,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                     if (heard.isNotEmpty()) break // the child said something and stopped
                 }
             }
-            if (listenToken.get() != token) return ReadAloudOutcome.NOTHING_HEARD
+            if (!tickets.isCurrent(ticket)) return ReadAloudOutcome.NOTHING_HEARD
             if (free == null) {
                 // Model never became ready within the cap.
                 DevLog.i(TAG, "read-aloud: model not ready in time")
@@ -208,11 +226,12 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             free?.close()
             limited?.close()
         }
+        if (!tickets.isCurrent(ticket) || !currentCoroutineContext().isActive) return ReadAloudOutcome.NOTHING_HEARD
         return VoskJson.combine(target, heard, limitedHeard, lang, voiced = voice.voiced())
     }
 
     override fun cancel() {
-        listenToken.incrementAndGet()
+        tickets.cancel()
     }
 
     companion object {
@@ -223,6 +242,22 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
         private const val MODEL_VERSION = "hi-0.22_en-in-0.4"
         fun dirName(lang: Lang) = if (lang == Lang.HINDI) "hi" else "en"
     }
+}
+
+/**
+ * Listen tickets: a listen is current until a newer listen starts or [cancel] is called. Taking a
+ * ticket ends every earlier listen, and nothing brings a cancelled listen back to life.
+ */
+class ListenTickets {
+    private val generation = AtomicInteger()
+    fun take(): Int = generation.incrementAndGet()
+    fun isCurrent(ticket: Int): Boolean = generation.get() == ticket
+    fun cancel() { generation.incrementAndGet() }
+}
+
+/** Whether the Vosk models were packed into the APK: assets/vosk/files.txt lists them. */
+object VoskAssets {
+    fun packed(voskFolder: Array<String>?): Boolean = voskFolder?.contains("files.txt") == true
 }
 
 /**

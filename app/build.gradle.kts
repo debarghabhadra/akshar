@@ -209,6 +209,16 @@ android {
             isMinifyEnabled = false
             signingConfig = if (teamKey != null) signingConfigs.getByName("team") else signingConfigs.getByName("debug")
         }
+        // Opt-in smaller APK (assembleSlim): the release build with R8 removing unused code and
+        // resources. debug and release are unchanged. Test it on the phone before using it for
+        // a demo; app/proguard-slim.pro keeps every library that is reached from native code.
+        create("slim") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-slim.pro")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
