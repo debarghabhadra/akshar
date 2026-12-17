@@ -66,11 +66,12 @@ class LetterTraceTest {
 
     @Test
     fun aFingerAFewMillimetresOffStillCounts() {
-        // Wiggle room for shaky hands: 10 % of the box to the side still follows the letter.
+        // Wiggle room for shaky hands: 4 % of the box to the side still follows the letter
+        // (the band is strict now, about 7 %, so scribbling does not fill the letter).
         listOf("b", "d", "s", "m", "e", "g").forEach { l ->
             val strokes = TracePaths.forLetter(l)
             val f = StrokeFollower(strokes)
-            traceAll(f, strokes, offset = 0.10f)
+            traceAll(f, strokes, offset = 0.04f)
             assertTrue("$l with a sideways finger", f.isComplete)
         }
     }
@@ -84,12 +85,12 @@ class LetterTraceTest {
             strokes.forEach { st ->
                 val pts = densify(st.points)
                 val upTo = if (pts.size > 10) (pts.size * 0.88f).toInt() else pts.size // lifts a little early
-                fun wob(p: GuidePoint) = GuidePoint(p.x + 0.08f * kotlin.math.sin(k * 0.7f), p.y + 0.06f * kotlin.math.cos(k * 0.5f)).also { k++ }
+                fun wob(p: GuidePoint) = GuidePoint(p.x + 0.03f * kotlin.math.sin(k * 0.7f), p.y + 0.025f * kotlin.math.cos(k * 0.5f)).also { k++ }
                 f.down(wob(pts[0]).x, wob(pts[0]).y)
                 pts.take(upTo).drop(1).forEach { val w = wob(it); f.move(w.x, w.y) }
                 f.up()
             }
-            assertTrue("$c wobbly", f.isComplete)
+            assertTrue("$c wobbly (stroke ${f.strokeIndex}, progress ${f.progress}, retries ${f.retries})", f.isComplete)
         }
     }
 
@@ -179,7 +180,7 @@ class LetterTraceTest {
 
     @Test
     fun englishOnlyAndOnlyMixUpsGetALookalike() {
-        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH), TraceSet.entries.toList())
+        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH, TraceSet.HINDI), TraceSet.entries.toList())
         assertEquals(26, TraceCards.english.size)
         assertEquals(listOf("b", "d", "p", "q", "m", "w", "n", "u"), TraceCards.mixedUp.map { it.letter })
         TraceCards.mixedUp.forEach { c ->
