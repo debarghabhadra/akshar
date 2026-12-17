@@ -30,12 +30,33 @@ class VoskJsonTest {
     }
 
     @Test fun bothModelsAreBundled() {
-        val list = File("src/main/assets/vosk/files.txt").readLines()
+        // Unpacked at build time by prepareVoskAssets (app/build.gradle.kts), which runs before tests.
+        val assets = "build/generated/voskAssets"
+        val list = File("$assets/vosk/files.txt").readLines()
         for (lang in listOf("hi", "en")) {
             for (f in listOf("am/final.mdl", "graph/HCLr.fst", "graph/Gr.fst", "conf/model.conf", "ivector/final.ie")) {
                 assertTrue("$lang/$f", "vosk/$lang/$f" in list)
-                assertTrue(File("src/main/assets/vosk/$lang/$f").length() > 0)
+                assertTrue(File("$assets/vosk/$lang/$f").length() > 0)
             }
         }
+    }
+
+    @Test fun wordOnlyRecogniserNeedsAVoice() {
+        // Hum or a tap on the table: the word-only recogniser may still "hear" the word.
+        assertEquals(ReadAloudOutcome.NOTHING_HEARD, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI, voiced = false))
+        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI, voiced = true))
+        // The free recogniser's own words still count without the voice gate.
+        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("book", listOf("book"), "", Lang.ENGLISH, voiced = false))
+    }
+
+    @Test fun voiceActivityIgnoresSteadyRoomNoise() {
+        val room = VoiceActivity().apply { repeat(40) { addLevel(300.0) } }
+        assertEquals(false, room.voiced())
+        val silence = VoiceActivity().apply { repeat(40) { addLevel(20.0) } }
+        assertEquals(false, silence.voiced())
+        val child = VoiceActivity().apply { repeat(30) { addLevel(150.0) }; repeat(6) { addLevel(1_500.0) } }
+        assertTrue(child.voiced())
+        val click = VoiceActivity().apply { repeat(30) { addLevel(150.0) }; addLevel(5_000.0) }
+        assertEquals(false, click.voiced())
     }
 }

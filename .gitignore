@@ -14,3 +14,8 @@
 
 # Built-in voices, fetched at build time (app/build.gradle.kts, docs/VOICES.md)
 /.voices/
+
+# Release signing (plan task 38): never commit the team key
+keystore.properties
+*.jks
+*.keystore
