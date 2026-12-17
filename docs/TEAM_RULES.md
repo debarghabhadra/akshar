@@ -5,7 +5,7 @@ Akshar: an **offline** Android app that helps Indian children (6–10) with dysl
 Docs: `docs/PRD.md` (what), `docs/ARCHITECTURE.md` (how), `docs/TASKS.md` (who does what), `docs/TIMELINE.md`, `docs/TESTING.md`, `docs/RISKS.md`, `docs/DESIGN_CHANGES.md`, `docs/DEMO.md`, `docs/PITCH.md`. Design source of truth: `docs/design/design.md` + `docs/design/stitch/*.html`.
 
 ## Stack
-Kotlin 2.2 · Jetpack Compose (Material 3) · CameraX 1.4 · ML Kit Text Recognition v2 (**bundled** Latin + Devanagari) · MediaPipe Hand Landmarker (`assets/models/hand_landmarker.task`) · Android TextToSpeech (hi-IN, en-IN) · Room 2.7 (KSP) · ZXing core (QR) · minSdk 26, target 35 · single `:app` module, package `com.aksharlens`. Versions: `gradle/libs.versions.toml` (integrator only).
+Kotlin 2.2 · Jetpack Compose (Material 3) · CameraX 1.4 · ML Kit Text Recognition v2 (**bundled** Latin + Devanagari) · MediaPipe Hand Landmarker (`assets/models/hand_landmarker.task`) · built-in Piper voices on sherpa-onnx (en, hi; Android TextToSpeech as fallback; `docs/VOICES.md`) · Room 2.7 (KSP) · ZXing core (QR) · minSdk 26, target 35 · single `:app` module, package `com.aksharlens`. Versions: `gradle/libs.versions.toml` (integrator only).
 
 ## Package ownership — only edit packages you own
 

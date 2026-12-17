@@ -11,3 +11,6 @@
 *.apk
 *.aab
 .kotlin/
+
+# Built-in voices, fetched at build time (app/build.gradle.kts, docs/VOICES.md)
+/.voices/
