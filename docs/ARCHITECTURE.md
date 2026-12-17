@@ -78,7 +78,7 @@ LiveLensScreen: WordDecoder.decode(word.text) ─► DecodedWord ─► MatraBre
 | ML Kit OCR | ML Kit's executor (Task API) → `Dispatchers.Default` | At most one OCR in flight; frame copied to Bitmap once |
 | Page tracking | `Dispatchers.Default` | Skip frames if busy |
 | Dwell + locator | `Dispatchers.Default`, single-threaded flow | Pure functions, unit-tested |
-| TTS | Android TTS service | `speak()` returns immediately |
+| TTS | Built-in Piper voices on sherpa-onnx, one voice thread (`NeuralSpeaker`); Android TTS only as fallback | `speak()` returns immediately |
 | Room | Room's IO executor (suspend DAO) | |
 
 Backpressure: `STRATEGY_KEEP_ONLY_LATEST` + "drop if busy" flags. Target: overlay ≥ 15 fps, hand ≥ 15 fps, OCR ≤ 1 s once per page.
@@ -90,8 +90,8 @@ Backpressure: `STRATEGY_KEEP_ONLY_LATEST` + "drop if busy" flags. Target: overla
 | MediaPipe `hand_landmarker.task` (float16) | `app/src/main/assets/models/` (committed, uncompressed) | **7.8 MB** (7,819,105 bytes, sha256 `fbc2a300…`) | A |
 | ML Kit Text Recognition v2 **Latin** | bundled AAR `com.google.mlkit:text-recognition:16.0.1` | ~4 MB per ABI *(verify with APK Analyzer)* | A |
 | ML Kit Text Recognition v2 **Devanagari** | bundled AAR `com.google.mlkit:text-recognition-devanagari:16.0.1` | ~4–6 MB per ABI *(verify)* | A |
-| Android TTS voices hi-IN / en-IN | **On the phone** (Google TTS). Must be pre-downloaded before demo — see RISKS | 0 in APK | B |
-| Offline speech recognition (stretch) | On the phone (Google offline speech pack) | 0 in APK | B |
+| Piper voices en_US-lessac-medium, hi_IN-rohan-medium (int8) + sherpa-onnx | Fetched at build time with SHA-256 checks into `assets/tts/` (docs/VOICES.md) | about 38 MB in the APK (two models, espeak-ng data, engine) | B |
+| Vosk small Hindi + Indian English models (Teach Ollie) | `assets/vosk/` (not in git: download and add before building, see README) | about 134 MB unpacked | B |
 | Fonts: Lexend (variable), Noto Sans Devanagari (variable) | `res/font/` | 0.17 MB + 0.64 MB | C |
 
 Bundled (not Play-services "unbundled") ML Kit models are used on purpose so the app works on first launch in airplane mode.

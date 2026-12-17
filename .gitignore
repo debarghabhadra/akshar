@@ -14,3 +14,6 @@
 
 # Built-in voices, fetched at build time (app/build.gradle.kts, docs/VOICES.md)
 /.voices/
+
+# Teach Ollie speech models (about 134 MB): added by hand before building, never committed (README)
+/app/src/main/assets/vosk/
