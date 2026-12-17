@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -102,9 +104,11 @@ private const val MEMORY = 2
 @Composable
 fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // Hindi letters come from Stroke Studio's export; the set shows only when the file has letters.
+    // Hindi letters come from Stroke Studio's export when it is bundled, otherwise from
+    // assets/trace/letters.json (with the matras and capitals). A set shows only when it has letters.
     val sets = remember {
         TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
+        TraceCards.loadLetters { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
         TraceCards.availableSets()
     }
     var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
@@ -152,6 +156,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         val coverage = if (completed) 1f else (round + follower.coverage) / rounds
         val signals = Signals.trace(card.letter, card.lang, completed, hints + follower.retries, replays, offSamples / total.toFloat(), coverage)
         lastOutcome = signals.first().outcome
+        // Only curriculum letters go into the skill memory (a–z and the Hindi letters). Capitals,
+        // matra syllables and other juktakhor are traced for practice only, so lessons never pick them.
+        if (!TraceCards.feedsSkillMemory(card)) return
         // In a lesson, tag the try so the lesson chooser can credit tracing when it helped.
         memory.recordAll(if (lesson != null) signals.map { it.copy(activity = com.aksharlens.data.progress.Activity.TRACE) } else signals)
     }
@@ -246,7 +253,8 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             TopBar("Letter Trace", onBack) {
                 Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Up to five sets: the row scrolls sideways on narrow phones.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 sets.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
             }
             LetterStrip(session, cardIndex, stars) { i ->

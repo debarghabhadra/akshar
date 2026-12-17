@@ -180,7 +180,7 @@ class LetterTraceTest {
 
     @Test
     fun englishOnlyAndOnlyMixUpsGetALookalike() {
-        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH, TraceSet.HINDI), TraceSet.entries.toList())
+        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH, TraceSet.CAPITALS, TraceSet.HINDI, TraceSet.MATRAS), TraceSet.entries.toList())
         assertEquals(26, TraceCards.english.size)
         assertEquals(listOf("b", "d", "p", "q", "m", "w", "n", "u"), TraceCards.mixedUp.map { it.letter })
         TraceCards.mixedUp.forEach { c ->
