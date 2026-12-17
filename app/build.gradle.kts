@@ -76,6 +76,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.zxing.core)
+    // Offline speech recognition for Teach Ollie (Hindi + English models bundled in assets/vosk).
+    implementation(libs.vosk.android)
 
     implementation(libs.kotlinx.coroutines.android)
 
