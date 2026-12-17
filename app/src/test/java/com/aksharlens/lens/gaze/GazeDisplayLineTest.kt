@@ -153,6 +153,50 @@ class GazeDisplayLineTest {
         assertFalse(r.copy(longPauses = 3).smooth(5, paragraphs = 2))
     }
 
+    /** Reads [n] lines, each from [from] to [to] (calibrated x), y flat; returns samples. */
+    private fun lines(n: Int, from: Float, to: Float, t0: Long = 0L): List<GazeSample> {
+        val out = ArrayList<GazeSample>()
+        var t = t0
+        repeat(n) { for (i in 0..40) { out += s(t, from + (to - from) * i / 40f, 0.5f); t += 48 } }
+        return out
+    }
+
+    @Test
+    fun highlightMovesWhenTheEyesMoveLessThanDuringCalibration() {
+        // rae on the S24: the eyes reached the next line but the highlight stayed. Here each line
+        // only spans 0.1..0.45 of the calibrated width, so the counted sweep never fires.
+        val a = GazeSweepAnalyzer(twoLook, lineTexts = lines)
+        val trace = lines(3, 0.1f, 0.45f)
+        val seen = mutableListOf<Int>()
+        trace.forEach { a.add(it); seen += a.displayLine }
+        assertEquals(0, a.currentLine) // the old check alone stays on the first line
+        assertEquals(2, a.displayLine)
+        // Each move happens within a few samples of the jump back (41 samples per line).
+        assertTrue(seen.indexOf(1) in 41..44)
+        assertTrue(seen.indexOf(2) in 82..85)
+    }
+
+    @Test
+    fun shortLinesMoveTheHighlightWhenTheirEndIsKnown() {
+        val trace = lines(2, 0.02f, 0.2f)
+        val known = GazeSweepAnalyzer(twoLook, lineTexts = lines, lineEnds = listOf(0.22f, 0.22f, 0.22f))
+        val unknown = GazeSweepAnalyzer(twoLook, lineTexts = lines)
+        trace.forEach { known.add(it); unknown.add(it) }
+        assertEquals(1, known.displayLine)
+        assertEquals(0, unknown.displayLine) // too little travel for a full-width line
+    }
+
+    @Test
+    fun lookingBackAFewWordsDoesNotMoveTheHighlight() {
+        val a = GazeSweepAnalyzer(twoLook, lineTexts = lines)
+        var t = 0L
+        for (i in 0..30) { a.add(s(t, 0.02f + 0.6f * i / 30f, 0.5f)); t += 48 }
+        repeat(8) { a.add(s(t, 0.32f, 0.5f)); t += 48 } // back 0.3, then on again
+        for (i in 0..20) { a.add(s(t, 0.62f + 0.36f * i / 20f, 0.5f)); t += 48 }
+        assertEquals(0, a.displayLine)
+        assertEquals(1, a.result().reReads)
+    }
+
     @Test
     fun timingReportsOncePerSecond() {
         val g = GazeTiming()
