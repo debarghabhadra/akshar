@@ -46,6 +46,7 @@ object ChildCopy {
     val teachHearHint = Say("Hear Hint", "सुनो")
     val teachNextWord = Say("Next Word", "अगला शब्द")
     val teachSkipWord = Say("Skip Word", "आगे बढ़ो")
+    val teachExample = Say("For example", "जैसे")
 
     // Pitch screens
     val comingSoon = Say("Coming soon", "जल्द आ रहा है")
@@ -53,7 +54,7 @@ object ChildCopy {
     /** Every child-facing line, for the copy check. */
     val all: List<Say> get() = listOf(
         meetOllie, askName, standTip, homeHello, quickCheckHello, takeYourTime, niceListening, listenAgain,
-        allDone, teachAsk, teachListening, teachLearned, teachNoMic, teachHearHint, teachNextWord, teachSkipWord, comingSoon, chooseLanguage,
+        allDone, teachAsk, teachListening, teachLearned, teachNoMic, teachHearHint, teachNextWord, teachSkipWord, teachExample, comingSoon, chooseLanguage,
     ) + roundIntro.values + promptHindi.values.map { Say(it) }
 }
 
