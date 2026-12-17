@@ -86,7 +86,7 @@ fun TodayCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .heightIn(min = 96.dp)
             .clip(Shapes.Lg)
             .background(AksharColors.Primary)
-            .clickable(onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(Spacing.CardPaddingLg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),

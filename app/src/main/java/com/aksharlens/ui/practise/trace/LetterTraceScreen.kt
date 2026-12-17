@@ -42,6 +42,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -71,6 +73,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
+import com.aksharlens.ui.guide.guideTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -98,6 +101,12 @@ private const val MEMORY = 2
 
 @Composable
 fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Hindi letters come from Stroke Studio's export; the set shows only when the file has letters.
+    val sets = remember {
+        TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
+        TraceCards.availableSets()
+    }
     var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
     val sessions = remember { mutableMapOf<TraceSet, TraceSession>() }
     val session = if (lesson != null) remember(lesson.card) { TraceSession(listOf(lesson.card)) }
@@ -109,18 +118,18 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     // A child who needed help last time gets the two easier rounds only.
     val rounds = if (lesson?.easier == true) 2 else 3
 
-    val context = LocalContext.current
     val view = LocalView.current
+    val chime = rememberStrokeChime()
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()
 
     var done by remember(key) { mutableStateOf(session.isDone(cardIndex)) }
     var round by remember(key) { mutableIntStateOf(if (done) rounds - 1 else GUIDED) }
     var attempt by remember(key) { mutableIntStateOf(0) }
-    val follower = remember(key, round, attempt) {
-        if (round == MEMORY) StrokeFollower(card.strokes, tolerance = 0.17f, startRadius = 0.2f)
-        else StrokeFollower(card.strokes)
-    }
+    val follower = remember(key, round, attempt) { StrokeFollower(card.strokes, tolerances = card.tolerances) }
+    // From memory: the child writes the whole letter freely; $P judges it against the other letters.
+    val memoryCheck = remember(card) { MemoryCheck(card.strokes, TraceCards.neighbours(card)) }
+    val memInk = remember(key, round, attempt) { mutableListOf<List<GuidePoint>>() }
     var strokeNow by remember(follower) { mutableIntStateOf(0) }
     var roundCheer by remember(key) { mutableStateOf<String?>(null) }
     var hint by remember(key) { mutableStateOf<String?>(null) }
@@ -141,7 +150,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         recorded = true
         val total = (onSamples + offSamples).coerceAtLeast(1)
         val coverage = if (completed) 1f else (round + follower.coverage) / rounds
-        val signals = Signals.trace(card.letter, card.lang, completed, hints, replays, offSamples / total.toFloat(), coverage)
+        val signals = Signals.trace(card.letter, card.lang, completed, hints + follower.retries, replays, offSamples / total.toFloat(), coverage)
         lastOutcome = signals.first().outcome
         // In a lesson, tag the try so the lesson chooser can credit tracing when it helped.
         memory.recordAll(if (lesson != null) signals.map { it.copy(activity = com.aksharlens.data.progress.Activity.TRACE) } else signals)
@@ -183,6 +192,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         follower.reset()
         strokeNow = 0
         live.clear()
+        memInk.clear()
         speak()
         if (reduced) {
             if (round == MEMORY) showDot = true
@@ -237,7 +247,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TraceSet.entries.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
+                sets.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
             }
             LetterStrip(session, cardIndex, stars) { i ->
                 session.goTo(i)
@@ -280,14 +290,53 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                         val side = min(size.width, size.height).toFloat()
                         val ox = (size.width - side) / 2f
                         val oy = (size.height - side) / 2f
+                        if (round == MEMORY) {
+                            // Free writing: keep the ink, check the whole letter after each lift.
+                            val stroke = mutableListOf<Offset>(down.position)
+                            live.clear(); live += down.position
+                            down.consume()
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val change = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                stroke += change.position; live += change.position
+                                onSamples++
+                                change.consume()
+                                redraw++
+                            }
+                            live.clear()
+                            memInk += stroke.map { GuidePoint((it.x - ox) / side, (it.y - oy) / side) }
+                            when (memoryCheck.check(memInk)) {
+                                MemoryCheck.Result.MATCH -> { chime(); roundDone() }
+                                MemoryCheck.Result.TRY_AGAIN -> {
+                                    offSamples += 5
+                                    hints++
+                                    memInk.clear()
+                                    hint = "Let's write it again together. Tap Show me to watch first."
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                                MemoryCheck.Result.KEEP_GOING -> Unit
+                            }
+                            redraw++
+                            return@awaitEachGesture
+                        }
                         var anyOn = false
                         fun handle(fb: StrokeFollower.Feedback) {
                             if (fb.onPath) { onSamples++; anyOn = true } else offSamples++
                             if (fb.tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (fb.scribble || fb.shapeMiss) {
+                                // Never "wrong": the line clears gently and Ollie offers to go again.
+                                hint = "Let's try that line again together."
+                                showDot = true
+                                DevLog.i("ui", "trace ${card.letter}: line cleared (${if (fb.scribble) "ink off the line" else "shape"})")
+                                live.clear()
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
                             if (fb.strokeDone) {
                                 strokeNow = follower.strokeIndex
                                 hint = null
-                                if (!fb.letterDone) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                chime()
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             }
                             if (fb.letterDone) roundDone()
                             redraw++
@@ -301,14 +350,17 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                             val change = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             live += change.position
-                            handle(follower.move((change.position.x - ox) / side, (change.position.y - oy) / side))
+                            val fb = follower.move((change.position.x - ox) / side, (change.position.y - oy) / side)
+                            handle(fb)
                             change.consume()
                             if (follower.isComplete) break
+                            // A cleared line waits for the finger to come back to the dot.
+                            if (fb.scribble || fb.shapeMiss) { follower.up(); break }
                         }
                         follower.up().let { if (it.strokeDone) handle(it) }
                         live.clear()
                         redraw++
-                        if (!anyOn && !follower.isComplete) {
+                        if (!anyOn && !follower.isComplete && hint == null) {
                             if (hint == null) hints++
                             hint = "Let's start at the green dot together."
                             showDot = true
@@ -325,26 +377,58 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             val start = AksharColors.SageGreen
             val dot = AksharColors.Surface
             val liveColor = AksharColors.TextSecondary.copy(alpha = 0.4f)
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.guideTarget(com.aksharlens.ui.guide.TARGET_TRACE_CANVAS).fillMaxSize()) {
                 check(redraw >= 0) // read so the canvas redraws on each finger sample
                 val side = min(size.width, size.height)
                 val ox = (size.width - side) / 2f
                 val oy = (size.height - side) / 2f
                 fun map(p: GuidePoint) = Offset(ox + p.x * side, oy + p.y * side)
-                val tw = side * 0.11f
+                // Hindi letters are drawn from their exact printed outline (Stroke Studio).
+                val outline = if (card.outline.isNotEmpty()) outlinePath(card.outline, ::map) else null
+                val tw = side * (card.strokeWidth?.coerceIn(0.05f, 0.14f) ?: 0.11f)
 
-                drawNotebookLines(ox, oy, side, lineSoft, lineMain)
+                when (val l = card.lines) {
+                    TraceLines.Notebook -> drawNotebookLines(ox, oy, side, lineSoft, lineMain)
+                    is TraceLines.Hindi -> drawHindiLines(ox, oy, side, l, lineSoft, lineMain)
+                }
 
                 val showTrack = round != MEMORY || done || roundCheer != null
-                if (showTrack) card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw) }
+                if (showTrack) {
+                    if (outline != null) drawPath(outline, track)
+                    else card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw) }
+                }
 
-                // What the child has filled so far.
+                // What the child has filled so far, snapped to clean ink.
                 val filled = if (done || roundCheer != null) card.strokes.map { it.points }
                 else card.strokes.mapIndexedNotNull { i, st ->
                     val f = follower.fractionOf(i)
                     if (f > 0f) TraceDemo.prefix(st.points, f) else null
                 }
-                filled.forEach { drawPolyline(it.map(::map), fill, tw) }
+                val pieces = card.pieces
+                if (outline != null && (done || roundCheer != null)) {
+                    // A finished letter fills its whole printed shape, tails and all.
+                    drawPath(outline, fill)
+                } else if (outline != null && pieces.size == card.strokes.size && pieces.all { it.isNotEmpty() }) {
+                    // Each stroke owns its exact piece of the printed letter: a finished stroke fills
+                    // its whole piece, the current one fills its piece as far as the finger has come.
+                    card.strokes.forEachIndexed { i, st ->
+                        val f = follower.fractionOf(i)
+                        if (f >= 1f) outlinePath(pieces[i], ::map).let { pp ->
+                            drawPath(pp, fill)
+                            drawPath(pp, fill, style = Stroke(width = 1.dp.toPx())) // hides seams between pieces
+                        }
+                        else if (f > 0f) clipPath(outlinePath(pieces[i], ::map)) {
+                            drawPolyline(TraceDemo.prefix(st.points, f).map(::map), fill, tw * 3f)
+                        }
+                    }
+                } else if (outline != null) {
+                    // Wide ink, clipped to the letter, so the fill takes the exact printed shape.
+                    clipPath(outline) { filled.forEach { drawPolyline(it.map(::map), fill, tw * 2.2f) } }
+                } else filled.forEach { drawPolyline(it.map(::map), fill, tw) }
+                // From memory: the child's own writing stays on the page until it is checked.
+                if (round == MEMORY && !done && roundCheer == null) {
+                    memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * 0.6f) }
+                }
 
                 if (fullDemoOn) {
                     TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw) }
@@ -549,4 +633,25 @@ private fun DrawScope.drawArrowHead(pts: List<Offset>, color: Color, width: Floa
     val a = 11.dp.toPx()
     drawLine(color, head, head - u * a + n * (a * 0.6f), strokeWidth = width, cap = StrokeCap.Round)
     drawLine(color, head, head - u * a - n * (a * 0.6f), strokeWidth = width, cap = StrokeCap.Round)
+}
+
+/** The printed letter as one path (rings, even-odd fill). */
+private fun outlinePath(rings: List<List<GuidePoint>>, map: (GuidePoint) -> Offset): Path = Path().apply {
+    fillType = PathFillType.EvenOdd
+    rings.forEach { ring ->
+        val first = map(ring[0])
+        moveTo(first.x, first.y)
+        for (k in 1 until ring.size) map(ring[k]).let { lineTo(it.x, it.y) }
+        close()
+    }
+}
+
+/** Hindi lines: the headline (shirorekha) solid and soft, the base line a little stronger. */
+private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: TraceLines.Hindi, soft: Color, main: Color) {
+    val x0 = ox + side * 0.06f
+    val x1 = ox + side * 0.94f
+    val w = 1.5.dp.toPx()
+    drawLine(soft, Offset(x0, oy + l.headline * side), Offset(x1, oy + l.headline * side), strokeWidth = w,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
+    drawLine(main, Offset(x0, oy + l.base * side), Offset(x1, oy + l.base * side), strokeWidth = w * 1.3f)
 }
