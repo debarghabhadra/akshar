@@ -139,7 +139,11 @@ object TraceCards {
     fun neighbours(card: TraceCard): List<List<StrokeGuide>> =
         when {
             card in capitals -> capitals
-            card.lang == Lang.HINDI -> hindi + matras
+            // Hindi: judged against its look-alike letters only (घ/ध, ब/व, …). Against all 90 Hindi
+            // shapes some letters could never be accepted from memory.
+            card.lang == Lang.HINDI -> (hindi + matras).filter { o ->
+                com.aksharlens.data.progress.Lookalikes.map[card.letter] == o.letter || com.aksharlens.data.progress.Lookalikes.map[o.letter] == card.letter
+            }
             else -> english
         }.filter { it.letter != card.letter }.map { it.strokes }
 
