@@ -136,12 +136,16 @@ object Signals {
         return out.values.toList()
     }
 
-    /** Silent Reading Check result; nothing is recorded without enough tracking data. */
-    fun silentReading(lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean): List<Signal> {
+    /**
+     * Silent Reading Check result; nothing is recorded without enough tracking data.
+     * [paragraphs]: a rest between paragraphs is normal, so each extra paragraph allows one more long pause.
+     */
+    fun silentReading(lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean, paragraphs: Int = 1): List<Signal> {
         if (!enoughData) return emptyList()
+        val extra = paragraphs.coerceAtLeast(1) - 1
         val outcome = when {
-            reReads <= 1 && longPauses == 0 && linesFollowed >= expectedLines -> Outcome.EASY
-            reReads <= expectedLines && longPauses <= 1 -> Outcome.OK
+            reReads <= 1 && longPauses <= extra && linesFollowed >= expectedLines -> Outcome.EASY
+            reReads <= expectedLines && longPauses <= 1 + extra -> Outcome.OK
             reReads <= expectedLines * 2 -> Outcome.HELPED
             else -> Outcome.STRUGGLED
         }
