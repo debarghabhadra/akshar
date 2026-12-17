@@ -176,7 +176,7 @@ private fun ColumnScope.StepView(graph: AppGraph, step: LessonStep, key: Int, on
             )
             is LessonStep.Rhyme -> PickOne(
                 graph, "Which one sounds like ${step.word}?", say = "${step.word} and ${step.target} rhyme.", target = step.target, options = step.options,
-                lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Tap each word to hear it. Listen to the end of the word." else null,
+                lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Listen to the end of the word. Tap the speaker to hear it again." else null,
                 hear = step.word, onDone = onDone,
             )
             is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)

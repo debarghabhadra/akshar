@@ -348,10 +348,19 @@ class WordSource(skills: Map<SkillId, SkillState>, bookWords: List<String>) {
 
     fun startingWith(letter: String, lang: Lang): List<String> = fitting(lang) { GradeWords.firstLetter(it, lang) == letter }
 
-    fun withMatra(pair: String): List<String> = fitting(Lang.HINDI) { GradeWords.matraSlot(it, pair) != null }
+    /**
+     * Words with a syllable of [pair] that can be left out. The left-out syllable (in either
+     * spelling) must not appear again in the word: in दीदी the second दी would give the answer away.
+     */
+    fun withMatra(pair: String): List<String> = fitting(Lang.HINDI) { w ->
+        val (at, c) = GradeWords.matraSlot(w, pair) ?: return@fitting false
+        val rest = w.substring(0, at) + w.substring(at + 2)
+        pair.split('|').none { m -> (c + m) in rest }
+    }
 
     /**
      * A word with [letter] in it but not its look-alike partner, so the gap has one clear answer.
+     * The letter appears only once, so the rest of the word never shows it ("dad" would read "_ad").
      * In Hindi the letter must stand alone, not be half of a conjunct (वर्षा has ष joined to र).
      */
     fun forLookalike(id: SkillId, letter: String, rnd: Random? = null): String? {
@@ -359,7 +368,7 @@ class WordSource(skills: Map<SkillId, SkillState>, bookWords: List<String>) {
         val other = id.key.split('|').firstOrNull { it != letter } ?: return null
         val pool = fitting(id.lang) { w ->
             val at = w.indexOf(letter)
-            at >= 0 && other !in w && (id.lang == Lang.ENGLISH || (w.getOrNull(at + letter.length) != '्' && w.getOrNull(at - 1) != '्'))
+            at >= 0 && at == w.lastIndexOf(letter) && other !in w && (id.lang == Lang.ENGLISH || (w.getOrNull(at + letter.length) != '्' && w.getOrNull(at - 1) != '्'))
         }
         if (pool.isEmpty()) return null
         return if (rnd == null) pool.first() else pool[rnd.nextInt(pool.size)]
