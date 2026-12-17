@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,9 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
         scope.launch { graph.profileRepository.observeChild().first()?.let { graph.profileRepository.saveChild(it.copy(languages = l.langs)) } }
     }
     var taps by remember { mutableIntStateOf(0) }
+    val guides = remember { com.aksharlens.data.settings.GuideStore.get(context) }
+    val guidesOn by guides.enabled.collectAsState()
+    var guidesReset by remember { mutableStateOf(false) }
 
     AksharScreen {
         Column(
@@ -83,6 +88,23 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                         DevLog.i("ui", "demo safe mode $it")
                     },
                 )
+            }
+
+            SectionLabel("Guides")
+            AksharCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow(
+                        title = "Show guides",
+                        detail = "Ollie shows how each feature works the first time it opens. The ? button always shows it again.",
+                        checked = guidesOn,
+                        onChange = { guides.setEnabled(it); DevLog.i("ui", "guides $it") },
+                    )
+                    NavRow(
+                        if (guidesReset) "Guides will show again" else "Reset all guides",
+                        Icons.Filled.Refresh,
+                        { guides.resetAll(); guidesReset = true; DevLog.i("ui", "guides reset") },
+                    )
+                }
             }
 
             SectionLabel("Voices (offline)")
