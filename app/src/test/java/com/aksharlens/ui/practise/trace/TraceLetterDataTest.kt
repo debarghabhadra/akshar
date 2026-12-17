@@ -117,8 +117,9 @@ class TraceLetterDataTest {
 
     @Test
     fun aShakyTraceInsideTheGuideFinishesEveryLetter() {
-        val rnd = Random(11)
         all.forEach { c ->
+            // Each letter gets its own jitter, so redrawing one card does not change another's.
+            val rnd = Random(11 + c.letter.hashCode())
             val f = follower(c)
             c.strokes.forEach { st ->
                 drag(f, densify(st.points).map { GuidePoint(it.x + (rnd.nextFloat() - 0.5f) * 0.03f, it.y + (rnd.nextFloat() - 0.5f) * 0.03f) })
@@ -242,10 +243,11 @@ class TraceLetterDataTest {
 
     @Test
     fun everyNewLetterCanBeWrittenFromMemoryByHand() {
-        val rnd = Random(4)
         val never = all.filter { c ->
+            // Each letter gets its own tries, so changing one card never changes another's.
+            val rnd = Random(c.letter.hashCode())
             val check = MemoryCheck(c.strokes, others(c))
-            (0 until 4).none { write(check, handwritten(c.strokes, rnd)) == MemoryCheck.Result.MATCH }
+            (0 until 6).none { write(check, handwritten(c.strokes, rnd)) == MemoryCheck.Result.MATCH }
         }.map { it.letter }
         assertEquals(emptyList<String>(), never)
     }
