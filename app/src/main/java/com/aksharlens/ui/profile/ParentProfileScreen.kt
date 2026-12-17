@@ -132,6 +132,7 @@ fun ParentProfileScreen(
                     scope.launch {
                         graph.profileRepository.deleteAll()
                         LocalSettings.get(context).clear()
+                        com.aksharlens.data.settings.GuideStore.get(context).clear()
                         com.aksharlens.data.progress.SkillMemory.get(context).clear()
                         com.aksharlens.ui.practise.write.WritingModels.clear(context)
                         graph.demoSafeMode.value = false
@@ -234,7 +235,7 @@ private fun QrCard(text: String) {
 /** Top of the profile: the one or two biggest support areas, and the way into the full Progress page. */
 @Composable
 private fun ProgressTeaser(report: com.aksharlens.data.progress.ParentReport, onOpen: () -> Unit) {
-    AksharCard(Modifier.fillMaxWidth().clip(Shapes.Lg).clickable(onClick = onOpen)) {
+    AksharCard(Modifier.fillMaxWidth().clip(Shapes.Lg).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Progress and support", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
             val lines = report.support.take(2).map { it.title }
