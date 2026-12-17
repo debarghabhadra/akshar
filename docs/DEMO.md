@@ -1,6 +1,6 @@
 # 3-minute live demo script
 
-**Setup (before going on stage):** demo phone fully charged, **airplane mode ON** (Wi-Fi and Bluetooth off), brightness 70 %, Do Not Disturb on, app already opened once, hi-IN + en-IN TTS voices installed and tested offline. Phone on the stand ~30 cm above the **demo Hindi textbook page** (open at the page with "वह किताब पढ़ रहा है।"). Clip lamp on. Screen mirrored to the projector (USB / scrcpy on the laptop, which is also offline). Second phone ready to scan the QR. Backup video queued on the laptop. Child profile "Aarav, 7" already created; one screening already played so the profile is not empty.
+**Setup (before going on stage):** demo phone fully charged, **airplane mode ON** (Wi-Fi and Bluetooth off), brightness 70 %, Do Not Disturb on, app already opened once (so the built-in voices and, if the APK includes them, the Teach Ollie speech models are unpacked), and one word spoken in each language to check the voices offline. Demo page recorded on this phone (hold Ollie on the lens screen with the demo page in view) so safe mode replays the real page. Phone on the stand ~30 cm above the **demo Hindi textbook page** (open at the page with "वह किताब पढ़ रहा है।"). Clip lamp on. Screen mirrored to the projector (USB / scrcpy on the laptop, which is also offline). Second phone ready to scan the QR. Backup video queued on the laptop. Child profile "Aarav, 7" already created; one screening already played so the profile is not empty.
 
 **Roles:** *Presenter* talks. *Driver* moves the finger (acts as the child). *Backup* watches the screen and calls "safe mode" if needed.
 
@@ -18,8 +18,8 @@
 | 2:55–3:00 | Back to Live Lens | — | "Akshar: his own book, his own language, his own phone. Thank you." |
 
 ## If something goes wrong
-- **Camera/overlay misbehaves (> 5 s):** Backup says "safe mode". Driver: long-press the "Akshar" title 2 s (or Parent → Settings → Demo safe mode). Presenter: "Here's a recording of the same page running on the same engine" — badge shows "Demo". Continue the script.
-- **No voice:** keep going; say "the voice is the phone's built-in offline voice". Tap the speaker button once more.
+- **Camera/overlay misbehaves (> 5 s):** Backup says "safe mode". Driver: Back → Parent → grown-up sum → Settings → Demo safe mode on → Live Lens. Presenter: "Here's a recording of the same page running on the same engine" — badge shows "Demo". Continue the script.
+- **No voice:** keep going; tap the speaker button once more. Ollie's voices are built into the app; if one cannot load, the app uses the phone's own voice (Developer mode shows `language.voices`).
 - **OCR wrong word:** tap Lock Page off and on (re-reads the page), or move on to the next word.
 - **App crash:** reopen (≤ 3 s). Twice → play the backup video from 0:30.
 
