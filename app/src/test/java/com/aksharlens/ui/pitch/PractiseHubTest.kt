@@ -33,4 +33,19 @@ class PractiseHubTest {
         assertTrue("fun MyStoryScreen(" in source)
         assertTrue("composable(Routes.MY_STORY)" in nav)
     }
+
+    @Test
+    fun everyComingSoonItemIsHidden() {
+        assertFalse(com.aksharlens.ui.components.ComingSoonItems.SHOW)
+        val ui = File("src/main/java/com/aksharlens/ui").walkTopDown().filter { it.extension == "kt" }.toList()
+        // Hub rows marked "coming soon" (the `true` flag) must sit behind the switch.
+        ui.flatMap { f -> f.readLines().filter { Regex("""HubRow\(.*,\s*true,""").containsMatchIn(it) } }
+            .forEach { assertTrue("hidden: $it", "SHOW" in it) }
+        // Export PDF only ever showed "Coming soon".
+        val profile = File("src/main/java/com/aksharlens/ui/profile/ParentProfileScreen.kt").readLines()
+        val pdf = profile.single { "\"Export PDF\"" in it }
+        assertTrue(pdf.trim().startsWith("if (ComingSoonItems.SHOW)"))
+        // Share Local QR, next to it, stays.
+        assertTrue(profile.any { "AksharButton(\"Share Local QR\"" in it && "SHOW" !in it })
+    }
 }
