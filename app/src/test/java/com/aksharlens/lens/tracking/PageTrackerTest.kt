@@ -8,6 +8,8 @@ import kotlin.random.Random
 /** TASKS A9: small shifts keep boxes aligned; big shifts and new pages are reported as lost. */
 class PageTrackerTest {
     private val w = 120
+    // Sub-pixel matching: an integer shift is measured to within a fraction of a pixel.
+    private val TOL = 0.3f / 120
     private val h = 160
 
     /** Smooth-ish random "print" texture, [dx]/[dy] pixels shifted (content moves right/down). */
@@ -39,16 +41,16 @@ class PageTrackerTest {
     fun stillPageHasNoShift() {
         val t = PageTracker().apply { setKeyframe(frame()) }
         val tr = tracked(t.track(frame()))
-        assertEquals(0f, tr.dx, 1e-6f)
-        assertEquals(0f, tr.dy, 1e-6f)
+        assertEquals(0f, tr.dx, TOL)
+        assertEquals(0f, tr.dy, TOL)
     }
 
     @Test
     fun smallShiftIsMeasured() {
         val t = PageTracker().apply { setKeyframe(frame()) }
         val tr = tracked(t.track(frame(dx = 3, dy = -2)))
-        assertEquals(3f / w, tr.dx, 1e-6f)
-        assertEquals(-2f / h, tr.dy, 1e-6f)
+        assertEquals(3f / w, tr.dx, TOL)
+        assertEquals(-2f / h, tr.dy, TOL)
     }
 
     @Test
@@ -56,8 +58,8 @@ class PageTrackerTest {
         val t = PageTracker().apply { setKeyframe(frame()) }
         var last = PageTransform.IDENTITY
         for (s in 1..15) last = tracked(t.track(frame(dx = s, dy = s / 2)))
-        assertEquals(15f / w, last.dx, 1e-6f)
-        assertEquals(7f / h, last.dy, 1e-6f)
+        assertEquals(15f / w, last.dx, TOL)
+        assertEquals(7f / h, last.dy, TOL)
     }
 
     @Test
@@ -65,8 +67,8 @@ class PageTrackerTest {
         val t = PageTracker().apply { setKeyframe(frame()) }
         // A "hand" covers the bottom-right third of the frame.
         val tr = tracked(t.track(frame(dx = 4, dy = 2) { x, y -> x > 70 && y > 90 }))
-        assertEquals(4f / w, tr.dx, 1e-6f)
-        assertEquals(2f / h, tr.dy, 1e-6f)
+        assertEquals(4f / w, tr.dx, TOL)
+        assertEquals(2f / h, tr.dy, TOL)
     }
 
     @Test

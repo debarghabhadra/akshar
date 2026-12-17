@@ -40,6 +40,6 @@ class LumaFrameTest {
         val t = PageTracker().apply { setKeyframe(photo.toneMatchedTo(page())) }
         val r = t.track(page(dx = 3))
         assertTrue("expected Tracked, got $r", r is PageTracker.Result.Tracked)
-        assertEquals(3f / w, (r as PageTracker.Result.Tracked).transform.dx, 1e-6f)
+        assertEquals(3f / w, (r as PageTracker.Result.Tracked).transform.dx, 0.3f / w)
     }
 }

@@ -15,5 +15,10 @@
 # Built-in voices, fetched at build time (app/build.gradle.kts, docs/VOICES.md)
 /.voices/
 
-# Teach Ollie speech models (about 134 MB): added by hand before building, never committed (README)
+# Teach Ollie speech models (about 134 MB) are unpacked at build time; never commit a hand copy
 /app/src/main/assets/vosk/
+
+# Release signing (plan task 38): never commit the team key
+keystore.properties
+*.jks
+*.keystore
