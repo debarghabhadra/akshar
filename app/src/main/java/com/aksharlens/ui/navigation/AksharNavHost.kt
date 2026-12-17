@@ -78,23 +78,16 @@ fun AksharNavHost(graph: AppGraph) {
                 onPractise = { nav.navigate(Routes.PRACTISE) },
                 onParent = { nav.navigate(Routes.PARENT_GATE) },
                 onToday = { nav.navigate(Routes.TODAY) },
+                onLetterTrace = { nav.navigate(Routes.LETTER_TRACE) },
+                onTeachOllie = { nav.navigate(Routes.TEACH_OLLIE) },
+                onWriteHear = { nav.navigate(Routes.WRITE_HEAR) },
             )
         }
         composable(Routes.LIVE_LENS) {
-            // The first-time guide runs on the demo page, so the child can practise pointing,
-            // then switches back to whatever was on before (plan task 36).
-            var demoBefore by remember { mutableStateOf<Boolean?>(null) }
-            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LIVE_LENS, floatingHelp = true, onGuideShown = { shown ->
-                if (shown) {
-                    if (demoBefore == null) demoBefore = graph.demoSafeMode.value
-                    graph.demoSafeMode.value = true
-                } else {
-                    demoBefore?.let { graph.demoSafeMode.value = it }
-                    demoBefore = null
-                }
-            }) { LiveLensScreen(graph = graph, onExit = back) }
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose { demoBefore?.let { graph.demoSafeMode.value = it } }
+            // Opens the camera straight away: no practice page and no guide on the first visit.
+            // The "?" still shows the tips over the camera; demo safe mode stays a grown-up setting.
+            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LIVE_LENS, floatingHelp = true, autoShow = false) {
+                LiveLensScreen(graph = graph, onExit = back)
             }
         }
         composable(Routes.QUICK_CHECK) {
