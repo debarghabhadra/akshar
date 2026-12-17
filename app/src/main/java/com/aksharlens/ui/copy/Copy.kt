@@ -64,7 +64,7 @@ object ParentCopy {
     const val GATE_HINT = "Grown-ups only. Type the answer."
     const val GATE_RETRY = "Let's try another one."
     const val PASSWORD_ENTER = "Type the grown-up password."
-    const val PASSWORD_SET = "Set a password for the grown-ups area. Keep it to yourself, so your child can't change settings."
+    const val PASSWORD_SET = "Grown-ups only: a parent should set this password, not the child. Keep it to yourself, so your child can't change settings."
     const val PASSWORD_LABEL = "Password"
     const val PASSWORD_AGAIN_LABEL = "Type it again"
     const val PASSWORD_OPEN = "Open"
