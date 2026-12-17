@@ -63,7 +63,7 @@ object ParentReportBuilder {
             AreaRow(kind, SkillRules.band(avg), list.size, week, list.map { SkillRules.trend(it) }.average() >= 0.2)
         }
 
-        val words = (trickyWords + all.filter { it.id.kind == SkillKind.WORD }.sortedByDescending { it.tries }.map { it.id.key }).distinct()
+        val words = WordKey.distinct(trickyWords + all.filter { it.id.kind == SkillKind.WORD }.sortedByDescending { it.tries }.map { it.id.key })
         val groups = words.groupBy { reasonFor(it) }.map { (r, w) -> WordGroup(r, w.take(8)) }.sortedBy { order.indexOf(it.reason) }
 
         return ParentReport(
