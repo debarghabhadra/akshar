@@ -77,6 +77,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data"); ap.add_argument("out"); ap.add_argument("zenodo", nargs="?")
     ap.add_argument("--epochs", type=int, default=12)
+    ap.add_argument("--resume", help="continue from this .keras model at a lower learning rate")
     a = ap.parse_args()
     d = np.load(a.data)
     keep = ~emnist_holdout_mask(d["emnist_train_y"])
@@ -88,12 +89,13 @@ def main():
         z = np.load(a.zenodo)
         zen = (z["train_X"], z["train_form"])
         zen_val = (z["val_X"], z["val_form"])
-    m = model(len(CLASSES))
-    m.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
+    m = tf.keras.models.load_model(a.resume) if a.resume else model(len(CLASSES))
+    if not a.resume:
+      m.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
               loss=["sparse_categorical_crossentropy", "sparse_categorical_crossentropy"],
               loss_weights=[1.0, 0.5],
               weighted_metrics=[["accuracy"], ["accuracy"]])
-    sched = lambda e: 1e-3 * (0.5 ** (e // 4))
+    sched = (lambda e: 2.5e-4 * (0.5 ** (e // 3))) if a.resume else (lambda e: 1e-3 * (0.5 ** (e // 4)))
     os.makedirs(a.out, exist_ok=True)
     for e in range(a.epochs):
         t = time.time()

@@ -66,6 +66,13 @@ pieces, could not be tested yet.
 
 Full numbers: `results_letters.json`, `results_bench.json`.
 
+### A longer training run did not help where it counts
+
+Six more epochs at a lower learning rate (`train.py --resume`) lifted single letters a little
+(English 93.7%, Hindi consonants 98.8%) but made English words worse (63.5% read exactly, 18.8%
+false alarms, 25% of mirrored letters caught) and Hindi mistake-finding slightly worse (88.8%).
+So `model/letters.tflite` stays the 8-epoch model.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
