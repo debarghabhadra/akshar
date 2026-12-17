@@ -123,6 +123,7 @@ object ShapeMatch {
  * of the same set? Pure Kotlin. Accepts a clear match only; the screen never says "wrong".
  */
 class MemoryCheck(target: List<StrokeGuide>, others: Collection<List<StrokeGuide>>) {
+    private val targetStrokes = target.map { it.points }.filter { it.isNotEmpty() }
     private val targetCloud = ShapeMatch.PDollar.cloud(target.map { it.points })
     private val otherClouds = others.filter { it.isNotEmpty() && it != target }.map { o -> ShapeMatch.PDollar.cloud(o.map { it.points }) }
     private val targetLength = target.sumOf { s -> s.points.zipWithNext { p, q -> hypot(q.x - p.x, q.y - p.y).toDouble() }.sum() }.toFloat()
@@ -141,8 +142,42 @@ class MemoryCheck(target: List<StrokeGuide>, others: Collection<List<StrokeGuide
         val cloud = ShapeMatch.PDollar.cloud(ink)
         val d = ShapeMatch.PDollar.distance(cloud, targetCloud)
         val closestOther = otherClouds.minOfOrNull { ShapeMatch.PDollar.distance(cloud, it) } ?: Float.MAX_VALUE
-        if (d <= ACCEPT && d < closestOther) return Result.MATCH
+        // Also every part of the letter must be written: A without its bar is not finished.
+        if (d <= ACCEPT && d < closestOther && coversEveryStroke(ink.filter { it.isNotEmpty() })) return Result.MATCH
         return if (len > targetLength * MAX_INK) Result.TRY_AGAIN else Result.KEEP_GOING
+    }
+
+    /**
+     * Every stroke of the letter has ink along it (both scaled to the same size): a letter with a
+     * part left out (A without its bar, अ without its line) is not finished.
+     */
+    fun coversEveryStroke(ink: List<List<GuidePoint>>): Boolean {
+        val t = fit(targetStrokes, targetStrokes)
+        val i = fit(ink, ink).flatMap { s -> if (s.size < 2) s else ShapeMatch.resample(s, max(2, (inkLength(listOf(s)) / 0.02f).toInt())) }
+        if (i.isEmpty()) return false
+        val tPts = t.map { s -> if (s.size < 2 || inkLength(listOf(s)) < 0.03f) listOf(s.first()) else ShapeMatch.resample(s, 12) }
+        // Each bit of ink counts for the stroke it is nearest to, so ink on one stroke never
+        // stands in for a stroke right next to it that was left out.
+        val owner = i.map { q -> tPts.indices.minBy { k -> tPts[k].minOf { p -> hypot(p.x - q.x, p.y - q.y) } } }
+        return tPts.indices.all { k ->
+            val mine = i.filterIndexed { n, _ -> owner[n] == k }
+            tPts[k].count { p -> mine.any { q -> hypot(p.x - q.x, p.y - q.y) <= COVER_NEAR } } >= tPts[k].size * COVER_SHARE
+        }
+    }
+
+    /** [strokes] moved and scaled so the bounding box of [frame] is centred with its long side 1. */
+    private fun fit(strokes: List<List<GuidePoint>>, frame: List<List<GuidePoint>>): List<List<GuidePoint>> {
+        val all = frame.flatten()
+        val cx = (all.minOf { it.x } + all.maxOf { it.x }) / 2f
+        val cy = (all.minOf { it.y } + all.maxOf { it.y }) / 2f
+        val size = sizeOf(frame)
+        return strokes.map { s -> s.map { GuidePoint((it.x - cx) / size, (it.y - cy) / size) } }
+    }
+
+    private fun sizeOf(strokes: List<List<GuidePoint>>): Float {
+        val all = strokes.flatten()
+        if (all.isEmpty()) return 1f
+        return max(max(all.maxOf { it.x } - all.minOf { it.x }, all.maxOf { it.y } - all.minOf { it.y }), 0.05f)
     }
 
     companion object {
@@ -152,5 +187,9 @@ class MemoryCheck(target: List<StrokeGuide>, others: Collection<List<StrokeGuide
         const val MIN_INK = 0.7f
         /** Past this much ink without a match, clear gently and try again. */
         const val MAX_INK = 1.8f
+        /** A stroke point counts as written when ink passes this close (letter scaled to size 1). */
+        const val COVER_NEAR = 0.13f
+        /** Share of each stroke that must have ink along it. */
+        const val COVER_SHARE = 0.8f
     }
 }

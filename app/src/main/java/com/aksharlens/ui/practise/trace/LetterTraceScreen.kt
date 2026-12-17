@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -102,9 +104,11 @@ private const val MEMORY = 2
 @Composable
 fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // Hindi letters come from Stroke Studio's export; the set shows only when the file has letters.
+    // Hindi letters come from Stroke Studio's export when it is bundled, otherwise from
+    // assets/trace/letters.json (with the matras and capitals). A set shows only when it has letters.
     val sets = remember {
         TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
+        TraceCards.loadLetters { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
         TraceCards.availableSets()
     }
     var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
@@ -152,6 +156,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         val coverage = if (completed) 1f else (round + follower.coverage) / rounds
         val signals = Signals.trace(card.letter, card.lang, completed, hints + follower.retries, replays, offSamples / total.toFloat(), coverage)
         lastOutcome = signals.first().outcome
+        // Only curriculum letters go into the skill memory (a–z and the Hindi letters). Capitals,
+        // matra syllables and other juktakhor are traced for practice only, so lessons never pick them.
+        if (!TraceCards.feedsSkillMemory(card)) return
         // In a lesson, tag the try so the lesson chooser can credit tracing when it helped.
         memory.recordAll(if (lesson != null) signals.map { it.copy(activity = com.aksharlens.data.progress.Activity.TRACE) } else signals)
     }
@@ -246,7 +253,8 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             TopBar("Letter Trace", onBack) {
                 Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Up to five sets: the row scrolls sideways on narrow phones.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 sets.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
             }
             LetterStrip(session, cardIndex, stars) { i ->
@@ -395,7 +403,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 val showTrack = round != MEMORY || done || roundCheer != null
                 if (showTrack) {
                     if (outline != null) drawPath(outline, track)
-                    else card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw) }
+                    else card.strokes.forEach { drawPolyline(it.points.map(::map), track, tw * TraceInk.GUIDE) }
                 }
 
                 // What the child has filled so far, snapped to clean ink.
@@ -424,14 +432,17 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 } else if (outline != null) {
                     // Wide ink, clipped to the letter, so the fill takes the exact printed shape.
                     clipPath(outline) { filled.forEach { drawPolyline(it.map(::map), fill, tw * 2.2f) } }
-                } else filled.forEach { drawPolyline(it.map(::map), fill, tw) }
+                } else {
+                    // The ink stays thin, the same while tracing and once the letter is done.
+                    filled.forEach { drawPolyline(it.map(::map), fill, tw * TraceInk.TRACING) }
+                }
                 // From memory: the child's own writing stays on the page until it is checked.
                 if (round == MEMORY && !done && roundCheer == null) {
-                    memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * 0.6f) }
+                    memInk.forEach { st -> drawPolyline(st.map(::map), fill.copy(alpha = 0.8f), tw * TraceInk.TRACING) }
                 }
 
                 if (fullDemoOn) {
-                    TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw) }
+                    TraceDemo.visible(card.strokes, fullDemo.value).forEach { drawPolyline(it.map(::map), pen.copy(alpha = 0.85f), tw * TraceInk.TRACING) }
                     TraceDemo.penAt(card.strokes, fullDemo.value)?.let { drawPen(map(it), tw, pen, dot) }
                     return@Canvas
                 }
@@ -450,7 +461,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                     }
                     if (strokeDemoOn) {
                         val part = TraceDemo.prefix(current.points, strokeDemo.value)
-                        drawPolyline(part.map(::map), pen.copy(alpha = 0.5f), tw)
+                        drawPolyline(part.map(::map), pen.copy(alpha = 0.5f), tw * TraceInk.TRACING)
                         drawPen(map(part.last()), tw, pen, dot)
                     }
                 }
@@ -458,7 +469,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                     drawCircle(start, tw * 0.62f, map(a))
                     drawCircle(dot, tw * 0.22f, map(a))
                 }
-                if (live.size > 1) drawPolyline(live.toList(), liveColor, 4.dp.toPx())
+                if (live.size > 1) drawPolyline(live.toList(), liveColor, 3.dp.toPx())
             }
         }
 
@@ -654,4 +665,16 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
     drawLine(soft, Offset(x0, oy + l.headline * side), Offset(x1, oy + l.headline * side), strokeWidth = w,
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
     drawLine(main, Offset(x0, oy + l.base * side), Offset(x1, oy + l.base * side), strokeWidth = w * 1.3f)
+}
+
+/** How thick the ink is (the child's, and Show me's), as a share of the grey guide's width. */
+internal object TraceInk {
+    /** Thin, like a pen line inside the track; the same while tracing and once a letter is done. */
+    const val TRACING = 0.4f
+
+    /**
+     * The grey guide is drawn at this share of the letter's stroke width, a little thinner so
+     * letters read clearly. Only the drawing: where the finger counts (the band) is unchanged.
+     */
+    const val GUIDE = 0.8f
 }

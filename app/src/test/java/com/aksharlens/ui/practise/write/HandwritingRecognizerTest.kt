@@ -110,4 +110,35 @@ class HandwritingRecognizerTest {
         assertTrue(sk.all { it.x in 0.4f..0.65f })
         assertTrue(sk.size < 30) // one cell wide, not 5
     }
+
+    /** Letters leaning a lot (shear up to 0.3, turned up to 0.15 rad), as young children write. */
+    private fun lean(strokes: List<List<Pt>>, rnd: Random): List<List<Pt>> {
+        val shear = (rnd.nextFloat() - 0.5f) * 0.6f
+        val a = (rnd.nextFloat() - 0.5f) * 0.3f
+        return wobble(strokes.map { st -> st.map { p -> val x = p.x + p.y * shear; Pt(x * cos(a) - p.y * sin(a), x * sin(a) + p.y * cos(a)) } }, rnd, 0.5f)
+    }
+
+    @Test fun slantedLettersAreReadAndSwapsAreStillCaught() {
+        val slanted = HandwritingRecognizer(english.associateWith { HandwritingRecognizer.Template.withSlants(guide(it)) })
+        val rnd = Random(3)
+        var n = 0; var upright = 0; var withSlants = 0; var wrongSure = 0
+        repeat(8) {
+            for (l in english) {
+                val w = lean(guide(l), rnd)
+                n++
+                if (rec.recognise(w).best == l) upright++
+                val r = slanted.recognise(w)
+                if (r.best == l) withSlants++ else if (r.sure) wrongSure++
+            }
+        }
+        println("leaning letters: upright templates $upright of $n, with slants $withSlants of $n")
+        assertTrue("with slants $withSlants vs upright $upright", withSlants >= upright)
+        assertTrue("read $withSlants of $n", withSlants >= n * 0.93)
+        assertTrue("sure but different: $wrongSure", wrongSure <= n * 0.02)
+        // A b written for d (and the other classic swaps) is still not counted as the meant letter.
+        val swaps = listOf("b" to "d", "d" to "b", "p" to "q", "q" to "p", "n" to "u", "u" to "n")
+        swaps.forEach { (wrote, meant) ->
+            repeat(5) { assertTrue("$wrote for $meant", slanted.recognise(lean(guide(wrote), rnd), expected = meant).best != meant) }
+        }
+    }
 }

@@ -93,7 +93,7 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
     }
 }
 
-/** Weak writing words first, then words with weak spelling patterns, then starter words. */
+/** Weak writing words first, then words with weak spelling patterns, then everyday words ([WriteWords]). */
 private fun pickWords(memory: SkillMemory, langs: Set<Lang>, round: Int): List<Pair<String, Lang>> {
     val now = System.currentTimeMillis()
     val skills = memory.skills.value.values.filter { it.id.lang in langs }
@@ -102,6 +102,6 @@ private fun pickWords(memory: SkillMemory, langs: Set<Lang>, round: Int): List<P
         .sortedBy { SkillRules.effective(it, now, w) }.map { it.id.key to it.id.lang }
     val patterns = skills.filter { it.id.kind == SkillKind.SPELLING && it.id.lang == Lang.ENGLISH && SkillRules.effective(it, now, w) < 0.75f }
         .flatMap { s -> Curriculum.soundWords[s.id.key.substringBefore('|')].orEmpty().map { it to Lang.ENGLISH } }
-    val starters = langs.flatMap { l -> Curriculum.starterWords[l].orEmpty().map { it to l } }.shuffled(kotlin.random.Random(now + round))
+    val starters = langs.flatMap { l -> WriteWords.forLang(l).map { it to l } }.shuffled(kotlin.random.Random(now + round))
     return (weak + patterns + starters).distinct().take(5)
 }

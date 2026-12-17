@@ -5,6 +5,7 @@ import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.ui.practise.trace.GlyphRender
 import com.aksharlens.ui.practise.trace.TraceGuides
+import com.aksharlens.ui.practise.trace.TraceLetterData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -52,10 +53,24 @@ object WritingModels {
         val typeface = GlyphRender.typefaceFor(context, lang)
         val templates = keys.associateWith { k ->
             val guide = TraceGuides.forLetter(k).map { s -> s.points.map { Pt(it.x, it.y) } }
-            val fromGuide = if (guide.isEmpty()) emptyList() else listOf(HandwritingRecognizer.Template.fromStrokes(guide))
-            fromGuide + fontTemplate(k, typeface)
+            val fromGuide = if (guide.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(guide)
+            val drawn = if (hindi) hindiInk(context)?.strokesFor(k).orEmpty() else emptyList()
+            val fromData = if (drawn.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(drawn)
+            fromGuide + fromData + fontTemplate(k, typeface)
         }
         HandwritingRecognizer(templates).with(personal(context).templates().filterKeys { it in keys })
+    }
+
+    @Volatile private var hindiInk: HindiInkTemplates? = null
+
+    /** Hand-drawn Hindi shapes from the Letter Trace data, read once; null if the file is missing. */
+    private fun hindiInk(context: Context): HindiInkTemplates? {
+        hindiInk?.let { return it }
+        return runCatching {
+            val text = context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() }
+            HindiInkTemplates.fromTraceData(TraceLetterData.parse(text))
+        }.onFailure { DevLog.w("ui", "Hindi handwriting shapes not loaded: ${it.message}") }
+            .getOrNull()?.also { hindiInk = it }
     }
 
     private fun fontTemplate(unit: String, typeface: android.graphics.Typeface): List<HandwritingRecognizer.Template> {
