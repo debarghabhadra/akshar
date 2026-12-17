@@ -24,8 +24,12 @@ class SkillMemoryTest {
         assertTrue("rises: ${s.strength}", s.strength > 0.9f)
         val before = s.strength
         s = SkillRules.update(s, Attempt(9000, Outcome.STRUGGLED))
-        assertEquals("one slip drops at most 0.15", before - 0.15f, s.strength, 0.001f)
+        assertTrue("one slip lowers it: ${s.strength}", s.strength < before)
+        assertTrue("one slip drops at most 0.15", before - s.strength <= 0.15f + 0.001f)
         assertEquals(6, s.tries)
+        // From the middle, the cap is what holds a single slip back.
+        val mid = SkillState(b, 0.6f, 3, 0, 0, emptyList())
+        assertEquals(0.45f, SkillRules.update(mid, Attempt(1000, Outcome.STRUGGLED)).strength, 0.001f)
     }
 
     @Test
@@ -43,7 +47,7 @@ class SkillMemoryTest {
         val day = SkillRules.DAY_MS
         assertEquals(s.strength, SkillRules.effective(s, 0), 0.0001f)
         assertTrue(SkillRules.effective(s, 5 * day) < s.strength)
-        assertTrue("fade is capped", SkillRules.effective(s, 100 * day) >= s.strength - 0.25f - 0.0001f)
+        assertTrue("fade is capped", SkillRules.effective(s, 100 * day) >= s.strength * SkillRules.FORGET_FLOOR.toFloat() - 0.0001f)
         assertFalse(SkillRules.isDue(s, day))
         assertTrue(SkillRules.isDue(s, 7 * day))
     }
