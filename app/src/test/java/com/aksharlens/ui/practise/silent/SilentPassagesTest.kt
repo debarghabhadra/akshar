@@ -65,3 +65,26 @@ class SilentPassagesTest {
         assertTrue(lineFractions(emptyMap(), 1).isEmpty())
     }
 }
+
+/** The rows the eye tracker follows, from the measured layout (a long line can wrap). */
+class SilentRowsTest {
+    @Test
+    fun wrappedLineBecomesTwoRowsOfTheSameLine() {
+        val rows = listOf(
+            RowGeom(0, "It was early", 300f, 100f),
+            RowGeom(0, "in the morning.", 340f, 160f),
+            RowGeom(1, "The class was quiet.", 420f, 240f),
+        )
+        val t = trackRows(rows, leftPx = 60f, rightPx = 460f)!!
+        assertEquals(listOf("It was early", "in the morning.", "The class was quiet."), t.texts)
+        assertEquals(listOf(0, 0, 1), t.rowLine)
+        assertEquals(listOf(0.6f, 0.7f, 0.9f), t.lineEnds)
+        assertEquals(listOf(0f, 60f / 140f, 1f), t.lineY)
+    }
+
+    @Test
+    fun nothingMeasuredMeansTheOldWay() {
+        assertEquals(null, trackRows(emptyList(), 0f, 100f))
+        assertEquals(null, trackRows(listOf(RowGeom(0, "a", 1f, 1f)), 50f, 50f))
+    }
+}

@@ -22,7 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -115,9 +117,15 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     val passages = if (hindi) HINDI_PASSAGES else ENGLISH_PASSAGES
     val passage = passages[passageIdx.coerceIn(0, passages.size - 1)]
     val lines = passage.lines
-    // Where each line sits on the calibration card (same layout as the reading card), measured
-    // during calibration so the paragraph gaps are known to the eye tracker.
-    val lineCentres = remember(passage) { mutableStateMapOf<Int, Float>() }
+    // How the passage is laid out on the calibration card (same layout as the reading card),
+    // measured during calibration: each line's text layout and where it sits, and where Ollie's
+    // left and right spots are. The eye tracker follows the rows on screen (a long line can wrap).
+    val lineLayouts = remember(passage) { HashMap<Int, TextLayoutResult>() }
+    val lineOrigins = remember(passage) { HashMap<Int, Offset>() }
+    var calBox by remember(passage) { mutableStateOf<Pair<Float, Float>?>(null) }
+    val ollieHalfPx = with(LocalDensity.current) { 24.dp.toPx() }
+    var rowLine by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var expectedLines by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(tracker) {
         tracker.samples.collect { s ->
@@ -160,7 +168,15 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             // Without a usable calibration the child still reads; no words are estimated then,
             // and the summary says the eyes weren't clear if the face was hard to see.
             val cal = fit.cal ?: GazeCalibration(0f, 1f, quality = 0f)
-            analyzer = GazeSweepAnalyzer(cal, lineTexts = lines, lineY = lineFractions(lineCentres, lines.size))
+            val rows = calBox?.let { (l, r) -> passageRows(lines, lineLayouts, lineOrigins)?.let { trackRows(it, l + ollieHalfPx, r - ollieHalfPx) } }
+            analyzer = if (rows != null) {
+                GazeSweepAnalyzer(cal, lineTexts = rows.texts, lineY = rows.lineY, lineEnds = rows.lineEnds)
+            } else {
+                GazeSweepAnalyzer(cal, lineTexts = lines)
+            }
+            rowLine = rows?.rowLine ?: emptyList()
+            expectedLines = rows?.texts?.size ?: lines.size
+            DevLog.i("ui", "silent reading: tracking ${expectedLines} rows for ${lines.size} lines")
             currentLine = 0
             phase = Phase.READING
         }
@@ -188,7 +204,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                             val m = com.aksharlens.data.progress.SkillMemory.get(context)
                             com.aksharlens.data.progress.Signals.silentReading(
                                 if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
-                                lines.size, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
+                                expectedLines, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
                                 paragraphs = passage.paragraphs.size,
                             ).let { m.recordAll(it) }
                         }
@@ -231,12 +247,18 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     // and place; the title goes below so the card doesn't move when reading starts.
                     val t = LOOKS[look.coerceAtMost(LOOKS.size - 1)]
                     AksharCard(Modifier.fillMaxWidth()) {
-                        Box(Modifier.fillMaxWidth()) {
+                        Box(
+                            Modifier.fillMaxWidth().onGloballyPositioned { c ->
+                                val x = c.positionInRoot().x
+                                calBox = x to x + c.size.width
+                            },
+                        ) {
                             PassageText(
                                 passage,
                                 highlight = -1,
                                 modifier = Modifier.alpha(0f).clearAndSetSemantics {},
-                                onLineCentre = { i, y -> lineCentres[i] = y },
+                                onLineLayout = { i, layout -> lineLayouts[i] = layout },
+                                onLineOrigin = { i, o -> lineOrigins[i] = o },
                             )
                             Box(
                                 Modifier.matchParentSize(),
@@ -251,7 +273,8 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 Phase.READING -> {
                     AksharCard(Modifier.fillMaxWidth()) {
                         // Guided reading: the line the child is on gets a soft band.
-                        PassageText(passage, highlight = currentLine)
+                        // currentLine is a row on screen; the band covers the whole line it belongs to.
+                        PassageText(passage, highlight = rowLine.getOrNull(currentLine) ?: currentLine)
                     }
                     Text(
                         "No need to speak—just read with your eyes at your own pace.",
@@ -260,11 +283,26 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     )
                 }
                 Phase.DONE -> OllieSays("Lovely quiet reading!")
-                Phase.SUMMARY -> ParentSummary(rhythm, lines.size, passage.paragraphs.size)
+                Phase.SUMMARY -> ParentSummary(rhythm, expectedLines, passage.paragraphs.size)
                 Phase.GATE -> Unit
             }
         }
     }
+}
+
+/** The rows on screen of every line, from its text layout and where its text starts; null if any is missing. */
+private fun passageRows(lines: List<String>, layouts: Map<Int, TextLayoutResult>, origins: Map<Int, Offset>): List<RowGeom>? {
+    val out = ArrayList<RowGeom>()
+    for (i in lines.indices) {
+        val layout = layouts[i] ?: return null
+        val o = origins[i] ?: return null
+        for (r in 0 until layout.lineCount) {
+            val text = lines[i].substring(layout.getLineStart(r), layout.getLineEnd(r, visibleEnd = true).coerceAtMost(lines[i].length)).trim()
+            if (text.isEmpty()) continue
+            out += RowGeom(i, text, o.x + layout.getLineRight(r), o.y + (layout.getLineTop(r) + layout.getLineBottom(r)) / 2f)
+        }
+    }
+    return out
 }
 
 /**
@@ -285,14 +323,15 @@ private val PARAGRAPH_GAP = 18.dp
 /**
  * The passage, paragraph by paragraph, with the [highlight] line (index into [SilentPassage.lines])
  * on a soft band. Used for reading and, unseen, for calibration, so both have the same layout.
- * [onLineCentre] gets each line's vertical centre on screen, in pixels.
+ * [onLineLayout] gets each line's text layout, and [onLineOrigin] where its text starts on screen.
  */
 @Composable
 private fun PassageText(
     passage: SilentPassage,
     highlight: Int,
     modifier: Modifier = Modifier,
-    onLineCentre: ((Int, Float) -> Unit)? = null,
+    onLineLayout: ((Int, TextLayoutResult) -> Unit)? = null,
+    onLineOrigin: ((Int, Offset) -> Unit)? = null,
 ) {
     val starts = passage.paragraphStarts
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp + PARAGRAPH_GAP)) {
@@ -306,12 +345,13 @@ private fun PassageText(
                         color = AksharColors.TextPrimary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (onLineCentre == null) Modifier
-                                else Modifier.onGloballyPositioned { c -> onLineCentre(i, c.positionInRoot().y + c.size.height / 2f) },
-                            )
                             .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .then(
+                                if (onLineOrigin == null) Modifier
+                                else Modifier.onGloballyPositioned { c -> onLineOrigin(i, c.positionInRoot()) },
+                            ),
+                        onTextLayout = { layout -> onLineLayout?.invoke(i, layout) },
                     )
                 }
             }
