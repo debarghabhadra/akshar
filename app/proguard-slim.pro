@@ -19,3 +19,7 @@
 -dontwarn java.awt.**
 -dontwarn javax.lang.model.**
 -dontwarn com.google.mediapipe.proto.**
+
+# The built-in voice's synthesis callback: sherpa-onnx's native code looks up
+# invoke([F)Ljava/lang/Integer; on it by name, so R8 must not inline, merge or remove that method.
+-keep class com.aksharlens.language.speech.SynthesisCallback { *; }
