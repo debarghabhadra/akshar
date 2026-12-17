@@ -148,4 +148,18 @@ class NeuralSpeechLogicTest {
         assertEquals(Lang.entries.toList(), NeuralVoices.loadOrder(emptyList()))
         assertEquals(listOf(Lang.ENGLISH, Lang.HINDI), NeuralVoices.loadOrder(listOf(Lang.ENGLISH, Lang.ENGLISH, Lang.HINDI)))
     }
+
+    @Test
+    fun theVoiceCallbackHasTheMethodSherpaOnnxCalls() {
+        // sherpa-onnx's JNI calls invoke([F)Ljava/lang/Integer; on the callback. A plain lambda
+        // does not have it (only the erased invoke(Object)), which crashed the app on first speech.
+        assertTrue(SynthesisCallback.hasNativeInvoke(SynthesisCallback::class.java))
+        val lambda: (FloatArray) -> Int = { 1 }
+        assertFalse(SynthesisCallback.hasNativeInvoke(lambda::class.java))
+        var go = true
+        val cb = SynthesisCallback { go }
+        assertEquals(1, cb(FloatArray(4)))
+        go = false
+        assertEquals(0, cb(FloatArray(4)))
+    }
 }
