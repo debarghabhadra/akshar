@@ -14,6 +14,8 @@ import numpy as np
 import cv2
 from hwocr import LetterModel, PaddleReader, read_word, read_word_hybrid, compare, units, align
 
+HALF = 200  # words 0-199 of each script were used to tune segmentation and the hybrid; scores use 200+
+
 EXPECT = {"mirror": {"reversal"}, "reversal": {"reversal", "lookalike", "letter"}, "order": {"order"},
           "missing": {"missing"}, "extra": {"extra"}}
 
@@ -60,7 +62,7 @@ def main():
     summary = {}
     for name in ("ours", "ppocr_v5", "hybrid"):
         for s in ("en", "hi"):
-            R = [x for x in rows if x["reader"] == name and x["script"] == s]
+            R = [x for x in rows if x["reader"] == name and x["script"] == s and int(x["file"][3:7]) >= HALF]
             err = [x for x in R if x["error"] != "none"]
             clean = [x for x in R if x["error"] == "none"]
             nonmirror = [x for x in err if x["error"] != "mirror"]
