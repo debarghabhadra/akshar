@@ -14,13 +14,22 @@ import com.aksharlens.core.debug.DevLog
  *     VoiceCheck.report(graph.speaker)       // which offline voices are ready
  *     VoiceCheck.openVoiceSettings(context)  // lets a grown-up install hi-IN / en-IN once
  *
- * Installing a voice needs internet once, on the TTS engine's side; Akshar itself stays offline.
+ * The voices are built in (NeuralSpeaker). The phone's own voices are only a fallback; installing
+ * one needs internet once, on the TTS engine's side. Akshar itself stays offline.
  */
 object VoiceCheck {
     data class VoiceReport(val lang: Lang, val available: Boolean, val voiceName: String?)
 
     fun report(speaker: Speaker): List<VoiceReport> = Lang.entries.map { lang ->
-        VoiceReport(lang, speaker.isVoiceAvailable(lang), (speaker as? AndroidTtsSpeaker)?.voiceNameFor(lang))
+        VoiceReport(
+            lang,
+            speaker.isVoiceAvailable(lang),
+            when (speaker) {
+                is NeuralSpeaker -> speaker.voiceNameFor(lang)
+                is AndroidTtsSpeaker -> speaker.voiceNameFor(lang)
+                else -> null
+            },
+        )
     }
 
     /** true when both Hindi and English can be spoken offline. */
