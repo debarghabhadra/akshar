@@ -24,7 +24,7 @@ object ProfileAssembler {
         lastEventMs: Long?,
     ): ReadingProfile? {
         child ?: return null
-        val tricky = trickyWords.take(MAX_TRICKY_WORDS)
+        val tricky = com.aksharlens.data.progress.WordKey.distinct(trickyWords).take(MAX_TRICKY_WORDS)
         val matraWords = tricky.count { w -> w.contains('ि') || w.contains('ी') }
         val support = buildList {
             addAll(latest?.supportAreas.orEmpty())
