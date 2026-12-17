@@ -59,6 +59,7 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.launch
+import com.aksharlens.ui.guide.guideTarget
 
 /** Words Ollie asks about: the child's own tricky words in that language first, then a few friendly ones. */
 object TeachWords {
@@ -106,14 +107,20 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
     com.aksharlens.ui.practise.CountPracticeTime()
     val micReady = remember(lang) { graph.readAloudChecker.isAvailable(lang) }
+    // Leaving the screen ends a listen at once, so the mic is never left open.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
 
+    var listenGen by remember { mutableIntStateOf(0) }
     fun listen() {
+        if (listening) return // one listen at a time
         listening = true
+        val gen = ++listenGen
         scope.launch {
             // Ollie must not hear himself: stop any hint or syllable that is still playing.
             graph.speaker.stop()
             kotlinx.coroutines.delay(200)
             val result = graph.readAloudChecker.check(word.original, lang, maxListenMs = 6_000)
+            if (gen != listenGen) return@launch // language or word changed mid-listen: drop the old result
             outcome = result
             listening = false
             val kind = if (result == ReadAloudOutcome.MATCHED || result == ReadAloudOutcome.CLOSE) ReadingEventKind.READ_ALOUD_MATCHED else ReadingEventKind.READ_ALOUD_RETRY
@@ -135,10 +142,10 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OfflineBadge(text = "Offline Mic")
                 com.aksharlens.ui.components.ChoiceChip("हिंदी", lang == Lang.HINDI, {
-                    graph.readAloudChecker.cancel(); listening = false; outcome = null; lang = Lang.HINDI
+                    graph.readAloudChecker.cancel(); listenGen++; listening = false; outcome = null; lang = Lang.HINDI
                 }, style = AksharType.BodyHindi)
                 com.aksharlens.ui.components.ChoiceChip("English", lang == Lang.ENGLISH, {
-                    graph.readAloudChecker.cancel(); listening = false; outcome = null; lang = Lang.ENGLISH
+                    graph.readAloudChecker.cancel(); listenGen++; listening = false; outcome = null; lang = Lang.ENGLISH
                 })
             }
             Column(
@@ -168,7 +175,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
                 AksharButton(
                     if (outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE) "Next Word" else "Skip Word",
-                    { graph.readAloudChecker.cancel(); listening = false; index++ },
+                    { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ },
                     Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.SkipNext,
                 )
             }
@@ -181,7 +188,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
 private fun MicButton(enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft).padding(8.dp)) {
         Box(
-            Modifier.size(Spacing.PlayButton).clip(CircleShape)
+            Modifier.guideTarget(com.aksharlens.ui.guide.TARGET_MIC).size(Spacing.PlayButton).clip(CircleShape)
                 .background(if (enabled) AksharColors.Primary else AksharColors.TextSecondary)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "Speak into offline microphone" },

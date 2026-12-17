@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -104,7 +105,71 @@ val prepareVoiceAssets by tasks.registering(Sync::class) {
     }
 }
 
-tasks.named("preBuild") { dependsOn(prepareVoiceAssets) }
+// ---- Offline speech recognition models (Vosk, Teach Ollie / Speak Along mic) -------------------
+// Same rule as the voices: fetched once at BUILD time from alphacephei.com, checked against fixed
+// SHA-256 sums, cached in .voices/ (not committed). Offline: copy the two zips into .voices/ by hand.
+val voskHindi = VoiceDownload(
+    "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
+    "vosk-model-small-hi-0.22.zip",
+    "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48",
+)
+val voskEnglish = VoiceDownload(
+    "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip",
+    "vosk-model-small-en-in-0.4.zip",
+    "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7",
+)
+val voskDownloads = listOf(voskHindi, voskEnglish)
+
+val fetchVoskModels by tasks.registering {
+    group = "akshar"
+    description = "Fetches the Hindi and English Vosk models into .voices/ (build time only)."
+    outputs.files(voskDownloads.map { voiceFile(it.file) })
+    doLast {
+        for (d in voskDownloads) {
+            val target = voiceFile(d.file)
+            if (target.isFile && sha256Of(target) == d.sha256) continue
+            target.parentFile.mkdirs()
+            val part = File(target.path + ".part")
+            logger.lifecycle("Fetching ${d.url}")
+            URI(d.url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            val got = sha256Of(part)
+            if (got != d.sha256) {
+                part.delete()
+                throw GradleException("${d.file}: SHA-256 is $got, expected ${d.sha256}. The upstream file changed.")
+            }
+            if (target.exists()) target.delete()
+            check(part.renameTo(target)) { "Could not move ${part.name} into place" }
+        }
+    }
+}
+
+/** Unzips the models to build/generated/voskAssets/vosk/{hi,en} and writes vosk/files.txt. */
+val prepareVoskAssets by tasks.registering(Sync::class) {
+    group = "akshar"
+    description = "Unpacks the Vosk models into build/generated/voskAssets/vosk."
+    dependsOn(fetchVoskModels)
+    into(layout.buildDirectory.dir("generated/voskAssets"))
+    for ((model, folder) in listOf(voskHindi to "hi", voskEnglish to "en")) {
+        val root = model.file.removeSuffix(".zip")
+        from(zipTree(voiceFile(model.file))) {
+            include("$root/**")
+            eachFile { path = "vosk/$folder/" + path.removePrefix("$root/") }
+            includeEmptyDirs = false
+        }
+    }
+    doLast {
+        // The checker copies these files out of the APK on first use (VoskReadAloudChecker).
+        val base = layout.buildDirectory.dir("generated/voskAssets").get().asFile
+        val list = File(base, "vosk").walkTopDown().filter { it.isFile && it.name != "files.txt" }
+            .map { it.relativeTo(base).invariantSeparatorsPath }.sorted().toList()
+        if (list.none { it.startsWith("vosk/hi/") } || list.none { it.startsWith("vosk/en/") }) {
+            throw GradleException("Vosk models missing after unpacking")
+        }
+        File(base, "vosk/files.txt").writeText(list.joinToString("\n", postfix = "\n"))
+    }
+}
+
+tasks.named("preBuild") { dependsOn(prepareVoiceAssets, prepareVoskAssets) }
 
 android {
     namespace = "com.aksharlens"
@@ -114,19 +179,35 @@ android {
         applicationId = "com.aksharlens"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-hackathon"
+        versionCode = 2
+        versionName = "1.0.0-finals"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // Demo phone is arm64 (iQOO IV2201). Cuts the debug APK roughly in half. See DECISIONS.md.
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // Team release key (plan task 38). It is NEVER in the repo: put keystore.properties at the repo
+    // root (gitignored) with storeFile, storePassword, keyAlias, keyPassword. Without it, release
+    // falls back to the debug key so the build still works on any machine.
+    val keystoreProps = rootProject.file("keystore.properties")
+    val teamKey = if (keystoreProps.exists()) Properties().apply { keystoreProps.inputStream().use { load(it) } } else null
+    signingConfigs {
+        if (teamKey != null) {
+            create("team") {
+                storeFile = rootProject.file(teamKey.getProperty("storeFile"))
+                storePassword = teamKey.getProperty("storePassword")
+                keyAlias = teamKey.getProperty("keyAlias")
+                keyPassword = teamKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // Hackathon: keep release unminified so demo builds are predictable.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (teamKey != null) signingConfigs.getByName("team") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -152,6 +233,8 @@ android {
     }
     // Built-in voices: model files and espeak-ng-data, unpacked by prepareVoiceAssets below.
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/voiceAssets"))
+    // Vosk speech recognition models, unpacked by prepareVoskAssets above.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/voskAssets"))
 }
 
 kotlin {

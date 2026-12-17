@@ -71,6 +71,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
     val demo by graph.demoSafeMode.collectAsState()
     var tag by remember { mutableStateOf("all") }
     var copied by remember { mutableStateOf(false) }
+    var exportNote by remember { mutableStateOf<String?>(null) }
     val fmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     val shown = DevLogView.filter(entries, tag)
 
@@ -78,9 +79,17 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
             TopBar("Developer mode", onBack)
             AksharCard(Modifier.fillMaxWidth()) {
-                SwitchRow("Demo safe mode", null, demo) {
-                    graph.demoSafeMode.value = it
-                    LocalSettings.get(context).setDemoSafeMode(it)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow("Demo safe mode", null, demo) {
+                        graph.demoSafeMode.value = it
+                        LocalSettings.get(context).setDemoSafeMode(it)
+                    }
+                    AksharButton(exportNote ?: "Save demo page to Downloads", {
+                        exportNote = when (val n = DemoExport.toDownloads(context)) {
+                            null -> "No recorded page yet (hold Ollie 2 s in Live Lens)"
+                            else -> "Saved $n files to Download/Akshar-demo"
+                        }
+                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                 }
             }
             SectionLabel("Metrics")

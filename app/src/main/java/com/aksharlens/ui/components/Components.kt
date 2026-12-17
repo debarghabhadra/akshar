@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aksharlens.R
+import com.aksharlens.ui.guide.guideTarget
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
@@ -89,7 +90,9 @@ fun TopBar(
             if (title != null) Text(title, style = AksharType.TitleMd, color = AksharColors.TextPrimary)
         }
         trailing()
-        if (onBack != null) Box(Modifier.size(Spacing.TouchTarget)) // keeps the title centred
+        val help = com.aksharlens.ui.guide.LocalGuideHelp.current
+        if (help != null) com.aksharlens.ui.guide.HelpButton(help)
+        else if (onBack != null) Box(Modifier.size(Spacing.TouchTarget)) // keeps the title centred
     }
 }
 
@@ -154,7 +157,7 @@ fun AksharButton(
     }
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = Spacing.TouchTarget),
+        modifier = modifier.guideTarget(text).heightIn(min = Spacing.TouchTarget),
         shape = Shapes.Default,
         color = bg,
         contentColor = fg,
