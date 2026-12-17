@@ -670,11 +670,11 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
 /** How thick the ink is (the child's, and Show me's), as a share of the grey guide's width. */
 internal object TraceInk {
     /** Thin, like a pen line inside the track; the same while tracing and once a letter is done. */
-    const val TRACING = 0.4f
+    const val TRACING = 0.3f
 
     /**
      * The grey guide is drawn at this share of the letter's stroke width, a little thinner so
      * letters read clearly. Only the drawing: where the finger counts (the band) is unchanged.
      */
-    const val GUIDE = 0.8f
+    const val GUIDE = 0.6f
 }
