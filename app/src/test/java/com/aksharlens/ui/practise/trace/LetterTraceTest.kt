@@ -180,7 +180,7 @@ class LetterTraceTest {
 
     @Test
     fun englishOnlyAndOnlyMixUpsGetALookalike() {
-        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH, TraceSet.HINDI), TraceSet.entries.toList())
+        assertEquals(listOf(TraceSet.MIXED_UP, TraceSet.ENGLISH, TraceSet.CAPITALS, TraceSet.HINDI, TraceSet.MATRAS), TraceSet.entries.toList())
         assertEquals(26, TraceCards.english.size)
         assertEquals(listOf("b", "d", "p", "q", "m", "w", "n", "u"), TraceCards.mixedUp.map { it.letter })
         TraceCards.mixedUp.forEach { c ->
@@ -226,5 +226,22 @@ class LetterTraceTest {
         repeat(s.cards.size) { s.next() }
         assertEquals(0, s.index)
         assertTrue(s.isDone())
+    }
+
+    @Test
+    fun inkAndGuideAreThinButTheCountingZoneStaysTheSame() {
+        assertTrue(TraceInk.TRACING > 0.3f && TraceInk.TRACING < 1f)
+        // Only the drawn ink changed: the grey guide and the zone where movement counts did not.
+        assertEquals(0.11f, TraceLetterData.STROKE_WIDTH, 0f)
+        assertEquals(0.06f, TraceLetterData.BAND, 0f)
+        assertEquals(0.07f, StrokeFollower.BAND, 0f)
+        val screen = java.io.File("src/main/java/com/aksharlens/ui/practise/trace/LetterTraceScreen.kt").readText()
+        assertTrue("the grey guide is drawn a little thinner", "drawPolyline(it.points.map(::map), track, tw * TraceInk.GUIDE)" in screen)
+        assertTrue(TraceInk.GUIDE in 0.7f..0.9f)
+        // The ink stays clearly thinner than the guide.
+        assertTrue(TraceInk.TRACING < TraceInk.GUIDE * 0.6f)
+        // The same thin ink once the letter is done: nothing redraws it bolder.
+        assertTrue("filled.forEach { drawPolyline(it.map(::map), fill, tw * TraceInk.TRACING) }" in screen)
+        assertFalse("if (done || roundCheer != null) tw else" in screen)
     }
 }

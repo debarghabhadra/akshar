@@ -51,6 +51,11 @@ import com.aksharlens.ui.theme.Spacing
  * Letter Trace is live: see ui.practise.trace.LetterTraceScreen.
  */
 
+/** Which hub rows are shown. My Story ("Coming soon") is hidden for now; its screen and route stay, so it can come back. */
+object PractiseHub {
+    const val SHOW_MY_STORY = com.aksharlens.ui.components.ComingSoonItems.SHOW
+}
+
 @Composable
 fun PractiseHubScreen(
     onBack: () -> Unit,
@@ -71,7 +76,7 @@ fun PractiseHubScreen(
             HubRow("Letter Trace", "Every letter, with look-alikes", Icons.Filled.Gesture, false, onLetterTrace)
             HubRow("Write what you hear", "Listen to Ollie, then write the word", Icons.Filled.Edit, false, onWriteHear)
             HubRow("Show Ollie my writing", "Take a photo with a grown-up", Icons.Filled.PhotoCamera, false, onWritingPhoto)
-            HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
+            if (PractiseHub.SHOW_MY_STORY) HubRow("My Story", "Stories about what you love", Icons.AutoMirrored.Filled.MenuBook, true, onMyStory)
             HubRow("Silent Reading Check", "Read with your eyes", Icons.Filled.Visibility, false, onSilentReading)
         }
     }

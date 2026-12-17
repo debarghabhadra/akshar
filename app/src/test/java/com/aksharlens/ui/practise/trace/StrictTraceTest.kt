@@ -244,4 +244,18 @@ class StrictTraceTest {
         assertTrue(runCatching { HindiStrokes.parse("{not json") }.isFailure)
         assertEquals("\u0917 \"x\"", MiniJson.parse("\"\\u0917 \\\"x\\\"\""))
     }
+
+    @Test
+    fun inkOnAStartedStrokeStillCountsAfterALift() {
+        // A child who lifts halfway and comes back keeps the progress made on the stroke.
+        val strokes = listOf(StrokeGuide(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.8f, 0.5f))))
+        val f = StrokeFollower(strokes)
+        f.down(0.2f, 0.5f)
+        densify(listOf(GuidePoint(0.2f, 0.5f), GuidePoint(0.4f, 0.5f))).drop(1).forEach { f.move(it.x, it.y) }
+        f.up()
+        val kept = f.progress
+        assertTrue(kept > 0f)
+        f.down(0.4f, 0.5f)
+        assertEquals(kept, f.progress)
+    }
 }
