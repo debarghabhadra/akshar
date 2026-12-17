@@ -118,7 +118,8 @@ fun AksharNavHost(graph: AppGraph) {
             })
         }
         composable(Routes.PARENT_PROFILE) {
-            com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.PARENT) { ParentProfileScreen(
+            // No spoken guide here: grown-ups read the page themselves.
+            ParentProfileScreen(
                 graph,
                 onBack = back,
                 onTeacherView = { nav.navigate(Routes.TEACHER_CARD) },
@@ -126,7 +127,7 @@ fun AksharNavHost(graph: AppGraph) {
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
                 onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
-            ) }
+            )
         }
         composable(Routes.PARENT_SETTINGS) {
             ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
