@@ -68,7 +68,6 @@ import com.aksharlens.data.settings.AppLanguage
 import com.aksharlens.data.settings.GuideStore
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.ButtonStyle
-import com.aksharlens.ui.components.LocalAppLanguage
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
@@ -181,14 +180,8 @@ private fun FeatureGuideOverlay(
     var step by remember(visible) { mutableIntStateOf(0) }
     val steps = feature.steps
     val current = steps[step.coerceIn(0, steps.lastIndex)]
-    val appLang = LocalAppLanguage.current
 
-    // Ollie reads each step once, when it appears. Never repeats on its own.
-    LaunchedEffect(visible, step) {
-        if (!visible) return@LaunchedEffect
-        val (text, lang) = GuideSpeech.line(current.say, appLang)
-        graph.speaker.speak(text, lang)
-    }
+    // The guides are silent: Ollie's card shows each step, but nothing is read aloud.
 
     AnimatedVisibility(
         visible = visible,
