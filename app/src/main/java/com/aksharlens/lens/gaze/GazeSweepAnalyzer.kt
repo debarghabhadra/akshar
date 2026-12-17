@@ -127,12 +127,18 @@ data class ReadingRhythm(
     val reReadWords: List<String> = emptyList(),
 ) {
     val enoughData: Boolean get() = trackedFraction >= 0.6f
-    fun smooth(expectedLines: Int): Boolean = reReads <= expectedLines && longPauses <= 1
+
+    /**
+     * Smooth reading. A passage with several [paragraphs] allows one more long pause per extra
+     * paragraph, since a rest between paragraphs is normal; one paragraph is the same as before.
+     */
+    fun smooth(expectedLines: Int, paragraphs: Int = 1): Boolean =
+        reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
 
     /** Plain words for the parent summary (no scores, no labels). */
-    fun summary(expectedLines: Int): String = when {
+    fun summary(expectedLines: Int, paragraphs: Int = 1): String = when {
         !enoughData -> "Ollie couldn't see the eyes clearly enough this time. Try again in brighter light, with the phone at arm's length."
-        smooth(expectedLines) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
+        smooth(expectedLines, paragraphs) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
         else -> "Some re-reading noticed: the eyes went back over words $reReads times" +
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
     }
@@ -161,6 +167,9 @@ data class ReadingRhythm(
  * only when the estimate is confident: good calibration, steady gaze, and the vertical gaze
  * agreeing with the line (when the calibration has lines).
  *
+ * [lineY] is where each line sits on the card, 0 for the first line to 1 for the last. Leave it
+ * empty for evenly spaced lines; pass it when paragraphs leave bigger gaps between some lines.
+ *
  * [displayLine] is the line to highlight on screen. It never changes the counts above: it moves
  * with each counted return sweep, a little earlier on a quick check of the newest samples, and
  * (with a good calibration that has lines) to the line the eyes are clearly on for a moment.
@@ -169,6 +178,7 @@ class GazeSweepAnalyzer(
     private val cal: GazeCalibration,
     private val config: Config = Config(),
     private val lineTexts: List<String> = emptyList(),
+    private val lineY: List<Float> = emptyList(),
 ) {
     data class Config(
         val smoothWindow: Int = 5,
@@ -294,7 +304,7 @@ class GazeSweepAnalyzer(
     private fun followVertical(t: Long) {
         val n = lineTexts.size
         if (n < 2 || !cal.hasLines || cal.quality < GazeCalibration.GOOD_QUALITY || y.isNaN()) { yLine = -1; return }
-        val pos = y.coerceIn(0f, 1f) * (n - 1)
+        val pos = linePos(y)
         if (kotlin.math.abs(pos - display) <= 0.5f + config.lineMargin) { yLine = -1; return }
         val target = kotlin.math.round(pos).toInt().coerceIn(0, n - 1)
         if (target != yLine) { yLine = target; yLineSince = t; return }
@@ -313,10 +323,26 @@ class GazeSweepAnalyzer(
         if (window.max() - window.min() > config.steadySpread) return null
         val line = currentLine
         if (cal.hasLines && !y.isNaN() && lineTexts.size > 1) {
-            val fromEyes = kotlin.math.round(y.coerceIn(0f, 1f) * (lineTexts.size - 1)).toInt()
+            val fromEyes = kotlin.math.round(linePos(y)).toInt()
             if (fromEyes != line) return null
         }
         return wordAt(lineTexts[line], x)
+    }
+
+    /** Vertical gaze (0..1) as a line number with a fraction, using [lineY] when it fits. */
+    private fun linePos(y: Float): Float {
+        val n = lineTexts.size
+        val yc = y.coerceIn(0f, 1f)
+        if (lineY.size != n || n < 2) return yc * (n - 1)
+        for (i in 0 until n - 1) {
+            val a = lineY[i]
+            val b = lineY[i + 1]
+            if (yc <= b || i == n - 2) {
+                if (yc <= a) return i.toFloat()
+                return i + if (b - a < 1e-6f) 0f else ((yc - a) / (b - a)).coerceIn(0f, 1f)
+            }
+        }
+        return (n - 1).toFloat()
     }
 
     private fun progress(t: Long) {
