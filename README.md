@@ -47,10 +47,11 @@ Every model is **bundled in the APK and runs on the phone**. The app uses **no c
 | MediaPipe Face Landmarker `assets/models/face_landmarker.task` (3.6 MB) | Eye direction in Silent Reading | On device, GPU delegate with CPU fallback | Google MediaPipe, Apache 2.0 |
 | Vosk `vosk-model-small-hi-0.22` (`assets/vosk/hi`, 79 MB) | Hindi speech recognition in Teach Ollie | On device | alphacephei.com/vosk, Apache 2.0 |
 | Vosk `vosk-model-small-en-in-0.4` (`assets/vosk/en`, 55 MB) | Indian English speech recognition | On device | alphacephei.com/vosk, Apache 2.0 |
-| Android TextToSpeech (hi-IN, en-IN) | Ollie's voice, rate 0.8 | On device (system engine) | Android platform |
+| Piper voices `en_US-lessac-medium` and `hi_IN-rohan-medium`, int8 (`assets/tts`, 37 MB) on sherpa-onnx 1.13.8 | Ollie's voice in English and Hindi | On device | Voices: non-commercial licences (Lessac, IIT Madras IndicTTS); sherpa-onnx Apache 2.0 with espeak-ng GPL-3.0. See [docs/VOICES.md](docs/VOICES.md) |
+| Android TextToSpeech (hi-IN, en-IN) | Fallback only, if a built-in voice can't load | On device (system engine) | Android platform |
 | Akshara / matra splitter, handwriting matcher, line locator | Syllables, writing check, fingertip-to-line mapping | On device, pure Kotlin | Our code |
 
-Nothing needs to be downloaded at runtime. On first use, the Vosk models are copied from the APK's assets into the app's private storage.
+Nothing needs to be downloaded at runtime. On first use, the Vosk models and the voices' espeak-ng data are copied from the APK's assets into the app's private storage. The voices and the sherpa-onnx library are fetched once at build time, with checksums (see [docs/VOICES.md](docs/VOICES.md)).
 
 ## Setup and build
 
