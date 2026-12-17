@@ -111,6 +111,32 @@ def _merge_columns(boxes, min_overlap=0.5):
     return out
 
 
+HI_MERGE = [1.1, 0.6]  # tuned on the first half of the test words (dev half)
+
+
+def _merge_hindi(boxes, letter_h):
+    """After the head line is lifted, one Hindi letter often falls into pieces (the stem of ग, the
+    two parts of ख). Join neighbours while the joined piece is no wider than one letter."""
+    target = HI_MERGE[0] * letter_h
+    boxes = list(boxes)
+    changed = True
+    while changed and len(boxes) > 1:
+        changed = False
+        best, bi = None, -1
+        for i in range(len(boxes) - 1):
+            a, b = boxes[i], boxes[i + 1]
+            w = max(a[2], b[2]) - min(a[0], b[0])
+            narrow = min(a[2] - a[0], b[2] - b[0])
+            if w <= target and narrow < HI_MERGE[1] * target:
+                if best is None or w < best:
+                    best, bi = w, i
+        if bi >= 0:
+            a, b = boxes[bi], boxes[bi + 1]
+            boxes[bi:bi + 2] = [(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))]
+            changed = True
+    return boxes
+
+
 def shirorekha_row(ink):
     """Row band of the Hindi head line: the densest ink rows in the top 60 % of the word."""
     rows = (ink > 0).sum(1)
@@ -146,6 +172,8 @@ def segment(img, script):
             continue
         boxes.append((x, y, x + w, y + h))
     boxes = _merge_columns(boxes, 0.35 if script == "hi" else 0.5)
+    if script == "hi" and len(boxes) > 1:
+        boxes = _merge_hindi(boxes, H if head is None else (max(b[3] for b in boxes) - head[0]))
     # Split boxes that are much wider than the typical letter (two letters touching).
     if boxes:
         widths = sorted(b[2] - b[0] for b in boxes)
