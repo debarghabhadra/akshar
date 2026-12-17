@@ -1,4 +1,5 @@
 [versions]
+vosk = "0.3.75"
 agp = "8.11.1"
 kotlin = "2.2.21"
 ksp = "2.2.21-2.0.5"
@@ -18,6 +19,7 @@ androidxJunit = "1.2.1"
 espresso = "3.6.1"
 
 [libraries]
+vosk-android = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

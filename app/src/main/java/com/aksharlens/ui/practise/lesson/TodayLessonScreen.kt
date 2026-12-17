@@ -2,6 +2,7 @@ package com.aksharlens.ui.practise.lesson
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,7 +70,8 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
 
     AksharScreen {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            // No page scroll: drawing steps shrink to fit, so Continue / Next stay on screen.
+            Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -128,13 +130,13 @@ private fun Finished(count: Int, onAgain: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun StepView(graph: AppGraph, step: LessonStep, key: Int, onDone: (StepResult) -> Unit, onTraceDone: (com.aksharlens.data.progress.Outcome) -> Unit) {
+private fun ColumnScope.StepView(graph: AppGraph, step: LessonStep, key: Int, onDone: (StepResult) -> Unit, onTraceDone: (com.aksharlens.data.progress.Outcome) -> Unit) {
     androidx.compose.runtime.key(key) {
         when (step) {
             is LessonStep.Trace -> {
                 val card = TraceCards.forLetter(step.skill.key, step.skill.lang)
                 Text("Trace the letter", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
-                LetterTraceContent(graph, onBack = {}, lesson = TraceLesson(card, step.easier, onTraceDone))
+                LetterTraceContent(graph, onBack = {}, lesson = TraceLesson(card, step.easier, onTraceDone), modifier = Modifier.weight(1f))
             }
             is LessonStep.Spot -> PickOne(
                 graph, "Find ${step.target}", say = "", target = step.target, options = step.options, lang = step.skill.lang,
@@ -149,7 +151,7 @@ private fun StepView(graph: AppGraph, step: LessonStep, key: Int, onDone: (StepR
                 lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) "ि is short, ी is long. Listen for the length." else null, onDone = onDone,
             )
             is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
-            is LessonStep.WriteWord -> com.aksharlens.ui.practise.write.WriteWordCard(graph, step.word, step.skill.lang, step.easier) { r ->
+            is LessonStep.WriteWord -> com.aksharlens.ui.practise.write.WriteWordCard(graph, step.word, step.skill.lang, step.easier, Modifier.weight(1f)) { r ->
                 onDone(StepResult(r.outcome, r.check?.takeIf { it.status == com.aksharlens.data.progress.WordCheck.Status.DIFFERENT }?.let { "wrote ${it.example}" },
                     r.signals.filter { it.id != step.skill }.map { it.id to it.outcome }))
             }
