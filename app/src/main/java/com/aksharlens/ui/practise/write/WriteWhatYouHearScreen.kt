@@ -82,7 +82,7 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
                     StepProgress(index / words.size.toFloat(), Modifier.fillMaxWidth())
                     val (word, lang) = words[index]
                     androidx.compose.runtime.key(round, index) {
-                        WriteWordCard(graph, word, lang, easier = false, modifier = Modifier.weight(1f)) { r ->
+                        WriteWordCard(graph, word, lang, easier = false, modifier = Modifier.weight(1f), retryUntilRight = true) { r ->
                             memory.recordAll(r.signals)
                             index++
                         }

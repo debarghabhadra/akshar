@@ -70,9 +70,15 @@ data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals:
  * one akshara (Hindi) at a time on a big pad. The on-device recogniser reads each box; Ollie then
  * writes the word neatly underneath. Matching letters get a soft sage tick; nothing is marked as
  * a mistake. No timers: the child moves on with "Next letter".
+ *
+ * With [retryUntilRight], a word that is not right yet asks the child to try again, as many times
+ * as they like, or to go on to the next word ([WordTries]).
  */
 @Composable
-fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier, onDone: (WriteResult) -> Unit) {
+fun WriteWordCard(
+    graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier,
+    retryUntilRight: Boolean = false, onDone: (WriteResult) -> Unit,
+) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val view = LocalView.current
@@ -97,6 +103,21 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, mo
     // Hindi: the offline reader cannot tell aksharas apart reliably (tested on real writing,
     // 2026-12-15), so the child compares their writing with Ollie's and says if it matches.
     var selfCheck by remember(word) { mutableStateOf(false) }
+    // Hindi with [retryUntilRight]: the child said theirs does not match yet.
+    var hindiMiss by remember(word) { mutableStateOf(false) }
+    val tries = remember(word) { WordTries() }
+
+    /** Clears the boxes so the child can write the word again, and says it once more. */
+    fun tryAgain(notRight: WriteResult) {
+        tries.tryAgain(notRight)
+        boxes.clear()
+        current.clear()
+        result = null
+        selfCheck = false
+        hindiMiss = false
+        DevLog.i("ui", "write what you hear: try ${tries.tries}")
+        hear()
+    }
 
     fun finish() {
         if (hindi) {
@@ -172,15 +193,25 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, mo
                     }
                 }
             }
-            OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                AksharButton("Not quite", {
-                    onDone(WriteResult(Outcome.HELPED, null, emptyList()))
-                }, Modifier.weight(1f), ButtonStyle.Outlined)
-                AksharButton("Yes, it matches", {
-                    val check = WordCheck(word, word, WordCheck.Status.SAME)
-                    onDone(WriteResult(if (replays == 0 && !easier) Outcome.OK else Outcome.HELPED, check, Signals.writing(listOf(check), dictation = true)))
-                }, Modifier.weight(1f))
+            if (hindiMiss) {
+                OllieSays("That's okay! Look at how Ollie writes $word, then let's try once more.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+                val notQuite = WriteResult(Outcome.HELPED, null, emptyList())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AksharButton("Next word", { onDone(tries.next(notQuite)) }, Modifier.weight(1f), ButtonStyle.Outlined)
+                    AksharButton("Try again", { tryAgain(notQuite) }, Modifier.weight(1f))
+                }
+            } else {
+                OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AksharButton("Not quite", {
+                        if (retryUntilRight) hindiMiss = true
+                        else onDone(WriteResult(Outcome.HELPED, null, emptyList()))
+                    }, Modifier.weight(1f), ButtonStyle.Outlined)
+                    AksharButton("Yes, it matches", {
+                        val check = WordCheck(word, word, WordCheck.Status.SAME)
+                        onDone(tries.right(WriteResult(if (replays == 0 && !easier) Outcome.OK else Outcome.HELPED, check, Signals.writing(listOf(check), dictation = true))))
+                    }, Modifier.weight(1f))
+                }
             }
         } else if (done != null) {
             val (read, check, signals) = done
@@ -217,17 +248,23 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, mo
                     firstDiff != null && boxes.getOrNull(firstDiff).isNullOrEmpty() -> "So close! Don't forget the ${units[firstDiff]}."
                     firstDiff != null -> "So close! Look at the ${units[firstDiff]} in $word."
                     else -> "So close! This is how Ollie writes $word."
-                },
+                } + if (retryUntilRight && !same) " Let's try once more!" else "",
                 Modifier.fillMaxWidth(), ollieSize = 44.dp,
             )
-            AksharButton("Continue", {
-                val outcome = when {
-                    same && replays == 0 && !easier -> Outcome.EASY
-                    same -> Outcome.OK
-                    else -> Outcome.HELPED
+            val outcome = when {
+                same && replays == 0 && !easier -> Outcome.EASY
+                same -> Outcome.OK
+                else -> Outcome.HELPED
+            }
+            val thisTry = WriteResult(outcome, check, signals)
+            if (retryUntilRight && !same) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AksharButton("Next word", { onDone(tries.next(thisTry)) }, Modifier.weight(1f), ButtonStyle.Outlined)
+                    AksharButton("Try again", { tryAgain(thisTry) }, Modifier.weight(1f))
                 }
-                onDone(WriteResult(outcome, check, signals))
-            }, Modifier.fillMaxWidth())
+            } else {
+                AksharButton("Continue", { onDone(tries.right(thisTry)) }, Modifier.fillMaxWidth())
+            }
         } else {
             val unit = units.getOrNull(boxes.size)
             // The writing pad for the current box.
@@ -279,7 +316,7 @@ fun WriteWordCard(graph: AppGraph, word: String, lang: Lang, easier: Boolean, mo
                         current.addAll(boxes.removeAt(boxes.lastIndex))
                     }, Modifier.weight(1f), ButtonStyle.Outlined)
                 }
-                AksharButton("Skip for now", { onDone(WriteResult(Outcome.HELPED, null, emptyList())) }, Modifier.weight(1f), ButtonStyle.Outlined)
+                AksharButton("Skip for now", { onDone(tries.next()) }, Modifier.weight(1f), ButtonStyle.Outlined)
             }
         }
     }
