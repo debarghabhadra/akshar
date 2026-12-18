@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,6 +169,8 @@ fun WriteWordCard(
         DevLog.i("ui", "write what you hear: ${units.size} boxes, $unsure not sure, ${check.status}")
         // What each box was read as, so a report from the phone shows why a letter didn't count.
         DevLog.i("ui", "write what you hear: " + results.mapIndexed { i, r -> "${units.getOrNull(i)}=" + (r?.let { "${it.best}${if (it.sure) "" else "?"} %.2f/${it.second} %.2f".format(it.bestScore, it.secondScore) } ?: "-") }.joinToString(" "))
+        // The ink itself, small and rounded (no picture), so real handwriting can be checked later.
+        boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)}: ${InkLog.encode(strokes)}") }
         result = Triple(read, check, signals)
         hear()
     }
