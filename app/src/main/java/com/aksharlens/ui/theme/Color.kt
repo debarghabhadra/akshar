@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 /** Tokens copied 1:1 from design.md / Stitch tailwind config. Never use pure white as a screen background. */
 object AksharColors {
     val Background = Color(0xFFFAF7F0)      // Warm Cream
+    val SplashCream = Color(0xFFFEF5E6)     // the sky of the splash scene; also the launch screen (res/values/colors.xml splash_cream)
     val Surface = Color(0xFFFFFFFF)         // cards only
     val SurfaceBorder = Color(0xFFEAE4D7)
     val Primary = Color(0xFF1D7A74)         // Calm Teal

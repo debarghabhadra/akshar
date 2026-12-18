@@ -1,3 +1,5 @@
 <resources>
     <color name="warm_cream">#FAF7F0</color>
+    <!-- Launch screen while the app loads: the sky colour of the splash scene, so it carries straight on. -->
+    <color name="splash_cream">#FEF5E6</color>
 </resources>

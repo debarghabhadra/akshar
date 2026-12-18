@@ -8,6 +8,6 @@
     <!-- Launch theme: plain cream while the app starts (the in-app splash is the only splash).
          MainActivity switches to Theme.AksharLens. -->
     <style name="Theme.AksharLens.Starting">
-        <item name="android:windowBackground">@color/warm_cream</item>
+        <item name="android:windowBackground">@color/splash_cream</item>
     </style>
 </resources>
