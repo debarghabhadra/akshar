@@ -13,7 +13,7 @@ import com.aksharlens.ui.theme.AksharTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The manifest starts with the splash theme (Ollie on cream); the app itself uses the plain one.
+        // The manifest starts with the splash theme (plain cream); the app itself uses the plain one.
         setTheme(R.style.Theme_AksharLens)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

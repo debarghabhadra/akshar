@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Shown by the system while the app starts (Android 8 to 11): Warm Cream with Ollie in the middle. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/warm_cream" />
-    <item android:width="144dp" android:height="144dp" android:gravity="center">
-        <bitmap android:src="@drawable/ollie_owl" android:gravity="fill" />
-    </item>
-</layer-list>
