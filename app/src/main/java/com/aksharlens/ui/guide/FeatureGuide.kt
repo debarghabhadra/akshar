@@ -75,6 +75,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Motion
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * Where the guide's targets are on screen (window coordinates), filled by the controls themselves
@@ -279,7 +280,7 @@ private fun BoxScope.GuideCard(
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OllieSays(say, ollieSize = 56.dp)
+        OllieSays(say, ollieSize = 56.dp, mood = OllieMood.Idea)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Step dots: progress through steps, never time.
             repeat(count) { i ->

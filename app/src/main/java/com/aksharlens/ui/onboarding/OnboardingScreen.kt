@@ -66,6 +66,7 @@ import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.motionMs
 import com.aksharlens.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
+import com.aksharlens.ui.components.OllieMood
 
 /** Pure form rules for step 2, unit-tested. */
 object OnboardingForm {
@@ -150,7 +151,7 @@ private fun NameAndAge(
     classLabel: String?, onClass: (String?) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-        OllieSays(ChildCopy.askName)
+        OllieSays(ChildCopy.askName, mood = OllieMood.Curious)
         Text("A grown-up can fill this in.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
         SectionLabel("Child's first name")
         OutlinedTextField(
@@ -188,7 +189,7 @@ private fun StandTip() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.StackGap, Alignment.CenterVertically),
     ) {
-        OllieSays(ChildCopy.standTip)
+        OllieSays(ChildCopy.standTip, mood = OllieMood.Idea)
         AksharCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                 TipRow(Icons.Filled.PhoneAndroid, "Put the phone on a stand, about one ruler (30 cm) above the book.")

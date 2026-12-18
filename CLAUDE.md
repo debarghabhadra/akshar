@@ -76,4 +76,4 @@ Columns: time · who (track/integrator) · decision · why · contract change? (
 - First build downloads Gradle 8.14.3 + dependencies (needs internet once). After that `./gradlew --offline` works.
 - Unit tests are JVM tests (`app/src/test`); contracts and fakes have no Android dependencies.
 - Builds are arm64-v8a only (demo phone). Install the debug APK from `app/build/outputs/apk/debug/` by copying it to the phone.
-- The Stitch HTML in `docs/design/stitch/` has images stripped; Ollie is `res/drawable-nodpi/ollie_owl.png`.
+- The Stitch HTML in `docs/design/stitch/` has images stripped; Ollie is `res/drawable-nodpi/ollie_<mood>.png` (see `ui.components.OllieMood`).

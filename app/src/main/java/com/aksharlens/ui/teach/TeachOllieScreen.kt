@@ -62,6 +62,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.guide.guideTarget
+import com.aksharlens.ui.components.OllieMood
 
 /** Words Ollie asks about: the child's own tricky words in that language first, then friendly everyday ones. */
 object TeachWords {
@@ -274,7 +275,15 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OllieSays(if (listening) ChildCopy.teachListening else TeachWords.reply(outcome))
+                OllieSays(
+                    if (listening) ChildCopy.teachListening else TeachWords.reply(outcome),
+                    mood = when {
+                        listening -> OllieMood.Listening
+                        outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE -> OllieMood.Love
+                        outcome == null -> OllieMood.Curious
+                        else -> OllieMood.Listening
+                    },
+                )
                 // Once the child has read the word, a big "Next word" button sits right under Ollie's thanks.
                 if (!listening && TeachWords.learned(outcome)) {
                     AksharButton(TeachWords.label(ChildCopy.teachNextWord, appLang), ::nextWord, Modifier.fillMaxWidth(), ButtonStyle.Amber, Icons.Filled.SkipNext)
