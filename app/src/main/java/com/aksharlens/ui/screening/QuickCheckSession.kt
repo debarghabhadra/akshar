@@ -55,6 +55,9 @@ class QuickCheckSession(val items: List<ScreeningItem>, private val clock: Clock
         if (step is Step.Item) replays++
     }
 
+    /** Whether [optionId] is the matching option of the item on screen (decides Ollie's words). */
+    fun matches(optionId: String): Boolean = (step as? Step.Item)?.item?.expectedOptionId == optionId
+
     /**
      * Child tapped an option. The first tap of an item is recorded. Returns true when it matched and
      * the game moved on, false when the child stays on the item to listen once more.
