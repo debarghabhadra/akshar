@@ -99,8 +99,8 @@ fun WriteWordCard(
     var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
     var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
 
-    // Just the word, said twice: the second time comes out clearly ([WriteSpeech]).
-    fun hear() = graph.speaker.speak(WriteSpeech.prompt(word), lang)
+    // Just the word, once. The speaker button says it again when the child asks.
+    fun hear() = graph.speaker.speak(word, lang)
     LaunchedEffect(word) {
         hear()
         recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
