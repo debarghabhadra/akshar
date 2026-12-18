@@ -1,6 +1,5 @@
 """Microsoft TrOCR small handwritten (ONNX export by Xenova), English only, for comparison in
-bench.py. NOT RUN YET: the model files are on rae's computer (claudetest/ocr-downloads) and could
-not be copied here. Greedy decoding without the key/value cache (slow but simple).
+bench.py. Greedy decoding without the key/value cache (slow but simple).
 
 usage: TrocrReader(DIR).read(grey_word_image) -> text
 """
@@ -15,8 +14,10 @@ class TrocrReader:
         q = "_quantized" if quantized else ""
         self.enc = ort.InferenceSession(os.path.join(d, "onnx", f"encoder_model{q}.onnx"), providers=["CPUExecutionProvider"])
         self.dec = ort.InferenceSession(os.path.join(d, "onnx", f"decoder_model_merged{q}.onnx"), providers=["CPUExecutionProvider"])
-        from tokenizers import Tokenizer
-        self.tok = Tokenizer.from_file(os.path.join(d, "tokenizer.json"))
+        tj = json.load(open(os.path.join(d, "tokenizer.json"), encoding="utf-8"))
+        v = tj["model"]["vocab"]  # SentencePiece unigram: [[piece, score], ...]
+        self.vocab = {i: p[0] for i, p in enumerate(v)} if isinstance(v, list) else {i: p for p, i in v.items()}
+        self.special = {t["id"] for t in tj.get("added_tokens", []) if t.get("special")}
         cfg = json.load(open(os.path.join(d, "config.json")))
         g = json.load(open(os.path.join(d, "generation_config.json")))
         self.start = g.get("decoder_start_token_id", cfg.get("decoder_start_token_id", 2))
@@ -41,4 +42,5 @@ class TrocrReader:
             if nxt == self.eos:
                 break
             ids.append(nxt)
-        return self.tok.decode(ids[1:], skip_special_tokens=True).strip()
+        text = "".join(self.vocab.get(i, "") for i in ids[1:] if i not in self.special)
+        return text.replace("\u2581", " ").strip()

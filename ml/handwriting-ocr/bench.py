@@ -7,7 +7,7 @@ For each reader and script:
                (the mistake disappears from the parent report)
   found        of the words with a mistake, how often the right kind of mistake is reported
   false_alarm  of the words written right, how often a mistake is reported anyway
-usage: python bench.py BENCH_DIR MODEL PPOCR_DIR [OUT.json]
+usage: python bench.py BENCH_DIR MODEL PPOCR_DIR [OUT.json] [TROCR_DIR]
 """
 import json, os, sys, time
 import numpy as np
@@ -34,6 +34,10 @@ def text_reading(text, script):
 def main():
     bench, model_path, pp = sys.argv[1:4]
     out = sys.argv[4] if len(sys.argv) > 4 else None
+    trocr = None
+    if len(sys.argv) > 5:
+        from trocr_reader import TrocrReader
+        trocr = TrocrReader(sys.argv[5])
     items = json.load(open(os.path.join(bench, "bench.json")))
     model = LetterModel(model_path)
     readers = {"en": PaddleReader(os.path.join(pp, "en_PP-OCRv5_mobile_rec_infer.onnx"), os.path.join(pp, "ppocrv5_en_dict.txt")),
@@ -50,7 +54,11 @@ def main():
             ptxt = "".join(ch for ch in ptxt.lower() if ch.isalpha())
         else:
             ptxt = "".join(ch for ch in ptxt if "\u0900" <= ch <= "\u097f")
-        for name, reading, ms in (("ours", r, t_ours), ("ppocr_v5", text_reading(ptxt, s), t_pp), ("hybrid", h, t_h), ("akshar", ak, t_ak)):
+        cand = [("ours", r, t_ours), ("ppocr_v5", text_reading(ptxt, s), t_pp), ("hybrid", h, t_h), ("akshar", ak, t_ak)]
+        if trocr is not None and s == "en":
+            t = time.time(); ttxt = trocr.read(img); t_tr = time.time() - t
+            cand.append(("trocr_small", text_reading("".join(ch for ch in ttxt.lower() if ch.isalpha()), s), t_tr))
+        for name, reading, ms in cand:
             lit = "".join(l["letter"] for l in reading["letters"])
             f = compare(it["meant"], reading, s, **PARAMS)
             kinds = {x["kind"] for x in f}
@@ -62,9 +70,11 @@ def main():
                          "mirror_flag": any(l.get("reversed", 0) >= 0.5 for l in reading["letters"]), "ms": ms * 1000,
                          "sure": reading.get("sure"), "findings": f, "reading": {"letters": [{k: v for k, v in l.items() if k in ("letter", "alts", "reversed", "p")} for l in reading["letters"]]}})
     summary = {}
-    for name in ("ours", "ppocr_v5", "hybrid", "akshar"):
+    for name in ("ours", "ppocr_v5", "hybrid", "akshar", "trocr_small"):
         for s in ("en", "hi"):
             R = [x for x in rows if x["reader"] == name and x["script"] == s and int(x["file"][3:7]) >= HALF]
+            if not R:
+                continue
             err = [x for x in R if x["error"] != "none"]
             clean = [x for x in R if x["error"] == "none"]
             nonmirror = [x for x in err if x["error"] != "mirror"]

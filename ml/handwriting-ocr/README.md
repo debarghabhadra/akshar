@@ -11,7 +11,7 @@ engine for a future "where the writing differed" part of the parent report.
 
 | Piece | What it does |
 |---|---|
-| `model/letters.tflite` (835 KB) | Our letter model: a small CNN, 26 English + 49 Hindi letters, plus a "written backwards" output. int8 weights, 0.14 ms per letter on a laptop CPU. Matches the float model on 1,000 of 1,000 test letters. |
+| `model/letters.tflite` (835 KB) | Our letter model: a small CNN, 26 English + 49 Hindi letters, plus a "normal / written backwards / written over" output, fine-tuned on the Zenodo children's letters. `letters_v1_no_zenodo.tflite` is the model before that fine-tune. int8 weights, 0.14 ms per letter on a laptop CPU. Matches the float model on 1,000 of 1,000 test letters. |
 | PP-OCRv5 mobile (Apache 2.0) | PaddleOCR's text detector and its Devanagari and English recognisers, about 20 MB together. Not committed; see "Getting the PP-OCRv5 files". |
 | `hwocr.py` | Letter splitting (Hindi: lifts the shirorekha first), the readers, and `compare`, which lines up the meant word with what was written and names each difference. |
 | `page.py` | Whole photo: finds words with the PP-OCRv5 detector, reads each, pairs them with the meant words, writes the report. |
@@ -73,14 +73,49 @@ Six more epochs at a lower learning rate (`train.py --resume`) lifted single let
 false alarms, 25% of mirrored letters caught) and Hindi mistake-finding slightly worse (88.8%).
 So `model/letters.tflite` stays the 8-epoch model.
 
+## Update 18 Dec: real children's letters (Zenodo) and TrOCR
+
+### Zenodo children's letters
+
+The Zenodo set (record 14852659, CC BY 4.0) cuts into 165,032 letters from Malaysian primary
+pupils, labelled normal, reversal or corrected. Scores are on its `val` split, after removing
+every val letter that looks the same as a train letter at 8×8 (37,283 letters kept of 52,126;
+the set reuses source letters, so 13% of val letters were exact copies of train letters).
+
+| Model | Reversed letters caught | Normal letters called reversed | Normal / reversed / corrected told apart |
+|---|---|---|---|
+| Before (trained without Zenodo) | 81.8% | 17.7% | 59.9% (it had never seen "corrected") |
+| **After fine-tuning on Zenodo train (3 epochs)** | **96.4%** | **9.3%** | **87.4%** |
+
+After fine-tuning, 77% of "corrected" (written over) letters are recognised as such. Letter
+reading did not change (English 93.3%, Hindi consonants 98.4%).
+
+On the word test the fine-tuned model is about the same: English 63% read exactly, 84% of mistakes
+found, 20% false alarms; Hindi 70.5%, 87%, 23%. Sure words still have no false alarms. Mirrored
+letters inside Hindi words are caught less often (74% against 91%), because the model is now
+stricter about calling a letter backwards. Since real children's letters are what matter, the
+fine-tuned model is now the default.
+
+### TrOCR small handwritten (English only)
+
+Added to the word test (`bench.py ... TROCR_DIR`), int8 ONNX, held-back 200 English words:
+
+| Reader | Words read exactly | Mistake found | False alarm | Mistake hidden | ms per word |
+|---|---|---|---|---|---|
+| TrOCR small | 50.5% | 74% | 29% | **3.7%** | 334 |
+| PP-OCRv5 | 61% | 77% | 29% | 0.9% | 12 |
+| Akshar reader | 64.5% | 84% | 18% | 0.9% | 32 |
+
+TrOCR is slower, bigger (63 MB), English only, and the most likely to turn a child's mistake back
+into the meant word (it decodes word pieces, not letters). It is not worth adding.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
   and students (EMNIST, DHCD), put together into words with typical dyslexic mistakes. That shows
   whether the reader keeps the mistakes, but children's pages will be messier.
-- **The Zenodo children's letters** (normal / reversal / corrected, from Malaysian primary pupils)
-  and **TrOCR** were downloaded to rae's computer (`claudetest/ocr-downloads`) but could not be
-  copied into the training machine before it went offline. The scripts for both are ready.
+- **Zenodo letters are real, but its lines are made up**, and its train and val splits share source
+  letters (handled as described above). Its letters are Latin only.
 - **The two Mendeley datasets** (children's letters labelled dyslexic / not; dysgraphia samples)
   sit behind a browser check and need a manual download.
 - **Hindi vowels** were trained and tested only on synthetic handwriting (Akshar's own trace
@@ -132,8 +167,7 @@ Devanagari Handwritten Character Dataset (`Train/`, `Test/`). `TRACE_JSON_DIR` i
 
 ## Next steps
 
-1. Copy `claudetest/ocr-downloads` here; run `prep_zenodo.py`, fine-tune with
-   `train.py letters.npz out/ zenodo.npz`, then `eval_zenodo.py`, and add TrOCR to `bench.py`.
+1. ~~Zenodo and TrOCR~~ done 18 Dec.
 2. Collect 30–50 real children's pages (with consent) and score on them.
 3. Hindi words with matras in the test set.
 4. Port to the app: the TFLite model and Kotlin versions of `segment` and `compare`, behind the
