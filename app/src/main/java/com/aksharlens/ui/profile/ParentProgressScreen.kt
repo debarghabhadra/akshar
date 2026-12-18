@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aksharlens.core.di.AppGraph
+import com.aksharlens.data.handwriting.WritingPage
+import com.aksharlens.data.handwriting.WritingPageStore
 import com.aksharlens.data.progress.AreaRow
 import com.aksharlens.data.progress.Band
 import com.aksharlens.data.progress.Lookalikes
@@ -48,6 +50,7 @@ import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.PillBadge
 import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.components.WrittenWordLine
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
@@ -73,6 +76,8 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
     val report = remember(skills, days, profile, model) {
         ParentReportBuilder.build(skills, days, profile?.trickyWords.orEmpty(), System.currentTimeMillis(), model.weights)
     }
+    // The last page checked with "Show Ollie my writing", word by word.
+    val lastPage = remember(skills) { WritingPageStore.get(context).read()?.takeIf { it.words.isNotEmpty() } }
     val next = remember(skills, model, profile, child) {
         // The same languages and words Today with Ollie uses, so the card shows that lesson.
         val langs = child?.languages?.ifEmpty { null } ?: setOf(com.aksharlens.core.contracts.Lang.HINDI, com.aksharlens.core.contracts.Lang.ENGLISH)
@@ -136,6 +141,8 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
             }
 
+            lastPage?.let { page -> LastPageSection(page, name) }
+
             if (report.easier.isNotEmpty()) {
                 Section("What is getting easier") {
                     report.easier.forEach { line ->
@@ -179,6 +186,36 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                 style = AksharType.LabelMd, color = AksharColors.TextSecondary,
             )
             Box(Modifier.padding(bottom = 8.dp))
+        }
+    }
+}
+
+/**
+ * The last writing page: each word as written, with changed letters highlighted, backwards
+ * letters drawn mirrored, the meant word, and "Please check" where Ollie wasn't sure of its
+ * reading. Words written just as meant are listed on one line.
+ */
+@Composable
+private fun LastPageSection(page: WritingPage, name: String) {
+    Section("Last page Ollie read") {
+        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(page.atMs))
+        val right = page.words.filter { it.meant.equals(it.written, ignoreCase = true) && it.backwards.isEmpty() && it.sure }
+        val look = page.words.filter { it !in right }
+        Text("Checked $date \u2022 ${page.words.size} words", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
+        if (look.isEmpty()) {
+            Text("Every word came out as meant.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+        } else {
+            Text(
+                "Letters that came out differently are highlighted. A letter drawn the other way round was written backwards." +
+                    if (page.words.any { it.guessed }) " For $name's own writing, the meant word is Ollie's guess." else "",
+                style = AksharType.LabelMd, color = AksharColors.TextSecondary,
+            )
+            look.take(24).forEach { w ->
+                WrittenWordLine(meant = w.meant, written = w.written, backwards = w.backwards, unsure = !w.sure, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (right.isNotEmpty()) {
+            Text("Written just right: " + right.joinToString(", ") { it.written }, style = AksharType.BodyMd, color = AksharColors.SageGreen)
         }
     }
 }

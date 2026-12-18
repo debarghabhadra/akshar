@@ -95,14 +95,19 @@ class LineReader:
             P = np.nan_to_num(np.nanmean(np.stack(ps), 0))
         return P / P.sum(-1, keepdims=True), w
 
-    def read(self, img, tta=False):
-        """tta: also read the line leaning left and right, thicker and thinner, and average the
-        letter probabilities. The variants keep the line's width, so time steps line up."""
+    def read_probs(self, img, tta=False):
+        """Letter probabilities (T, C) for the line, averaged over the TTA readings, and the width used."""
         p, w = self.probs(img)
         if tta:
             for v in variants(img):
                 p = p + self.probs(v)[0]
             p = p / (1 + len(variants(img, count_only=True)))
+        return p, w
+
+    def read(self, img, tta=False):
+        """tta: also read the line leaning left and right, thicker and thinner, and average the
+        letter probabilities. The variants keep the line's width, so time steps line up."""
+        p, w = self.read_probs(img, tta)
         text, chars = decode(np.log(p + 1e-9)[None], [w])[0]
         # t (time step) -> x in the original image
         scale = img.shape[1] / w
