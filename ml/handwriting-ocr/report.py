@@ -39,6 +39,15 @@ def _img_tag(img, boxes, marked, max_h=90):
     return f'<img alt="the word as written" src="data:image/png;base64,{base64.b64encode(png.tobytes()).decode()}">'
 
 
+def _meant(r):
+    """On free writing the meant word is the guesser's, so it is shown as a guess with its options."""
+    if not r.get("guessed"):
+        return f'<span class="lab">Meant</span> <b>{html.escape(r["meant"])}</b>'
+    alts = [a for a in r.get("alts", []) if a != r["meant"]][:2]
+    more = f' <span class="lab">or {html.escape(" / ".join(alts))}</span>' if alts else ""
+    return f'<span class="lab">Maybe meant</span> <b>{html.escape(r["meant"])}</b>{more}'
+
+
 def render(page, results, script, title="Show Ollie my writing: what we noticed"):
     """page: the photo (BGR or grey) or None. results: [{meant, reading, findings, image?}]"""
     sure = [r for r in results if r.get("sure", True)]
@@ -56,7 +65,7 @@ def render(page, results, script, title="Show Ollie my writing: what we noticed"
             pic = _img_tag(img, [l.get("box") for l in rd["letters"]], marked) if img is not None else ""
             notes = "".join(f"<li>{html.escape(f['note'])}?</li>" for f in r["findings"]) or "<li>Probably written as meant.</li>"
             maybe.append(f"""<div class="word"><div class="pic">{pic}</div><div class="txt">
-              <div class="pair"><span class="lab">Meant</span> <b>{html.escape(r['meant'])}</b>
+              <div class="pair">{_meant(r)}
               <span class="lab">Ollie's best guess</span> <b>{html.escape(rd['literal'])}</b></div>
               <ul class="tip">{notes}</ul></div></div>""")
             continue
@@ -70,7 +79,7 @@ def render(page, results, script, title="Show Ollie my writing: what we noticed"
             pic = _img_tag(img, boxes, marked) if img is not None else ""
             notes = "".join(f"<li>{html.escape(f['note'])}</li>" for f in r["findings"])
             rows.append(f"""<div class="word"><div class="pic">{pic}</div><div class="txt">
-              <div class="pair"><span class="lab">Meant</span> <b>{html.escape(r['meant'])}</b>
+              <div class="pair">{_meant(r)}
               <span class="lab">Came out as</span> <b class="came">{html.escape(rd['literal'])}</b></div>
               <ul>{notes}</ul></div></div>""")
     summary = "".join(f"<li><b>{KIND_TITLE.get(k, k)}</b>: {n}. <span class='tip'>{KIND_TIP.get(k, '')}</span></li>" for k, n in counts.most_common())

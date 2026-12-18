@@ -65,8 +65,13 @@ def main():
         lines_tar, ascii_tar, split_zip = a.iam
         z = zipfile.ZipFile(split_zip)
         names = {n: z.read(n).decode().split() for n in z.namelist() if n.endswith(".txt")}
-        test_ids = set(sum((v for k, v in names.items() if "test" in k.lower() or "validation" in k.lower()), []))
+        test_ids = set(sum((v for k, v in names.items() if "test" in k.lower()), []))
+        train_ids = set(sum((v for k, v in names.items() if "trainset" in k.lower()), []))
         for lid, img, t in iam_lines(lines_tar, ascii_tar):
+            if lid not in test_ids and lid not in train_ids:
+                continue  # validation writers and unlisted lines stay out of both
+            h, w = img.shape  # keep memory small: height 64 is plenty for a 40 px input
+            img = cv2.resize(img, (max(8, int(w * 64 / h)), 64), interpolation=cv2.INTER_AREA)
             (iam_va if lid in test_ids else iam_tr).append((img, t))
         print("IAM", len(iam_tr), "train", len(iam_va), "held out", flush=True)
     model = tf.keras.models.load_model(a.resume, compile=False) if a.resume else build()
