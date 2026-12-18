@@ -23,3 +23,9 @@
 # The built-in voice's synthesis callback: sherpa-onnx's native code looks up
 # invoke([F)Ljava/lang/Integer; on it by name, so R8 must not inline, merge or remove that method.
 -keep class com.aksharlens.language.speech.SynthesisCallback { *; }
+
+# Handwriting reader (data/handwriting): TFLite, ONNX Runtime and OpenCV call back into their
+# Java classes from native code.
+-keep class org.tensorflow.lite.** { *; }
+-keep class ai.onnxruntime.** { *; }
+-keep class org.opencv.** { *; }
