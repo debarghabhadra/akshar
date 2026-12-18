@@ -137,6 +137,21 @@ object Signals {
     }
 
     /**
+     * Letters the handwriting reader saw written backwards (a mirrored c, s or z): one
+     * "Writing c" signal per letter, with the word as the example. [words]: (word as written,
+     * indices of its backwards letters).
+     */
+    fun backwards(words: List<Pair<String, List<Int>>>): List<Signal> {
+        val out = LinkedHashMap<SkillId, Signal>()
+        for ((w, idx) in words) for (i in idx) {
+            val letter = w.getOrNull(i)?.toString() ?: continue
+            val id = SkillId(SkillKind.LETTER_SHAPE, letter, Lookalikes.langOf(letter))
+            if (id !in out) out[id] = Signal(id, Outcome.HELPED, "wrote $letter backwards in $w")
+        }
+        return out.values.toList()
+    }
+
+    /**
      * Silent Reading Check result; nothing is recorded without enough tracking data.
      * [paragraphs]: a rest between paragraphs is normal, so each extra paragraph allows one more long pause.
      */

@@ -1,0 +1,39 @@
+{
+ "truth_lines": 9,
+ "truth_words": 41,
+ "lines_found": 10,
+ "word_boxes": 38,
+ "readers": {
+  "akshar (ours + PP-OCRv5), per word box": {
+   "word_accuracy": 0.171,
+   "cer": 0.411,
+   "text": "ockhil is a grat scoll forg pepqol yl a l kf l ure peroo kk that ha dislecsey ihdv bih lerhieh a lotmorisle ilovit and i thinsthet wen owt ygi osem leoig wil de asgm the teshi urvereni"
+  },
+  "our letter model alone, per word box": {
+   "word_accuracy": 0.073,
+   "cer": 1.027,
+   "text": "odkhrlll is a grdt jlcroll forg pepqjl yl rljld l kf l uiz ijeyqjpw kk thgt hqv dklslgcsey zihdv bllh lerhieh a isdtjyfgjihirttmlfet ilhllijlwglifffkta jid i twhikjjrmfgfct lhlliynvf ijbeqvwif ygi idgillobcseiijii ldbeqvhlifj wij hdgtwirllciijlj gsgn thg tgsvfiz yrvgrghrlt"
+  },
+  "PP-OCRv5 alone, per word box": {
+   "word_accuracy": 0.22,
+   "cer": 0.349,
+   "text": "ockhil is a grat scoll fore perool a ore peroo that ha dislecsey ihdv bih lerhigh a lotmorisle ilovit and thinsthet wen owt osem leoig wil de asem the teshi urvereni"
+  },
+  "PP-OCRv5 alone, per line (its own word splitting)": {
+   "word_accuracy": 0.268,
+   "cer": 0.342,
+   "text": "ockhill is a grat scoll fore peroo lat tuie reroo thet hav dislecsey ihav bih lerhigh a l0t morile iluvit and i thinsthet wen bit wilbo m let wit deloo dsent the teshis yrvereni"
+  },
+  "TrOCR small, per line": {
+   "word_accuracy": 0.073,
+   "cer": 0.664,
+   "text": "downhill is a great poll force person is a few percent that may dislecsex i have been lehigh iecmationalment and it think that well a slow to that he will be difficult thanks will deal too absent the teshill movement"
+  }
+ },
+ "misspelt_words": 24,
+ "misspelt_flagged": 21,
+ "right_words": 16,
+ "right_words_flagged": 10,
+ "sure_words": 3,
+ "sure_words_read_right": 2
+}

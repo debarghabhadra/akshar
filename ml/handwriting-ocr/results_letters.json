@@ -1,0 +1,22 @@
+{
+ "English letters (EMNIST, unseen writers a-s + held-out t-z)": {
+  "n": 17600,
+  "letter_accuracy": 0.935,
+  "backwards_found": 0.9692,
+  "backwards_false_alarm": 0.0244,
+  "b_read_as_d": 0.0025,
+  "p_read_as_q": 0.0
+ },
+ "Hindi consonants (DHCD test)": {
+  "n": 10800,
+  "letter_accuracy": 0.9818,
+  "backwards_found": 0.9978,
+  "backwards_false_alarm": 0.0062
+ },
+ "Hindi vowels (synthetic test)": {
+  "n": 2340,
+  "letter_accuracy": 0.9906,
+  "backwards_found": 0.9979,
+  "backwards_false_alarm": 0.0021
+ }
+}
