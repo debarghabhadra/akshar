@@ -167,6 +167,8 @@ fun WriteWordCard(
         val check = WriteReading.check(word, units, units.indices.map { !boxes.getOrNull(it).isNullOrEmpty() }, read)
         val signals = Signals.writing(listOf(check), dictation = true)
         DevLog.i("ui", "write what you hear: ${units.size} boxes, $unsure not sure, ${check.status}")
+        // What each box was read as, so a report from the phone shows why a letter didn't count.
+        DevLog.i("ui", "write what you hear: " + results.mapIndexed { i, r -> "${units.getOrNull(i)}=" + (r?.let { "${it.best}${if (it.sure) "" else "?"} %.2f/${it.second} %.2f".format(it.bestScore, it.secondScore) } ?: "-") }.joinToString(" "))
         result = Triple(read, check, signals)
         hear()
     }
