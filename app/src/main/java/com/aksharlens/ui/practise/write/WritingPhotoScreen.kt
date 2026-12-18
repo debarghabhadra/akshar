@@ -57,6 +57,7 @@ import com.aksharlens.data.progress.WritingCheck
 import com.aksharlens.data.handwriting.HandwritingReader
 import com.aksharlens.data.handwriting.HandwrittenWord
 import com.aksharlens.data.handwriting.KnownWordCheck
+import com.aksharlens.data.handwriting.WayUp
 import com.aksharlens.data.handwriting.PageWord
 import com.aksharlens.data.handwriting.WritingPage
 import com.aksharlens.data.handwriting.WritingPageStore
@@ -311,8 +312,19 @@ private suspend fun readWords(bmp: Bitmap, holder: HandwritingHolder, context: a
     if (hindi * 2 > words.size && words.isNotEmpty()) return@withContext PhotoRead(words, null)
     val hand = runCatching {
         val reader = holder.get(context) ?: return@runCatching null
-        val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
-        try { reader.read(img) } finally { if (img !== bmp) img.recycle() }
+        fun readAt(d: Float): List<HandwrittenWord> {
+            val img = if (d % 360f == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(d) }, true)
+            return try { reader.read(img) } finally { if (img !== bmp) img.recycle() }
+        }
+        // ML Kit's "most letters" guess of which way up the page is can be fooled by handwriting
+        // (upside-down writing still gives it plenty of letters), so our reader reads the page
+        // both ways round and keeps the way it reads more confidently.
+        val a = readAt(deg)
+        val b = readAt(deg + 180f)
+        val ca = WayUp.confidence(a.map { it.written.length to it.conf })
+        val cb = WayUp.confidence(b.map { it.written.length to it.conf })
+        DevLog.i("ui", "writing photo: upright %.2f, turned %.2f".format(ca, cb))
+        if (cb > ca) b else a
     }.onFailure { DevLog.w("ui", "handwriting reader stopped: ${it.message}") }.getOrNull()
     if (hand.isNullOrEmpty()) PhotoRead(words, null) else PhotoRead(hand.map { it.written }, hand)
 }
