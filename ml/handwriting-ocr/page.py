@@ -48,12 +48,61 @@ class Detector:
         return [b for _, l in lines for b in sorted(l, key=lambda b: b[0])]
 
 
+WORD_GAP = 0.9  # gap between words, in letter heights (children space letters unevenly)
+
+
+def line_bands(ink, min_share=0.25):
+    """All text bands in a box, top to bottom: a detector box sometimes holds two crowded lines."""
+    rows = (ink > 0).sum(1).astype(float)
+    if rows.max() == 0:
+        return [(0, len(rows))]
+    k = max(3, len(rows) // 12)
+    sm = np.convolve(rows, np.ones(k) / k, mode="same")
+    on = sm > 0.2 * sm.max()
+    bands, start = [], None
+    for i, v in enumerate(on):
+        if v and start is None:
+            start = i
+        if not v and start is not None:
+            bands.append((start, i)); start = None
+    if start is not None:
+        bands.append((start, len(on)))
+    mass = [rows[a:b].sum() for a, b in bands]
+    keep = [b for b, m in zip(bands, mass) if m >= min_share * max(mass) and b[1] - b[0] >= 0.25 * max(x[1] - x[0] for x in bands)]
+    out = []
+    for a, b in keep:
+        pad = int(0.2 * (b - a))
+        out.append((max(0, a - pad), min(len(rows), b + pad)))
+    return out
+
+
+def line_band(ink):
+    """Rows of the main text line inside a box (neighbouring lines often poke in on real pages)."""
+    rows = (ink > 0).sum(1).astype(float)
+    if rows.max() == 0:
+        return 0, len(rows)
+    k = max(3, len(rows) // 12)
+    sm = np.convolve(rows, np.ones(k) / k, mode="same")
+    c = int(sm.argmax()); lo = hi = c
+    while lo > 0 and sm[lo - 1] > 0.15 * sm[c]:
+        lo -= 1
+    while hi < len(sm) - 1 and sm[hi + 1] > 0.15 * sm[c]:
+        hi += 1
+    pad = int(0.15 * (hi - lo + 1))
+    return max(0, lo - pad), min(len(rows), hi + pad + 1)
+
+
 def split_words(grey, box):
-    """Splits a text-line box into word boxes at wide gaps."""
+    """Splits a text-line box into word boxes at gaps wider than about half a letter height."""
     x0, y0, x1, y1 = box
     ink = binarise(grey[y0:y1, x0:x1])
+    r0, r1 = line_band(ink)
+    ink = ink[r0:r1]
+    y0, y1 = y0 + r0, y0 + r1
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, 8)
+    hs = [st[i][3] for i in range(1, n) if st[i][4] > 15]
+    letter_h = float(np.median(hs)) if hs else (y1 - y0)
     cols = (ink > 0).sum(0) > 0
-    h = y1 - y0
     words, start, gap = [], None, 0
     for i, c in enumerate(cols):
         if c:
@@ -62,10 +111,11 @@ def split_words(grey, box):
             gap = 0
         elif start is not None:
             gap += 1
-            if gap > 0.8 * h:
+            if gap > WORD_GAP * letter_h:
                 words.append((x0 + start, y0, x0 + i - gap + 1, y1)); start = None
     if start is not None:
-        words.append((x0 + start, y0, x1, y1))
+        last = int(np.nonzero(cols)[0].max())
+        words.append((x0 + start, y0, x0 + last + 1, y1))
     return [w for w in words if w[2] - w[0] > 4]
 
 
@@ -79,7 +129,13 @@ class PageReader:
     def read(self, bgr, script):
         grey = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         out = []
-        for line in self.det.detect(bgr):
+        lines = []
+        for box in self.det.detect(bgr):
+            ink = binarise(grey[box[1]:box[3], box[0]:box[2]])
+            for a, b in line_bands(ink):
+                lines.append((box[0], box[1] + a, box[2], box[1] + b))
+        self.lines = lines
+        for line in lines:
             for wb in split_words(grey, line):
                 x0, y0, x1, y1 = wb
                 pad = 4

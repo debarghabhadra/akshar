@@ -201,10 +201,32 @@ def segment(img, script):
     return boxes
 
 
+STROKE_TARGET = 3.0  # median stroke width of the training letters at 32 px is 2.8-3.4
+
+
+def stroke_width(c):
+    b = (c > 100).astype(np.uint8)
+    a = int(b.sum())
+    if a == 0:
+        return 0.0
+    cnts, _ = cv2.findContours(b, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    return 2.0 * a / max(1.0, sum(cv2.arcLength(x, True) for x in cnts))
+
+
 def crop_letter(img, box, ink=None):
+    """The letter in box, normalised. Thin pencil is thickened to the training letters' stroke
+    width: a photo of a child's pencil letter is much thinner than EMNIST's, and the model then
+    reads e as g and a as d."""
     x0, y0, x1, y1 = box
     ink = binarise(img) if ink is None else ink
-    return normalise(ink[y0:y1, x0:x1], ink_bright=True, thresh=127)
+    c = normalise(ink[y0:y1, x0:x1], ink_bright=True, thresh=127)
+    if c is None:
+        return None
+    k = 0
+    while stroke_width(c) < STROKE_TARGET and k < 3:
+        c = cv2.GaussianBlur(cv2.dilate(c, np.ones((2, 2), np.uint8)), (3, 3), 0)
+        k += 1
+    return c
 
 
 # ----------------------------------------------------------------------------- reading
@@ -266,6 +288,7 @@ def read_word_hybrid(img, script, model, paddle, trust=0.85):
     groups = base_groups(chars, script)
     ink = binarise(img)
     boxes = segment(img, script)
+    own_boxes = len(boxes) == len(groups)
     if len(boxes) != len(groups) and groups:
         # cut between Paddle's letter centres
         centres = [float(np.mean(g["xs"][:1])) for g in groups]
@@ -291,7 +314,7 @@ def read_word_hybrid(img, script, model, paddle, trust=0.85):
             # our model knows only single letters (and क्ष, त्र, ज्ञ); keep Paddle's when it read something else
             if g is None:
                 letter, src = ours, "ours"
-            elif c[i] >= trust and ours != base and ("hi:" + base in INDEX_SET or "en:" + base in INDEX_SET):
+            elif own_boxes and c[i] >= trust and ours != base and ("hi:" + base in INDEX_SET or "en:" + base in INDEX_SET):
                 letter, src = ours, "ours"
             else:
                 letter, src = base, "paddle"
