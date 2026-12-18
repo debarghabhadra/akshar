@@ -113,7 +113,7 @@ into the meant word (it decodes word pieces, not letters). It is not worth addin
 
 rae shared a photo of a real page ("Oakhill is a grat scoll fore peopol that hav dislecsey ...",
 9 lines, 41 words, 24 of them misspelt). The page is not in the repo. Claude transcribed it by
-hand (`eval_page.py` takes that transcription); a few words are uncertain. Scores against the
+hand (kept in the project files as `real_page1_transcription.json`, not in the repo); a few words are uncertain. Scores against the
 letters actually on the page, whole page in reading order:
 
 | Reader | Words read exactly | Character error rate |
