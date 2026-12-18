@@ -54,6 +54,7 @@ object TraceLetterData {
 
     private fun card(c: Map<*, *>, box: Float, lang: Lang, lines: TraceLines): TraceCard? {
         val text = (c["text"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val roles = mutableListOf<String>()
         val strokes = (c["strokes"] as? List<*>).orEmpty().mapNotNull { s ->
             val pts = ((s as? Map<*, *>)?.get("points") as? List<*>).orEmpty().mapNotNull { p ->
                 val xy = p as? List<*> ?: return@mapNotNull null
@@ -65,7 +66,7 @@ object TraceLetterData {
                 0 -> null
                 1 -> StrokeGuide(listOf(pts[0], pts[0]))
                 else -> StrokeGuide(pts)
-            }
+            }?.also { roles += ((s as? Map<*, *>)?.get("role") as? String).orEmpty() }
         }
         if (strokes.isEmpty()) return null
         return TraceCard(
@@ -78,6 +79,7 @@ object TraceLetterData {
             tolerances = List(strokes.size) { BAND },
             lines = lines,
             group = c["group"] as? String ?: "",
+            roles = roles,
         )
     }
 }

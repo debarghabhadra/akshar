@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -61,20 +62,23 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
             }
             when {
                 !started -> {
-                    Spacer(Modifier.height(24.dp))
-                    Ollie(120.dp)
-                    Text("Listen and write", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
-                    Text(
-                        "Ollie says a word. Write it with your finger, one letter in each box. Tap the speaker to hear it again.",
-                        style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
-                    )
+                    // Ollie and the words in the middle, the button at the bottom.
+                    CentreBlock(Modifier.weight(1f)) {
+                        Ollie(140.dp)
+                        Text("Listen and write", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+                        Text(
+                            "Ollie says a word. Write it with your finger, one letter in each box. Tap the speaker to hear it again.",
+                            style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
+                        )
+                    }
                     AksharButton("Let's start", { started = true }, Modifier.fillMaxWidth())
                 }
                 index >= words.size -> {
-                    Spacer(Modifier.height(24.dp))
-                    Ollie(120.dp)
-                    Text("Lovely writing!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
-                    Text("Ollie is learning how you write, and will pick the next words for you.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                    CentreBlock(Modifier.weight(1f)) {
+                        Ollie(140.dp)
+                        Text("Lovely writing!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+                        Text("Ollie is learning how you write, and will pick the next words for you.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                    }
                     AksharButton("Done", onBack, Modifier.fillMaxWidth())
                     AksharButton("A few more", { round++ }, Modifier.fillMaxWidth(), com.aksharlens.ui.components.ButtonStyle.Outlined)
                 }
@@ -104,4 +108,15 @@ private fun pickWords(memory: SkillMemory, langs: Set<Lang>, round: Int): List<P
         .flatMap { s -> Curriculum.soundWords[s.id.key.substringBefore('|')].orEmpty().map { it to Lang.ENGLISH } }
     val starters = langs.flatMap { l -> WriteWords.forLang(l).map { it to l } }.shuffled(kotlin.random.Random(now + round))
     return (weak + patterns + starters).distinct().take(5)
+}
+
+/** Ollie and a few lines, centred in the space above the screen's buttons. */
+@Composable
+private fun CentreBlock(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        content = content,
+    )
 }

@@ -141,4 +141,23 @@ class HandwritingRecognizerTest {
             repeat(5) { assertTrue("$wrote for $meant", slanted.recognise(lean(guide(wrote), rnd), expected = meant).best != meant) }
         }
     }
+
+    @Test fun messyMeantLettersCountButOtherLettersStillShow() {
+        // Very untidy writing of the meant letter: it reads as that letter far more often now that
+        // only look-alike swaps or clearly different letters count against it.
+        val rnd = Random(21)
+        var n = 0; var meant = 0
+        repeat(6) {
+            for (l in english) {
+                n++
+                if (rec.recognise(wobble(guide(l), rnd, 2.2f), expected = l).best == l) meant++
+            }
+        }
+        println("messy letters read as meant: $meant of $n")
+        assertTrue("meant $meant of $n", meant >= n * 0.9)
+        // A clearly different letter is still shown as that letter.
+        listOf("o" to "l", "x" to "o", "l" to "m", "s" to "t").forEach { (wrote, want) ->
+            assertEquals("$wrote for $want", wrote, rec.recognise(wobble(guide(wrote), Random(5), 0.5f), expected = want).best)
+        }
+    }
 }
