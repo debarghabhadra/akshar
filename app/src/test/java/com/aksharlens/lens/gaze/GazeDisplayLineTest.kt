@@ -217,4 +217,27 @@ class GazeDisplayLineTest {
 
     private fun assertEquals(expected: Int, actual: Int, tol: Int) =
         assertTrue("expected $expected±$tol, was $actual", kotlin.math.abs(expected - actual) <= tol)
+
+    @Test
+    fun shortLinesMoveTheHighlightOnceTheirEndsAreKnown() {
+        // rae's phone: the highlight stayed on the line. The page's line ends were never passed in
+        // (always "full width"), so on short lines the eyes never travelled far enough. Here the
+        // text ends at 55 % of the card and the eyes cover only part of it (0.05 to 0.25).
+        fun read(a: GazeSweepAnalyzer) {
+            var t = 0L
+            for (line in 0 until 3) {
+                for (i in 0..30) { a.add(s(t, 0.05f + 0.20f * i / 30f, 0.5f)); t += 48 }
+                repeat(4) { a.add(s(t, 0.05f, 0.5f)); t += 48 }
+            }
+        }
+        val unknown = GazeSweepAnalyzer(twoLook, lineTexts = lines)
+        read(unknown)
+        assertEquals("before: full-width lines need more travel", 0, unknown.displayLine)
+
+        val known = GazeSweepAnalyzer(twoLook, lineTexts = lines)
+        known.updateLineEnds(listOf(0.55f, 0.55f, 0.55f))
+        read(known)
+        assertEquals(2, known.displayLine)
+        assertEquals("counts are not touched", unknown.result().linesFollowed, known.result().linesFollowed)
+    }
 }

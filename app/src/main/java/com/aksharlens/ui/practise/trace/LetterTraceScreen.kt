@@ -64,7 +64,6 @@ import com.aksharlens.data.progress.Outcome
 import com.aksharlens.data.progress.Signals
 import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.recordAll
-import com.aksharlens.ui.components.CompactPicker
 import com.aksharlens.ui.components.IconAction
 import com.aksharlens.ui.components.IconActionRow
 import com.aksharlens.ui.components.CenteredSquare
@@ -108,19 +107,21 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     val context = LocalContext.current
     // Hindi letters come from Stroke Studio's export when it is bundled, otherwise from
     // assets/trace/letters.json (with the matras and capitals). A set shows only when it has letters.
-    val sets = remember {
+    remember {
         TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
         TraceCards.loadLetters { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
-        TraceCards.availableSets()
     }
-    var set by remember { mutableStateOf(TraceSet.MIXED_UP) }
-    val sessions = remember { mutableMapOf<TraceSet, TraceSession>() }
+    // Which library group is being traced; for matras also the letter they sit on.
+    var group by remember { mutableStateOf(TraceGroup.MIXED_UP) }
+    var base by remember { mutableStateOf<String?>(null) }
+    var libraryOpen by remember { mutableStateOf(false) }
+    val sessions = remember { mutableMapOf<Pair<TraceGroup, String?>, TraceSession>() }
     val session = if (lesson != null) remember(lesson.card) { TraceSession(listOf(lesson.card)) }
-    else sessions.getOrPut(set) { TraceSession(TraceCards.forSet(set)) }
-    var cardIndex by remember(set) { mutableIntStateOf(session.index) }
-    var stars by remember(set) { mutableIntStateOf(session.finishedCount) }
+    else sessions.getOrPut(group to base) { TraceSession(TraceLibrary.cards(group, base).ifEmpty { TraceCards.mixedUp }) }
+    var cardIndex by remember(group, base) { mutableIntStateOf(session.index) }
+    var stars by remember(group, base) { mutableIntStateOf(session.finishedCount) }
     val card = session.cards[cardIndex]
-    val key: Any = if (lesson != null) lesson.card else set to cardIndex
+    val key: Any = if (lesson != null) lesson.card else Triple(group, base, cardIndex)
     // A child who needed help last time gets the two easier rounds only.
     val rounds = if (lesson?.easier == true) 2 else 3
 
@@ -253,8 +254,24 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     ) {
         if (lesson == null) {
             TopBar("Letter Trace", onBack)
-            // The set picker is one small pill under the title (no rows of chips or letters).
-            CompactPicker(sets, set, { it.label }, { set = it }, "Letters to trace")
+            // One pill under the title shows the letter; tapping it opens the letter library.
+            LetterPill(card.letter) { libraryOpen = true }
+            if (libraryOpen) {
+                LetterLibrary(
+                    current = card,
+                    currentGroup = group,
+                    currentBase = base,
+                    onPick = { g, b, i ->
+                        group = g
+                        base = b
+                        val sn = sessions.getOrPut(g to b) { TraceSession(TraceLibrary.cards(g, b)) }
+                        sn.goTo(i)
+                        cardIndex = sn.index
+                        libraryOpen = false
+                    },
+                    onClose = { libraryOpen = false },
+                )
+            }
         }
 
         // Where the child is: three small dots (not a score) and one short instruction.
@@ -497,8 +514,18 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 }, highlight = done)
             } else {
                 IconAction(Icons.AutoMirrored.Filled.ArrowForward, "Next letter", {
-                    session.next()
-                    cardIndex = session.index
+                    if (session.index < session.cards.size - 1) {
+                        session.next()
+                        cardIndex = session.index
+                    } else {
+                        // Last letter of the group: on to the next group (matras: the next letter's).
+                        val (g, b) = TraceLibrary.nextGroup(group, base)
+                        val sn = sessions.getOrPut(g to b) { TraceSession(TraceLibrary.cards(g, b)) }
+                        sn.goTo(0)
+                        group = g
+                        base = b
+                        cardIndex = 0
+                    }
                 }, highlight = done)
             }
         }
