@@ -27,6 +27,10 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     private val _developerMode = MutableStateFlow(prefs.getBoolean(KEY_DEV, false))
     val developerMode: StateFlow<Boolean> = _developerMode.asStateFlow()
 
+    /** Show Ollie my writing also reads the page cropped and levelled (Developer mode switch; on by default). */
+    private val _cleanWritingPhoto = MutableStateFlow(prefs.getBoolean(KEY_CLEAN_PHOTO, true))
+    val cleanWritingPhoto: StateFlow<Boolean> = _cleanWritingPhoto.asStateFlow()
+
     private val _defaultLang = MutableStateFlow(Lang.entries.firstOrNull { it.name == prefs.getString(KEY_LANG, null) } ?: Lang.HINDI)
     val defaultLang: StateFlow<Lang> = _defaultLang.asStateFlow()
 
@@ -43,6 +47,7 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
 
     fun setDemoSafeMode(on: Boolean) { _demoSafeMode.value = on; prefs.edit { putBoolean(KEY_DEMO, on) } }
     fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit { putBoolean(KEY_DEV, on) } }
+    fun setCleanWritingPhoto(on: Boolean) { _cleanWritingPhoto.value = on; prefs.edit { putBoolean(KEY_CLEAN_PHOTO, on) } }
     fun setDefaultLang(lang: Lang) { _defaultLang.value = lang; prefs.edit { putString(KEY_LANG, lang.name) } }
 
     /** The parent area's password, as salt + hash; null until the parent sets one. */
@@ -81,6 +86,7 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     companion object {
         private const val KEY_DEMO = "demo_safe_mode"
         private const val KEY_DEV = "developer_mode"
+        private const val KEY_CLEAN_PHOTO = "clean_writing_photo"
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"
         private const val KEY_PW_SALT = "parent_pw_salt"
