@@ -99,8 +99,8 @@ fun WriteWordCard(
     var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
     var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
 
-    // Said inside a short phrase, which the voices say far more clearly than a word alone ([WriteSpeech]).
-    fun hear() = graph.speaker.speak(WriteSpeech.prompt(word, lang), lang)
+    // Just the word, said twice: the second time comes out clearly ([WriteSpeech]).
+    fun hear() = graph.speaker.speak(WriteSpeech.prompt(word), lang)
     LaunchedEffect(word) {
         hear()
         recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
