@@ -117,7 +117,9 @@ class WriteReadingTest {
             ln(0.15f, 0.35f, 0.25f, 0.1f, 0.45f, 0f, 0.65f, 0.05f, 0.7f, 0.2f, 0.75f, 0.5f, 0.85f, 0.75f, 1f, 0.95f),
             ln(0.7f, 0.45f, 0.45f, 0.6f, 0.2f, 0.75f, 0.1f, 0.9f, 0.3f, 1f, 0.6f, 0.9f, 0.8f, 0.8f),
         )
-        assertEquals("s", rec.recognise(childA, null, "a").best) // before
+        // Before the print shapes this was read as "s"; the gentler English letter rule (meant letter
+        // wins unless the other is a look-alike swap or far closer) already reads it as "a" too.
+        assertEquals("a", rec.recognise(childA, null, "a").best)
         val r = withPrint.recognise(childA, null, "a")
         assertTrue("$r", r.sure && r.best == "a")
         // Wobbly printed a's count, and no other letter is now read as "a".
