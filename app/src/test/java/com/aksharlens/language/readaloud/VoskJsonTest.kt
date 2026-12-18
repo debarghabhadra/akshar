@@ -29,6 +29,24 @@ class VoskJsonTest {
         assertEquals(emptyList<String>(), VoskJson.best("{\"text\" : \"\"}"))
     }
 
+    @Test fun wordsTheRecogniserWasUnsureOfDoNotCount() {
+        val sure = "{\n  \"result\" : [{\n      \"conf\" : 0.98,\n      \"end\" : 1.2,\n      \"start\" : 0.6,\n      \"word\" : \"पानी\"\n    }],\n  \"text\" : \"पानी\"\n}"
+        assertEquals(listOf("पानी" to 0.98), VoskJson.words(sure))
+        assertEquals(listOf("पानी"), VoskJson.sure(sure))
+        assertFalse(VoskJson.hasUnsure(sure))
+        // A mumble forced into the expected word with low confidence is not a reading of it.
+        val guess = "{\"result\" : [{\"conf\" : 0.41, \"end\" : 1.0, \"start\" : 0.5, \"word\" : \"पानी\"}], \"text\" : \"पानी\"}"
+        assertEquals(emptyList<String>(), VoskJson.sure(guess))
+        assertTrue(VoskJson.hasUnsure(guess))
+        assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("पानी", VoskJson.sure(guess), "", Lang.HINDI, unsure = true))
+        // An unsure extra sound next to a clear word is dropped, and the clear word still counts.
+        val mixed = "{\"result\" : [{\"conf\" : 0.3, \"word\" : \"the\"}, {\"conf\" : 0.95, \"word\" : \"book\"}], \"text\" : \"the book\"}"
+        assertEquals(listOf("book"), VoskJson.sure(mixed))
+        assertEquals(ReadAloudOutcome.MATCHED, VoskJson.combine("book", VoskJson.sure(mixed), "", Lang.ENGLISH, unsure = true))
+        // Results without word confidences are used as they are.
+        assertEquals(listOf("पानी"), VoskJson.sure("{\"text\" : \"पानी\"}"))
+    }
+
     @Test fun combineIsKindButHonest() {
         // The word-only recogniser alone is not enough: it guesses the word for almost any sound.
         assertEquals(ReadAloudOutcome.TRY_AGAIN, VoskJson.combine("पानी", emptyList(), "पानी", Lang.HINDI))

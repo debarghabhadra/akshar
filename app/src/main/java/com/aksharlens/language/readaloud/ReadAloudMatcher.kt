@@ -11,6 +11,8 @@ import java.text.Normalizer
  * chandrabindu ≈ anusvara (ँ ≈ ं), punctuation and । dropped.
  *
  * MATCHED   the word appears in any hypothesis (as a token, or the hypothesis with spaces removed).
+ *           A very short word (under 3 letters: "a", "is", "घर") must be all that was said, so a
+ *           sentence that happens to contain "a" or "is" does not count as reading it.
  * CLOSE     the nearest token starts with the same letter and is within a small edit distance:
  *           none for words under 5 letters (so "cap" is not "cat", "पर" is not "घर"), 1 for
  *           5 to 8 letters, 2 for longer words. Letters are Unicode chars, so a matra counts as one.
@@ -26,12 +28,22 @@ object ReadAloudMatcher {
         if (want.isEmpty()) return ReadAloudOutcome.TRY_AGAIN
 
         val candidates = heard.flatMap { h -> h.split(' ').filter { it.isNotEmpty() } + h.replace(" ", "") }.distinct()
+        if (want.length < SHORT) {
+            // Only the word itself (said once or repeated), nothing else.
+            val tokens = heard.flatMap { it.split(' ') }.filter { it.isNotEmpty() }
+            val alone = tokens.all { it == want } || heard.all { it.replace(" ", "") == want }
+            if (alone) return ReadAloudOutcome.MATCHED
+            return ReadAloudOutcome.TRY_AGAIN
+        }
         if (want in candidates) return ReadAloudOutcome.MATCHED
 
         val limit = closeLimit(want)
         val close = limit > 0 && candidates.any { it.firstOrNull() == want.first() && editDistance(want, it) <= limit }
         return if (close) ReadAloudOutcome.CLOSE else ReadAloudOutcome.TRY_AGAIN
     }
+
+    /** Words shorter than this (in chars) must be said on their own to count. */
+    const val SHORT = 3
 
     /** How many letters may differ for CLOSE. Short words must be read exactly. */
     fun closeLimit(word: String): Int = when {
