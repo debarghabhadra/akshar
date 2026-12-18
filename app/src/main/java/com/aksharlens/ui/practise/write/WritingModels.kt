@@ -54,9 +54,11 @@ object WritingModels {
         val templates = keys.associateWith { k ->
             val guide = TraceGuides.forLetter(k).map { s -> s.points.map { Pt(it.x, it.y) } }
             val fromGuide = if (guide.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(guide)
+            val print = if (hindi) emptyList() else PrintShapes.forLetter(k)
+            val fromPrint = if (print.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(print)
             val drawn = if (hindi) hindiInk(context)?.strokesFor(k).orEmpty() else emptyList()
             val fromData = if (drawn.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(drawn)
-            fromGuide + fromData + fontTemplate(k, typeface)
+            fromGuide + fromPrint + fromData + fontTemplate(k, typeface)
         }
         HandwritingRecognizer(templates).with(personal(context).templates().filterKeys { it in keys })
     }
