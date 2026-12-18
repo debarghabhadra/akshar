@@ -20,7 +20,7 @@ def main():
     flat = [(w, m) for l in truth for w, m in l]
     tw = [w for w, _ in flat]
     import os
-    r = CtcPageReader(lines_model, letter_model, ppocr_dir=os.environ.get("PPOCR"))
+    r = CtcPageReader(lines_model, letter_model, ppocr_dir=os.environ.get("PPOCR"), mirror_model=os.environ.get("MIRROR"))
     lines = r.read(cv2.imread(photo))
     words = [w for l in lines for w in l]
     rw = [w["literal"] for w in words]

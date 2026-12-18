@@ -18,10 +18,27 @@ MIRROR_MIN = 0.5  # mirror mark confidence needed to report a backwards letter
 
 
 # Tuned on 250 lines from IAM's validation writers (not on any child's page): CER 6.7% -> 5.7%.
-SUB_MARGIN, DROP_BELOW, INSERT_ABOVE = 0.0, 0.3, 0.97
+SUB_MARGIN, DROP_BELOW, INSERT_ABOVE = 0.0, 0.3, 0.8
+LEAD_MARGIN = -0.1  # leader per line; tuned leaving one real page out at a time (see README)
 
 
 def combine(ours, paddle):
+    """Picks which reader leads on this line: the one more confident on average. Our reader is
+    stronger on clean separate letters, PP-OCRv5 on real children's pages; their own confidence
+    tells them apart line by line. The other reader then corrects the leader letter by letter."""
+    mo = sum(p for _, p, _ in ours) / max(1, len(ours)); mp = sum(p for _, p, _ in paddle) / max(1, len(paddle))
+    if paddle and mp > mo + LEAD_MARGIN:
+        led = _vote(paddle, [o for o in ours if o[0] != "*"])
+        # keep our mirror marks: each goes right after the letter it follows on the page
+        for m in (o for o in ours if o[0] == "*"):
+            k = max((i for i, l in enumerate(led) if l[2] <= m[2]), default=None)
+            if k is not None:
+                led.insert(k + 1, m)
+        return led
+    return _vote(ours, paddle)
+
+
+def _vote(ours, paddle):
     """Letter by letter vote between our line reader and PP-OCRv5 on the same line: where they
     differ, keep the more confident letter; drop our unsure extra letters; add PP-OCRv5's letter
     only when it is very sure. Neither reader uses a dictionary, so no spelling gets corrected."""
@@ -47,6 +64,7 @@ def combine(ours, paddle):
 RUN_MIN_ZIPF = 3.5  # a piece of 4+ letters must be at least this common (wordfreq Zipf scale)
 RUN_SHORT = {"a", "i"}  # two-letter pieces ("be us") split misspellings apart too easily
 RUN_SPLIT_COST = 3.0
+SPLIT_RUN_TOGETHER = False  # off: helped "my weekend" (+3 words) but cost the first real page a word
 
 
 def split_run_together(letters):
@@ -78,8 +96,11 @@ def split_run_together(letters):
 
 
 class CtcPageReader:
-    def __init__(self, lines_model, letter_model=None, tta=True, ppocr_dir=None):
+    def __init__(self, lines_model, letter_model=None, tta=True, ppocr_dir=None, mirror_model=None):
         self.lr = LineReader(lines_model)
+        # a second line model trained with the mirror mark: used only to spot backwards letters,
+        # so the letters themselves are still read by the main model (no score on them changes)
+        self.mirror = LineReader(mirror_model) if mirror_model else None
         self.tta = tta
         self.paddle = None
         if ppocr_dir:  # a second opinion on each line (see combine)
@@ -94,6 +115,21 @@ class CtcPageReader:
 
     def read_line(self, img, box=(0, 0, 0, 0), letter_h=None):
         text, chars = self.lr.read(img, tta=self.tta)
+        if self.mirror is not None:
+            chars = [c for c in chars if c[0] != MIRROR]
+            _, mch = self.mirror.read(img, tta=self.tta)
+            for k, (c, p, x) in enumerate(mch):
+                if c != MIRROR or k == 0:
+                    continue
+                letter, p_l, x_l = mch[k - 1]
+                if not letter.isalpha():
+                    continue
+                # the main model usually misreads a backwards letter (a backwards c looks like d),
+                # so the mirror model's letter replaces the main reading's letter at that spot
+                near = min(range(len(chars)), key=lambda i: abs(chars[i][2] - x_l), default=None)
+                if near is not None and abs(chars[near][2] - x_l) < 0.6 * (letter_h or img.shape[0] * 0.5):
+                    chars[near] = (letter, p_l, chars[near][2])
+                    chars.insert(near + 1, (MIRROR, p, chars[near][2] + 1e-3))
         if self.paddle is not None:
             from line_data import CH2I
             _, _, pch = self.paddle.read_positions(img)
@@ -123,7 +159,7 @@ class CtcPageReader:
                                 "box": (int(x - 0.3 * lh), 0, int(x + 0.3 * lh), h)})
             if not letters:
                 continue
-            for part in split_run_together(letters):
+            for part in (split_run_together(letters) if SPLIT_RUN_TOGETHER else [letters]):
                 out.append(self._word(img, part, box, h, lh))
         return out
 

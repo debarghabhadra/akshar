@@ -1,5 +1,6 @@
 """English line reader: small CNN + BiLSTM + CTC, letter by letter, no word list (so a child's
 spelling is kept as written). Input: a text line, grey, dark on light, any width."""
+import warnings
 import numpy as np
 import cv2
 import tensorflow as tf
@@ -59,30 +60,50 @@ def decode(logits, widths=None):
     return res
 
 
-class LineReader:
+class _One:
     def __init__(self, path):
         self.m = tf.keras.models.load_model(path, compile=False) if path.endswith(".keras") else None
         if self.m is None:
             self.it = tf.lite.Interpreter(model_path=path); self.it.allocate_tensors()
             self.i0 = self.it.get_input_details()[0]; self.o0 = self.it.get_output_details()[0]
 
-    def logits(self, img):
-        x, w = prep_line(img)
+    def logits(self, x):
         if self.m is not None:
-            return self.m(x[None], training=False).numpy(), w
+            return self.m(x[None], training=False).numpy()
         self.it.set_tensor(self.i0["index"], x[None]); self.it.invoke()
-        return self.it.get_tensor(self.o0["index"]), w
+        return self.it.get_tensor(self.o0["index"])
+
+
+class LineReader:
+    """One line model, or several joined with "+" (their letter probabilities are averaged; the
+    mirror mark comes from the models that have it)."""
+
+    def __init__(self, path):
+        self.models = [_One(p) for p in path.split("+")]
+
+    def probs(self, img):
+        x, w = prep_line(img)
+        C = len(CHARSET) + 1
+        ps = []
+        for m in self.models:
+            p = tf.nn.softmax(m.logits(x), -1).numpy()[0]
+            if p.shape[-1] < C:
+                p = np.concatenate([p, np.full((p.shape[0], C - p.shape[-1]), np.nan, np.float32)], -1)
+            ps.append(p)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # a column no model has: all NaN
+            P = np.nan_to_num(np.nanmean(np.stack(ps), 0))
+        return P / P.sum(-1, keepdims=True), w
 
     def read(self, img, tta=False):
         """tta: also read the line leaning left and right, thicker and thinner, and average the
         letter probabilities. The variants keep the line's width, so time steps line up."""
-        lg, w = self.logits(img)
+        p, w = self.probs(img)
         if tta:
-            p = tf.nn.softmax(lg, -1).numpy()
             for v in variants(img):
-                p += tf.nn.softmax(self.logits(v)[0], -1).numpy()
-            lg = np.log(p / (1 + len(variants(img, count_only=True))) + 1e-9)
-        text, chars = decode(lg, [w])[0]
+                p = p + self.probs(v)[0]
+            p = p / (1 + len(variants(img, count_only=True)))
+        text, chars = decode(np.log(p + 1e-9)[None], [w])[0]
         # t (time step) -> x in the original image
         scale = img.shape[1] / w
         return text.strip(), [(c, p, (t + 0.5) * 4 * scale) for c, p, t in chars]

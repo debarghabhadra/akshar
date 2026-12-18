@@ -16,7 +16,7 @@ def main():
     bench, lines_model = sys.argv[1:3]
     letter_model = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].endswith(".json") else None
     out = sys.argv[-1] if sys.argv[-1].endswith(".json") else None
-    r = CtcPageReader(lines_model, letter_model, ppocr_dir=os.environ.get("PPOCR"))
+    r = CtcPageReader(lines_model, letter_model, ppocr_dir=os.environ.get("PPOCR"), mirror_model=os.environ.get("MIRROR"))
     dev = os.environ.get("DEV") == "1"  # score the tuning half instead
     items = [it for it in json.load(open(os.path.join(bench, "bench.json"))) if it["script"] == "en"]
     rows = []
