@@ -66,13 +66,37 @@ class LineReader:
             self.it = tf.lite.Interpreter(model_path=path); self.it.allocate_tensors()
             self.i0 = self.it.get_input_details()[0]; self.o0 = self.it.get_output_details()[0]
 
-    def read(self, img):
+    def logits(self, img):
         x, w = prep_line(img)
         if self.m is not None:
-            lg = self.m(x[None], training=False).numpy()
-        else:
-            self.it.set_tensor(self.i0["index"], x[None]); self.it.invoke(); lg = self.it.get_tensor(self.o0["index"])
+            return self.m(x[None], training=False).numpy(), w
+        self.it.set_tensor(self.i0["index"], x[None]); self.it.invoke()
+        return self.it.get_tensor(self.o0["index"]), w
+
+    def read(self, img, tta=False):
+        """tta: also read the line leaning left and right, thicker and thinner, and average the
+        letter probabilities. The variants keep the line's width, so time steps line up."""
+        lg, w = self.logits(img)
+        if tta:
+            p = tf.nn.softmax(lg, -1).numpy()
+            for v in variants(img):
+                p += tf.nn.softmax(self.logits(v)[0], -1).numpy()
+            lg = np.log(p / (1 + len(variants(img, count_only=True))) + 1e-9)
         text, chars = decode(lg, [w])[0]
         # t (time step) -> x in the original image
         scale = img.shape[1] / w
         return text.strip(), [(c, p, (t + 0.5) * 4 * scale) for c, p, t in chars]
+
+
+def variants(img, count_only=False):
+    if count_only:
+        return range(4)
+    h, w = img.shape
+    paper = int(np.percentile(img, 90))
+    out = []
+    for sh in (-0.15, 0.15):
+        M = np.float32([[1, sh, -sh * h / 2], [0, 1, 0]])
+        out.append(cv2.warpAffine(img, M, (w, h), borderMode=cv2.BORDER_CONSTANT, borderValue=paper))
+    out.append(cv2.erode(img, np.ones((2, 2), np.uint8)))   # dark ink grows: thicker strokes
+    out.append(cv2.dilate(img, np.ones((2, 2), np.uint8)))  # thinner strokes
+    return out
