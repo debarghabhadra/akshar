@@ -2,20 +2,20 @@
  "summary": {
   "lines/en": {
    "n": 200.0,
-   "word_acc": 0.695,
-   "cer": 0.1055,
-   "hidden": 0.0,
-   "found": 0.8783,
-   "false_alarm": 0.2,
-   "ms_per_word": 13.025,
-   "sure_share": 0.51,
-   "sure_found": 0.98,
-   "sure_false_alarm": 0.0577,
-   "sure_word_acc": 0.9118,
-   "found_mirror": 0.0,
+   "word_acc": 0.75,
+   "cer": 0.088,
+   "hidden": 0.0093,
+   "found": 0.9391,
+   "false_alarm": 0.1765,
+   "ms_per_word": 135.8451,
+   "sure_share": 0.425,
+   "sure_found": 0.9412,
+   "sure_false_alarm": 0.0,
+   "sure_word_acc": 0.9059,
+   "found_mirror": 0.5,
    "found_reversal": 0.9667,
-   "found_order": 0.8462,
-   "found_missing": 0.9583,
+   "found_order": 0.9231,
+   "found_missing": 1.0,
    "found_extra": 1.0
   }
  }
