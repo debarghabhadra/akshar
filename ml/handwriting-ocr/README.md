@@ -261,6 +261,14 @@ Later the same afternoon:
 - Tried and dropped (a score got worse): counting letters both readers agree on as surer (1 more
   confident false alarm on the test words); a line model retrained with mixed capitals and lines
   written over the rule (test words 75.5%, but the first page lost 2 words and the small cat photo 4).
+- Tried and dropped, evening round: PP-OCRv5 reading each line 5 ways too (weekend 75.0%, but the
+  small cat photo fell from 21.6% to 10.8%); the line model fine-tuned 6 more epochs with more IAM
+  weight (cat close-up 32.4% and test words 75.5%, but the first page lost a word and the cat photos'
+  letter error went up); that model averaged with the current one (first page 43.9% / 19.9% letter
+  error, but the weekend page lost 2 words and test words fell to 73.0%).
+- For comparison, HTR-ConvText (a 66M-parameter research reader trained on IAM, `htrconv_reader.py`)
+  scores page1 48.8% / 19.2%, weekend 68.8% / 15.6%, cat 10.8% on both photos, test words 20%. Ours
+  is level or ahead everywhere except page1, where it is 3 words behind.
 
 ## Limits (read these before trusting the numbers)
 
