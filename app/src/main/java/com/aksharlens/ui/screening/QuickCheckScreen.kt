@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -265,7 +265,8 @@ private fun ItemView(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.prompt, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                ChildCopy.promptHindi[item.round.name]?.let {
+                // In the Hindi version the prompt above is already Hindi, so no second line.
+                ChildCopy.promptHindi[item.round.name]?.takeIf { com.aksharlens.ui.components.LocalAppLanguage.current != com.aksharlens.data.settings.AppLanguage.HINDI }?.let {
                     Text(it, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                 }
             }
