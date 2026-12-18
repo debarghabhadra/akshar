@@ -1,11 +1,11 @@
 {
  "page1": {
   "Akshar (line reader x5 + PP-OCRv5 vote)": {
-   "word_accuracy": 0.39,
+   "word_accuracy": 0.415,
    "cer": 0.233
   },
   "Akshar line reader alone": {
-   "word_accuracy": 0.293,
+   "word_accuracy": 0.317,
    "cer": 0.363
   },
   "PP-OCRv5 mobile": {
@@ -15,11 +15,11 @@
  },
  "weekend": {
   "Akshar (line reader x5 + PP-OCRv5 vote)": {
-   "word_accuracy": 0.667,
+   "word_accuracy": 0.708,
    "cer": 0.11
   },
   "Akshar line reader alone": {
-   "word_accuracy": 0.417,
+   "word_accuracy": 0.438,
    "cer": 0.312
   },
   "PP-OCRv5 mobile": {
@@ -29,11 +29,11 @@
  },
  "cat_hi": {
   "Akshar (line reader x5 + PP-OCRv5 vote)": {
-   "word_accuracy": 0.108,
-   "cer": 0.352
+   "word_accuracy": 0.162,
+   "cer": 0.344
   },
   "Akshar line reader alone": {
-   "word_accuracy": 0.0,
+   "word_accuracy": 0.162,
    "cer": 0.464
   },
   "PP-OCRv5 mobile": {
@@ -43,8 +43,8 @@
  },
  "cat_lo": {
   "Akshar (line reader x5 + PP-OCRv5 vote)": {
-   "word_accuracy": 0.135,
-   "cer": 0.312
+   "word_accuracy": 0.162,
+   "cer": 0.304
   },
   "Akshar line reader alone": {
    "word_accuracy": 0.054,

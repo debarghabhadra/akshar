@@ -13,12 +13,14 @@ from line_model import LineReader
 from line_data import MIRROR
 
 GAP_KEEP = 0.4  # see _fix_spaces
+SPACE_SURE = 0.85  # a space read at least this confidently is kept even on a small gap (tuned leaving one page out)
 SURE_P = 0.9  # every letter of a word at least this confident -> "sure"
 MIRROR_MIN = 0.5  # mirror mark confidence needed to report a backwards letter
 
 
 # Tuned on 250 lines from IAM's validation writers (not on any child's page): CER 6.7% -> 5.7%.
 SUB_MARGIN, DROP_BELOW, INSERT_ABOVE = 0.0, 0.3, 0.8
+LEAD_COVER = 0.6
 LEAD_MARGIN = -0.1  # leader per line; tuned leaving one real page out at a time (see README)
 
 
@@ -27,7 +29,9 @@ def combine(ours, paddle):
     stronger on clean separate letters, PP-OCRv5 on real children's pages; their own confidence
     tells them apart line by line. The other reader then corrects the leader letter by letter."""
     mo = sum(p for _, p, _ in ours) / max(1, len(ours)); mp = sum(p for _, p, _ in paddle) / max(1, len(paddle))
-    if paddle and mp > mo + LEAD_MARGIN:
+    # PP-OCRv5 sometimes stops early on a long line ("the e.WOS" for a whole line): it leads only
+    # when it read at least LEAD_COVER of the letters ours did
+    if paddle and mp > mo + LEAD_MARGIN and len(paddle) >= LEAD_COVER * len(ours):
         led = _vote(paddle, [o for o in ours if o[0] != "*"])
         # keep our mirror marks: each goes right after the letter it follows on the page
         for m in (o for o in ours if o[0] == "*"):
@@ -134,17 +138,17 @@ class CtcPageReader:
             from line_data import CH2I
             _, _, pch = self.paddle.read_positions(img)
             chars = combine(chars, [(c.lower(), p, x) for c, p, x in pch if c.lower() in CH2I])
-        words, cur = [], []
+        words, cur, sp, last_sp = [], [], [], 0.0
         for c, p, x in chars + [(" ", 1.0, None)]:
             if c == " ":
                 if cur:
-                    words.append(cur)
-                cur = []
+                    words.append(cur); sp.append(last_sp)
+                cur = []; last_sp = float(p)
             else:
                 cur.append((c, p, x))
         h = img.shape[0]
         lh = letter_h or h * 0.5
-        words = self._fix_spaces(img, words, lh)
+        words = self._fix_spaces(img, words, lh, sp)
         out = []
         for wc in words:
             letters = []
@@ -172,24 +176,26 @@ class CtcPageReader:
         return {"literal": "".join(l["letter"] for l in letters), "letters": letters, "conf": round(conf, 3),
                 "sure": conf >= SURE_P, "box": (box[0] + x0, box[1], box[0] + x1, box[1] + h)}
 
-    def _fix_spaces(self, img, words, lh):
+    def _fix_spaces(self, img, words, lh, sp=None):
         """Children space letters unevenly. A space the line reader wrote is kept only when the
         paper between the two words is really empty for at least GAP_KEEP letter heights; the
         synthetic child lines it was trained on put 0.5 to 1.4 letter heights between words and
         under 0.2 between letters, so 0.4 sits between the two."""
-        words = [w for w in words if any(c.isalnum() for c, _, _ in w)]  # drop lone marks
+        sp = sp if sp is not None else [0.0] * len(words)
+        keep = [i for i, w in enumerate(words) if any(c.isalnum() for c, _, _ in w)]  # drop lone marks
+        words = [words[i] for i in keep]; sp = [sp[i] for i in keep]
         if len(words) < 2:
             return words
         _, b = cv2.threshold(cv2.GaussianBlur(img, (3, 3), 0), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
         col = b.sum(0) > 0
         out = [words[0]]
-        for w in words[1:]:
+        for w, s_p in zip(words[1:], sp[1:]):
             a, z = int(out[-1][-1][2]), int(w[0][2])
             run = best = 0
             for v in col[max(0, a):max(a, z)]:
                 run = 0 if v else run + 1
                 best = max(best, run)
-            if best >= GAP_KEEP * lh:
+            if best >= GAP_KEEP * lh or s_p >= SPACE_SURE:  # a gap on paper, or a space read with confidence
                 out.append(w)
             else:
                 out[-1] = out[-1] + w
