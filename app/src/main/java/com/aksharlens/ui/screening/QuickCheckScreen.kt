@@ -45,7 +45,6 @@ import com.aksharlens.ui.copy.ChildCopy
 import com.aksharlens.ui.copy.Say
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
-import com.aksharlens.ui.theme.Motion
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,8 +137,10 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
                 onAnswer = { id ->
                     if (selected != null) return@ItemView
                     selected = id
+                    // Say the tapped word, so a child who can't read it yet hears what they chose.
+                    s.item.options.firstOrNull { it.id == id }?.let { graph.speaker.speak(it.label, s.item.lang) }
                     scope.launch {
-                        delay(Motion.AnswerHold.toLong()) // the same calm pause for every answer
+                        delay(QUICK_CHECK_HOLD_MS) // the same calm pause for every answer, long enough to hear the word
                         session.answer(id)
                         selected = null
                         step = session.step
@@ -221,7 +222,8 @@ private fun ItemView(
                         selected = option.id == selected,
                         enabled = selected == null,
                         onClick = { onAnswer(option.id) },
-                        iconKey = option.iconKey,
+                        // No pictures: only some words had one, which looked like a hint.
+                        iconKey = null,
                         labelStyle = if (latin) AksharType.HeadlineLg else AksharType.ReadingWord,
                     )
                 }
@@ -230,3 +232,6 @@ private fun ItemView(
         OllieSays(if (selected == null) ChildCopy.takeYourTime else ChildCopy.niceListening)
     }
 }
+
+/** Pause after a tap: the tapped word is spoken, then the next question comes. */
+private const val QUICK_CHECK_HOLD_MS = 1200L

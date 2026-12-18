@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -117,7 +118,7 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Intro(onStart: () -> Unit) {
+private fun ColumnScope.Intro(onStart: () -> Unit) {
     Spacer(Modifier.height(24.dp))
     Ollie(120.dp)
     Text("Today's practice", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
@@ -125,11 +126,13 @@ private fun Intro(onStart: () -> Unit) {
         "A few short games, picked just for you: letters, sounds and words. Take your time!",
         style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
     )
-    AksharButton("Let's start", onStart, Modifier.fillMaxWidth())
+    // The start button sits at the bottom, where the thumb is, like the other screens.
+    Spacer(Modifier.weight(1f))
+    AksharButton("Let's start", onStart, Modifier.fillMaxWidth().padding(bottom = 8.dp))
 }
 
 @Composable
-private fun Finished(count: Int, onAgain: () -> Unit, onBack: () -> Unit) {
+private fun ColumnScope.Finished(count: Int, onAgain: () -> Unit, onBack: () -> Unit) {
     Spacer(Modifier.height(24.dp))
     Ollie(120.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,8 +140,9 @@ private fun Finished(count: Int, onAgain: () -> Unit, onBack: () -> Unit) {
     }
     Text("Lovely practice!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
     Text("You practised $count things today. Ollie will remember what to play next time.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+    Spacer(Modifier.weight(1f))
     AksharButton("Done", onBack, Modifier.fillMaxWidth())
-    AksharButton("A little more", onAgain, Modifier.fillMaxWidth(), com.aksharlens.ui.components.ButtonStyle.Outlined)
+    AksharButton("A little more", onAgain, Modifier.fillMaxWidth().padding(bottom = 8.dp), com.aksharlens.ui.components.ButtonStyle.Outlined)
 }
 
 @Composable

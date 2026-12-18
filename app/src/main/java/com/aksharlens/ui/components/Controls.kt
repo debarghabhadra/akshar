@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFlorist
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -242,5 +244,97 @@ fun NavRow(
         Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
         Text(text, style = AksharType.LabelLg, color = tint, modifier = Modifier.weight(1f))
         trailing()
+    }
+}
+
+/**
+ * Small round icon button for child screens: a picture instead of words, so a child who reads
+ * little isn't faced with a row of text buttons. 56 dp (touch target >= 48 dp); [contentDescription]
+ * is read by TalkBack. [highlight] marks the one to press next (amber, e.g. Next once a letter is done).
+ */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(if (highlight) AksharColors.Secondary else AksharColors.Surface)
+            .border(if (highlight) 0.dp else 1.dp, if (highlight) AksharColors.Secondary else AksharColors.SurfaceBorder, CircleShape)
+            .clickable(enabled = enabled, onClickLabel = contentDescription, role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon, null,
+            tint = when {
+                highlight -> AksharColors.OnSecondary
+                enabled -> AksharColors.Primary
+                else -> AksharColors.TextSecondary.copy(alpha = 0.4f)
+            },
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+/** A row of [IconAction]s, spread evenly across the bottom of the screen. */
+@Composable
+fun IconActionRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/**
+ * One small pill that shows the current choice ("a – z") and opens a short list on tap, in place
+ * of a whole row of chips at the top of a screen.
+ */
+@Composable
+fun <T> CompactPicker(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier
+                .heightIn(min = Spacing.TouchTarget)
+                .clip(Shapes.Full)
+                .background(AksharColors.PrimarySoft)
+                .clickable(role = Role.Button, onClickLabel = contentDescription) { open = true }
+                .semantics { this.contentDescription = "$contentDescription: ${label(selected)}" }
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(label(selected), style = AksharType.TitleSm, color = AksharColors.Primary)
+            Icon(Icons.Filled.ArrowDropDown, null, tint = AksharColors.Primary)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = AksharColors.Surface,
+        ) {
+            options.forEach { o ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label(o), style = AksharType.TitleSm, color = if (o == selected) AksharColors.Primary else AksharColors.TextPrimary) },
+                    onClick = { open = false; onSelect(o) },
+                    modifier = Modifier.heightIn(min = Spacing.TouchTarget),
+                )
+            }
+        }
     }
 }
