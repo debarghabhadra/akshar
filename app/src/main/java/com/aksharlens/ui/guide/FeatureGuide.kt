@@ -183,10 +183,10 @@ private fun FeatureGuideOverlay(
     val current = steps[step.coerceIn(0, steps.lastIndex)]
     val appLang = LocalAppLanguage.current
 
-    // Only the Today with Ollie guide is read aloud: Ollie reads each step once, when it appears,
-    // and never repeats on its own. Every other guide is silent (its card still shows the steps).
+    // Child guides are read aloud in Ollie's recorded voice: each step once, when it appears, never
+    // repeated on its own. Grown-up guides stay silent (their card still shows the steps).
     LaunchedEffect(visible, step) {
-        if (!visible || feature != GuideFeature.TODAY) return@LaunchedEffect
+        if (!visible || feature.forGrownUps) return@LaunchedEffect
         val (text, lang) = GuideSpeech.line(current.say, appLang)
         graph.speaker.speak(text, lang)
     }
