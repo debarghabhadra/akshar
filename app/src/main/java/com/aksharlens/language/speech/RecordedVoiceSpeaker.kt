@@ -1,0 +1,128 @@
+package com.aksharlens.language.speech
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.contracts.Speaker
+import com.aksharlens.core.contracts.SpeakerStatus
+import com.aksharlens.core.contracts.SpeechRate
+import com.aksharlens.core.debug.DevLog
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Natural recorded voices first, the built-in voice for everything else (docs/VOICES.md, "Recorded clips").
+ *
+ * Fixed lines (child guides, Quick Check, lesson words, everyday English words) were recorded once with
+ * ElevenLabs and ship in `assets/voice/` (voices: "Devi, the engaging tutor" for English and "Devi,
+ * encouraging and motivating" for Hindi). When [speak] is asked for a line that has a clip, the clip plays;
+ * any other line, and every [speakParts] call (syllables), goes to [inner] exactly as before.
+ * Nothing is downloaded: the clips are plain files inside the APK.
+ *
+ * Same rules as the built-in voice: a new request replaces the one playing, [stop] cuts the sound at once,
+ * and the same line within 600 ms is dropped (one speech per dwell).
+ */
+class RecordedVoiceSpeaker(
+    context: Context,
+    private val inner: Speaker,
+    private val clips: VoiceClips,
+    now: () -> Long = SystemClock::elapsedRealtime,
+) : Speaker {
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val guard = RepeatGuard(now = now)
+    private var player: MediaPlayer? = null // touched on the main thread only
+    @Volatile private var shutDown = false
+
+    override val status: StateFlow<SpeakerStatus> get() = inner.status
+
+    override fun isVoiceAvailable(lang: Lang): Boolean = inner.isVoiceAvailable(lang) || clips.has(lang)
+
+    override fun speak(text: String, lang: Lang, rate: SpeechRate) {
+        if (shutDown) return
+        val asset = clips.find(text, lang)
+        if (asset == null) {
+            onMain { release() }
+            inner.speak(text, lang, rate)
+            return
+        }
+        if (!guard.allow(VoiceClips.key(text), lang)) return
+        inner.stop()
+        onMain { play(asset, text, lang, rate) }
+    }
+
+    override fun speakParts(parts: List<String>, lang: Lang, gapMs: Long, rate: SpeechRate) {
+        if (shutDown) return
+        onMain { release() }
+        guard.reset()
+        inner.speakParts(parts, lang, gapMs, rate)
+    }
+
+    override fun stop() {
+        onMain { release() }
+        inner.stop()
+        guard.reset()
+    }
+
+    override fun shutdown() {
+        shutDown = true
+        onMain { release() }
+        inner.shutdown()
+    }
+
+    private fun play(asset: String, text: String, lang: Lang, rate: SpeechRate) {
+        release()
+        if (shutDown) return
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            app.assets.openFd(asset).use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            mp.setOnPreparedListener { if (player === it) it.start() }
+            mp.setOnCompletionListener { if (player === it) release() }
+            mp.setOnErrorListener { p, what, extra ->
+                DevLog.w(TAG, "clip failed ($what/$extra), built-in voice instead: $text")
+                if (player === p) { release(); inner.speak(text, lang, rate) }
+                true
+            }
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            DevLog.w(TAG, "clip missing ($asset), built-in voice instead: ${e.javaClass.simpleName}")
+            release()
+            inner.speak(text, lang, rate)
+        }
+    }
+
+    private fun release() {
+        val p = player ?: return
+        player = null
+        runCatching { p.stop() }
+        runCatching { p.release() }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
+    companion object {
+        private const val TAG = "language"
+        const val MANIFEST = "voice/clips.tsv"
+
+        /** Reads the bundled clip list; an app built without clips just gets an empty list. */
+        fun loadClips(context: Context): VoiceClips = try {
+            context.assets.open(MANIFEST).bufferedReader(Charsets.UTF_8).use { VoiceClips.parse(it.readText()) }
+                .also { DevLog.i(TAG, "recorded voice clips: ${it.size}") }
+        } catch (e: Exception) {
+            DevLog.w(TAG, "no recorded voice clips (${e.javaClass.simpleName})")
+            VoiceClips.EMPTY
+        }
+    }
+}

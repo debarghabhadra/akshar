@@ -12,6 +12,7 @@ import com.aksharlens.language.matra.MatraWordDecoder
 import com.aksharlens.language.readaloud.VoskReadAloudChecker
 import com.aksharlens.language.speech.AndroidTtsSpeaker
 import com.aksharlens.language.speech.NeuralSpeaker
+import com.aksharlens.language.speech.RecordedVoiceSpeaker
 import com.aksharlens.language.syllable.HeuristicEnglishSyllableSplitter
 
 /**
@@ -19,7 +20,8 @@ import com.aksharlens.language.syllable.HeuristicEnglishSyllableSplitter
  *  - aksharaSplitter()  -> language/akshara/DevanagariAksharaSplitter        (real)
  *  - syllableSplitter() -> language/syllable/HeuristicEnglishSyllableSplitter (real)
  *  - wordDecoder()      -> language/matra/MatraWordDecoder                   (real)
- *  - speaker()          -> language/speech/NeuralSpeaker: built-in Piper voices (English Lessac, Hindi Rohan),
+ *  - speaker()          -> language/speech/RecordedVoiceSpeaker: natural recorded clips (assets/voice) for fixed
+ *                          lines, else NeuralSpeaker: built-in Piper voices (English Lessac, Hindi Rohan),
  *                          falling back to AndroidTtsSpeaker per language if a voice cannot load  (real)
  *  - readAloudChecker() -> language/readaloud/VoskReadAloudChecker (Hindi + English models bundled, offline)  (real)
  */
@@ -27,10 +29,14 @@ object LanguageModule {
     fun aksharaSplitter(): AksharaSplitter = DevanagariAksharaSplitter()
     fun syllableSplitter(): EnglishSyllableSplitter = HeuristicEnglishSyllableSplitter()
     fun wordDecoder(): WordDecoder = MatraWordDecoder(aksharaSplitter(), syllableSplitter())
-    fun speaker(app: Application): Speaker = NeuralSpeaker(
+    fun speaker(app: Application): Speaker = RecordedVoiceSpeaker(
         app,
-        fallbackFactory = { AndroidTtsSpeaker(app, wordDecoder()) },
-        loadOrder = voiceOrder(com.aksharlens.data.settings.LocalSettings.get(app).appLanguage.value?.langs),
+        inner = NeuralSpeaker(
+            app,
+            fallbackFactory = { AndroidTtsSpeaker(app, wordDecoder()) },
+            loadOrder = voiceOrder(com.aksharlens.data.settings.LocalSettings.get(app).appLanguage.value?.langs),
+        ),
+        clips = RecordedVoiceSpeaker.loadClips(app),
     )
 
     /**
