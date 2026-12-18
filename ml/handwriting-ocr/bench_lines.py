@@ -36,7 +36,7 @@ def main():
                      "read": lit, "word_ok": lit == it["written"], "cer": cer(list(it["written"]), list(lit)),
                      "hidden": it["error"] not in ("none", "mirror") and lit == it["meant"],
                      "found": bool(kinds & EXPECT.get(it["error"], set())), "any": bool(f),
-                     "sure": reading["sure"], "ms": ms})
+                     "sure": reading["sure"], "conf": min((l["p"] for l in letters), default=0.0), "ms": ms})
     R = [x for x in rows if (int(x["file"][3:7]) < HALF) == dev]
     err = [x for x in R if x["error"] != "none"]; clean = [x for x in R if x["error"] == "none"]
     S = [x for x in R if x["sure"]]

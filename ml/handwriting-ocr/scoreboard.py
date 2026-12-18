@@ -17,9 +17,9 @@ def readers():
     lines = os.environ.get("LINES", "model/lines.tflite")
     pp = os.environ.get("PPOCR")
     ak = CtcPageReader(lines, None, tta=True, ppocr_dir=pp, mirror_model=os.environ.get("MIRROR"))
-    R["Akshar (line reader x5 + PP-OCRv5 vote)"] = lambda img: " ".join(w["literal"] for w in ak.read_line(img))
+    R["Akshar (line reader x5 + PP-OCRv5 vote)"] = lambda img, lh=None: " ".join(w["literal"] for w in ak.read_line(img, letter_h=lh))
     plain = CtcPageReader(lines, None, tta=False)
-    R["Akshar line reader alone"] = lambda img: " ".join(w["literal"] for w in plain.read_line(img))
+    R["Akshar line reader alone"] = lambda img, lh=None: " ".join(w["literal"] for w in plain.read_line(img, letter_h=lh))
     if pp:
         from hwocr import PaddleReader
         P = PaddleReader(os.path.join(pp, "en_PP-OCRv5_mobile_rec_infer.onnx"), os.path.join(pp, "ppocrv5_en_dict.txt"))
@@ -46,7 +46,8 @@ def main():
         lines = find_lines(cv2.imread(photo, cv2.IMREAD_GRAYSCALE))
         res[name] = {}
         for rn, f in R.items():
-            words = [x for L in lines for x in norm_words(f(L["image"]))]
+            # our reader gets the page's letter height, as page reading gives it
+            words = [x for L in lines for x in norm_words(f(L["image"], L["letter_h"]) if rn.startswith("Akshar") else f(L["image"]))]
             wa, cer = wer_cer(tw, words)
             res[name][rn] = {"word_accuracy": round(wa, 3), "cer": round(cer, 3)}
             print(name, "|", rn, "|", res[name][rn], flush=True)
