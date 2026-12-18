@@ -67,6 +67,7 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private enum class Phase { INTRO, LOOK, READING, DONE, GATE, SUMMARY }
 
@@ -99,12 +100,16 @@ fun SilentReadingScreen(onBack: () -> Unit) {
 private fun SilentReadingFlow(onBack: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val tracker = remember { FaceGazeTracker(context, owner) }
-    DisposableEffect(tracker) { onDispose { tracker.close() } }
     com.aksharlens.ui.practise.CountPracticeTime()
-    val status by tracker.status.collectAsState()
 
     var phase by remember { mutableStateOf(Phase.INTRO) }
+    // The front camera is on only while Ollie calibrates and the child reads; never on the start
+    // screen, the "Lovely quiet reading!" screen or the grown-up summary.
+    val cameraOn = phase == Phase.LOOK || phase == Phase.READING
+    val tracker = remember(cameraOn) { if (cameraOn) FaceGazeTracker(context, owner) else null }
+    DisposableEffect(tracker) { onDispose { tracker?.close() } }
+    val idle = remember { kotlinx.coroutines.flow.MutableStateFlow(GazeStatus.STARTING) }
+    val status by (tracker?.status ?: idle).collectAsState()
     var hindi by remember { mutableStateOf(true) }
     // The child never picks a passage: a new one comes up at random each time (PassageRotation).
     val rotationPrefs = remember { context.getSharedPreferences("silent_reading", android.content.Context.MODE_PRIVATE) }
@@ -121,7 +126,6 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     var look by remember { mutableIntStateOf(0) }
     var lookStart by remember { mutableStateOf(0L) }
     val looks = remember { mutableMapOf<GazeCalibration.Target, MutableList<MutableList<GazeSample>>>() }
-    var currentLine by remember { mutableIntStateOf(0) }
     var analyzer by remember { mutableStateOf<GazeSweepAnalyzer?>(null) }
     var cal by remember { mutableStateOf<GazeCalibration?>(null) }
     var rhythm by remember { mutableStateOf<ReadingRhythm?>(null) }
@@ -142,8 +146,20 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         return GazeSweepAnalyzer(c, lineTexts = lines, lineY = lines.indices.map { it / (SILENT_ROWS - 1f) }, lineEnds = ends)
     }
 
+    // The page's line ends are known only once it is laid out, after its analyzer was made: pass
+    // them on then, so short lines move the highlight with shorter eye travel.
+    LaunchedEffect(geom, page, analyzer) {
+        val g = geom ?: return@LaunchedEffect
+        val a = analyzer ?: return@LaunchedEffect
+        if (!g.measured(page, pages[page].size)) return@LaunchedEffect
+        val ends = pages[page].indices.map { g.lineEnd(page, it) }
+        a.updateLineEnds(ends)
+        DevLog.i("ui", "silent reading: page ${page + 1} line ends ${ends.joinToString { "%.2f".format(it) }}")
+    }
+
     LaunchedEffect(tracker) {
-        tracker.samples.collect { s ->
+        val t = tracker ?: return@LaunchedEffect
+        t.samples.collect { s ->
             when (phase) {
                 Phase.LOOK -> if (s.tMs - lookStart >= SETTLE_MS) {
                     val t = LOOKS[look.coerceAtMost(LOOKS.size - 1)]
@@ -154,7 +170,6 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 }
                 Phase.READING -> analyzer?.let { a ->
                     a.add(s)
-                    currentLine = a.displayLine
                 }
                 else -> Unit
             }
@@ -165,6 +180,10 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     // so what was calibrated is where the text will be.
     LaunchedEffect(phase, look) {
         if (phase != Phase.LOOK) return@LaunchedEffect
+        // The camera starts with calibration now, so give it a moment to find the face first.
+        if (look == 0) kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            androidx.compose.runtime.snapshotFlow { status }.first { it != GazeStatus.STARTING }
+        }
         lookStart = android.os.SystemClock.uptimeMillis()
         delay(LOOK_MS)
         if (look < LOOKS.size - 1) {
@@ -173,7 +192,8 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         }
         val fit = GazeCalibration.fromFive(looks)
         tries++
-        DevLog.i("ui", "silent reading: calibration quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} noise=${fit.cal?.noise?.let { "%.3f".format(it) }} good=${fit.good}")
+        DevLog.i("ui", "silent reading looks: ${GazeCalibration.describe(looks)}")
+        DevLog.i("ui", "silent reading: calibration eyes${if (fit.cal?.useHead == false) " only" else "+head"} quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} noise=${fit.cal?.noise?.let { "%.3f".format(it) }} good=${fit.good}")
         if (!fit.good && tries < 2) {
             // Quality check: a gentle redo, never "wrong". The message sits in its own row.
             note = "Let's look at Ollie once more together."
@@ -191,7 +211,6 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             val a = analyzerFor(0, c)
             analyzer = a
             DevLog.i("ui", "silent reading: ${pages.size} pages, $expectedLines lines, look-back size ${"%.2f".format(a.lookBackDrop)}")
-            currentLine = 0
             phase = Phase.READING
         }
     }
@@ -222,7 +241,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     allLines = passage.lines,
                     pageIndex = page,
                     lines = if (phase == Phase.READING) pages[page] else emptyList(),
-                    highlight = if (phase == Phase.READING) currentLine else -1,
+                    // No line is lit up: a highlight would lead the child's eyes and change
+                    // the very reading we are watching.
+                    highlight = -1,
                     ollieAt = if (phase == Phase.LOOK) LOOKS[look.coerceAtMost(LOOKS.size - 1)] else null,
                     onGeometry = { geom = it },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -232,11 +253,13 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     if (phase == Phase.READING) {
                         val last = page >= pages.size - 1
                         AksharButton(if (last) "I've finished" else "Next page", {
+                            analyzer?.let { a ->
+                                DevLog.i("ui", "silent reading page ${page + 1}: look-back size ${"%.2f".format(a.lookBackDrop)}, back jumps ${a.backJumpDepths.joinToString(" ") { "%.2f".format(it) }.ifEmpty { "none" }}, counted ${a.result().reReads} (${a.lookBacksUp} up a line)")
+                            }
                             analyzer?.result()?.let { pageResults += it }
                             if (!last) {
                                 page++
                                 analyzer = cal?.let { analyzerFor(page, it) }
-                                currentLine = 0
                             } else {
                                 val r = ReadingRhythm.combine(pageResults)
                                 rhythm = r
@@ -312,6 +335,9 @@ private class StageGeom(
     private val widths: Map<Int, Float>,
 ) {
     /** Where line [i] of [p]'s text ends, across the calibrated width (0..1); 1 if not measured yet. */
+    /** Whether every line of page [p] ([n] lines) has been measured. */
+    fun measured(p: Int, n: Int): Boolean = p == page && (0 until n).all { it in widths }
+
     fun lineEnd(p: Int, i: Int): Float =
         if (p != page) 1f else widths[i]?.let { (it / (textRight - textLeft)).coerceIn(0.05f, 1f) } ?: 1f
 }
@@ -364,7 +390,8 @@ private fun ReadingStage(
                                 color = AksharColors.TextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
-                                onTextLayout = { widths[i] = it.size.width.toFloat(); report() },
+                                // Where the text ends, not the row's width (the Text fills the row).
+                                onTextLayout = { widths[i] = it.getLineRight(0); report() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(16.dp))

@@ -217,20 +217,22 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone
                         .background(if (shown) AksharColors.PrimarySoft else AksharColors.Surface)
                         .border(if (shown) 2.dp else 1.dp, if (shown) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
                     contentAlignment = Alignment.Center,
-                ) { if (shown) Text(pieces[i], style = if (lang == Lang.HINDI) AksharType.ReadingWord else AksharType.HeadlineLg, color = AksharColors.TextPrimary) }
+                ) { if (shown) Text(pieces[placed[i]], style = if (lang == Lang.HINDI) AksharType.ReadingWord else AksharType.HeadlineLg, color = AksharColors.TextPrimary) }
             }
         }
         // Tiles to tap.
         tiles.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { (i, text) ->
-                    val used = i < placed.size && placed.contains(i)
+                    val used = placed.contains(i)
                     Box(
                         Modifier.size(width = 72.dp, height = 72.dp).clip(Shapes.Sm)
                             .background(if (used) AksharColors.Background else AksharColors.SecondarySoft)
                             .border(1.dp, AksharColors.SurfaceBorder, Shapes.Sm)
                             .clickable(enabled = !used && !done, role = Role.Button) {
-                                if (i == placed.size) placed.add(i) else { misses++; graph.speaker.speak(text, lang) }
+                                // A repeated piece (पा in पापा, o in book): either copy fills the next slot.
+                                val next = BuildWordOrder.nextSlot(pieces, placed, i)
+                                if (next != null) placed.add(next) else { misses++; graph.speaker.speak(text, lang) }
                             }
                             .semantics { contentDescription = "Piece $text" },
                         contentAlignment = Alignment.Center,
@@ -248,5 +250,19 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone
             OllieSays("Listen to the parts again, then tap the next one.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
         }
         if (!done) AksharButton("Skip for now", { onDone(StepResult(Outcome.HELPED, "skipped")) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+    }
+}
+
+/** Build the word's order rule, kept apart so it is tested without a phone. */
+object BuildWordOrder {
+    /**
+     * The tile to place when the child taps tile [tapped] (an index into [pieces]), or null when
+     * it is not the next piece. A tile counts when its text is the next piece's text, so either
+     * copy of a repeated piece fits. [placed] holds the tiles already placed, in slot order.
+     */
+    fun nextSlot(pieces: List<String>, placed: List<Int>, tapped: Int): Int? {
+        val slot = placed.size
+        if (slot >= pieces.size || tapped in placed) return null
+        return if (pieces[tapped] == pieces[slot]) tapped else null
     }
 }
