@@ -77,6 +77,7 @@ import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aksharlens.ui.components.OllieMood
 
 private enum class Source { COPIED, DICTATED, FREE }
 private enum class Stage { CHOOSE, PHOTO, READING, CONFIRM, THANKS }
@@ -206,12 +207,12 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                             StillPhotoPreview(photo, Modifier.fillMaxSize())
                         }
                     } else {
-                        OllieSays("I need the camera to see your writing. The photo stays on this phone.", Modifier.fillMaxWidth())
+                        OllieSays("I need the camera to see your writing. The photo stays on this phone.", Modifier.fillMaxWidth(), mood = OllieMood.Curious)
                     }
                 }
                 Stage.READING -> {
                     Spacer(Modifier.height(40.dp))
-                    Ollie(100.dp)
+                    Ollie(100.dp, mood = OllieMood.Thinking)
                     Text("Ollie is reading your writing…", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
                 }
                 Stage.CONFIRM -> {
@@ -251,7 +252,7 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
                 Stage.THANKS -> {
                     Spacer(Modifier.height(16.dp))
-                    Ollie(120.dp)
+                    Ollie(120.dp, mood = OllieMood.Love)
                     Text("Thanks for showing me your writing!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
                     if (practise.isNotEmpty()) {
                         Text("Let's practise these together:", style = AksharType.BodyMd, color = AksharColors.TextSecondary)

@@ -1,5 +1,6 @@
 <resources>
-    <!-- Android 12+: the system splash, matched to the in-app splash (cream, Ollie in the middle). -->
+    <!-- Android 12+: the system launch screen is plain cream with no icon, so the child sees only
+         the in-app splash (ui/splash/SplashScreen.kt), not the icon first and then the splash. -->
     <style name="Theme.AksharLens.Starting">
         <item name="android:windowBackground">@color/warm_cream</item>
         <item name="android:windowSplashScreenBackground">@color/warm_cream</item>
