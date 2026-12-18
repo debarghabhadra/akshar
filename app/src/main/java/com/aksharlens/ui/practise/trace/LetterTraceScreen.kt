@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -66,7 +67,7 @@ import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.components.CompactPicker
 import com.aksharlens.ui.components.IconAction
 import com.aksharlens.ui.components.IconActionRow
-import com.aksharlens.ui.components.FlexSquare
+import com.aksharlens.ui.components.CenteredSquare
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.TopBar
@@ -251,10 +252,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (lesson == null) {
-            // One short top row: the set picker is a single small pill (no rows of chips or letters).
-            TopBar("Letter Trace", onBack) {
-                CompactPicker(sets, set, { it.label }, { set = it }, "Letters to trace")
-            }
+            TopBar("Letter Trace", onBack)
+            // The set picker is one small pill under the title (no rows of chips or letters).
+            CompactPicker(sets, set, { it.label }, { set = it }, "Letters to trace")
         }
 
         // Where the child is: three small dots (not a score) and one short instruction.
@@ -273,8 +273,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             )
         }
 
-        FlexSquare(
-            if (lesson == null) 0.86f else 0.8f,
+        // The tracing area sits in the middle of the space that is left, with even room above and below.
+        CenteredSquare(
+            if (lesson == null) 0.9f else 0.8f,
             Modifier
                 .clip(Shapes.Lg)
                 .background(AksharColors.Surface)
@@ -467,10 +468,13 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             }
         }
 
-        when {
-            done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
-            hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp)
-            card.lookalike != null && round == GUIDED -> LookalikeRow(card)
+        // Ollie's line has a row of its own, always the same height, so nothing jumps when it changes.
+        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
+            when {
+                done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
+                hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp)
+                card.lookalike != null && round == GUIDED -> LookalikeRow(card)
+            }
         }
 
         // Small picture buttons instead of four text buttons: watch, hear, start again, next.
@@ -498,7 +502,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 }, highlight = done)
             }
         }
-        Box(Modifier.padding(bottom = 8.dp))
+        Box(Modifier.padding(bottom = 12.dp))
     }
 }
 
