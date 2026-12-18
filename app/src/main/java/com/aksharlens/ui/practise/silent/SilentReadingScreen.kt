@@ -1,8 +1,6 @@
 package com.aksharlens.ui.practise.silent
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -105,7 +103,17 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
 
     var phase by remember { mutableStateOf(Phase.INTRO) }
     var hindi by remember { mutableStateOf(true) }
-    var passageIdx by remember { mutableIntStateOf(0) }
+    // The child never picks a passage: a new one comes up at random each time (PassageRotation).
+    val rotationPrefs = remember { context.getSharedPreferences("silent_reading", android.content.Context.MODE_PRIVATE) }
+    fun pickPassage(hi: Boolean): Int {
+        val key = if (hi) "recent_hi" else "recent_en"
+        val count = (if (hi) HINDI_PASSAGES else ENGLISH_PASSAGES).size
+        val recent = PassageRotation.decode(rotationPrefs.getString(key, null))
+        val next = PassageRotation.next(count, recent)
+        rotationPrefs.edit().putString(key, PassageRotation.encode(PassageRotation.remember(recent, next, count))).apply()
+        return next
+    }
+    var passageIdx by remember { mutableIntStateOf(pickPassage(true)) }
     var tries by remember { mutableIntStateOf(0) }
     var look by remember { mutableIntStateOf(0) }
     var lookStart by remember { mutableStateOf(0L) }
@@ -211,7 +219,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         phase = Phase.DONE
                     }, Modifier.fillMaxWidth())
                     Phase.DONE -> {
-                        AksharButton("Read again", { phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("Read again", { passageIdx = pickPassage(hindi); phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                         AksharButton("For grown-ups", { phase = Phase.GATE }, Modifier.fillMaxWidth(), ButtonStyle.OutlinedAmber, icon = Icons.Filled.Lock)
                     }
                     Phase.SUMMARY -> AksharButton("Done", { phase = Phase.DONE }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
@@ -232,10 +240,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 Phase.INTRO -> {
                     OllieSays("Read these lines with your eyes, quietly. No need to speak!")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("हिंदी", hindi, { hindi = true })
-                        ChoiceChip("English", !hindi, { hindi = false })
+                        ChoiceChip("हिंदी", hindi, { if (!hindi) { hindi = true; passageIdx = pickPassage(true) } })
+                        ChoiceChip("English", !hindi, { if (hindi) { hindi = false; passageIdx = pickPassage(false) } })
                     }
-                    PassageChoice(passages, passageIdx) { passageIdx = it }
                     Text(
                         "Hold the phone at arm's length, in good light. First, look at Ollie when he moves.",
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
@@ -356,14 +363,6 @@ private fun PassageText(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PassageChoice(passages: List<SilentPassage>, selected: Int, onSelect: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
-        passages.forEachIndexed { i, p -> ChoiceChip(p.title, i == selected, { onSelect(i) }) }
     }
 }
 

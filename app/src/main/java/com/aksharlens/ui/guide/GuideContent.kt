@@ -71,7 +71,7 @@ enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = f
     PARENT(
         listOf(
             GuideStep(Say("This page shows how reading is going, from practice on this phone. It is not a diagnosis.", "यह पन्ना दिखाता है पढ़ाई कैसी चल रही है। यह निदान नहीं है।")),
-            GuideStep(Say("Share a card with your child's teacher. Nothing is sent online.", "बच्चे के शिक्षक के साथ कार्ड साझा करें। कुछ भी ऑनलाइन नहीं जाता।"), target = "Share Local QR"),
+            GuideStep(Say("Share a card with your child's teacher. Nothing is sent online.", "बच्चे के शिक्षक के साथ कार्ड साझा करें। कुछ भी ऑनलाइन नहीं जाता।"), target = "Show to teacher"),
             GuideStep(Say("Turn guides on or off, or show them again, in Settings.", "गाइड चालू या बंद करें, या फिर से दिखाएँ, Settings में।"), target = "Settings"),
         ),
         forGrownUps = true,
