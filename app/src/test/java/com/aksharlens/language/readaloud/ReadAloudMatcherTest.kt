@@ -43,6 +43,26 @@ class ReadAloudMatcherTest {
     }
 
     @Test
+    fun tinyWordsMustBeSaidOnTheirOwn() {
+        assertEquals(MATCHED, en("a", "a"))
+        assertEquals(MATCHED, en("is", "is is"))
+        assertEquals(MATCHED, hi("घर", "घर"))
+        // A sentence that happens to contain the tiny word is not reading it.
+        assertEquals(TRY_AGAIN, en("a", "i saw a cat"))
+        assertEquals(TRY_AGAIN, en("is", "this is"))
+        assertEquals(TRY_AGAIN, hi("घर", "मेरा घर"))
+        // Longer words are still found inside a short phrase.
+        assertEquals(MATCHED, en("book", "the book"))
+    }
+
+    @Test
+    fun smallSlipsInLongerWordsStillCount() {
+        assertEquals(CLOSE, hi("किताब", "कीताब"))
+        assertEquals(CLOSE, en("rabbit", "rabbits"))
+        assertEquals(CLOSE, hi("तितली", "तीतली"))
+    }
+
+    @Test
     fun wronglyReadWordsAreNotAccepted() {
         // Short words must be read exactly: a different word one letter away is not the word.
         assertEquals(TRY_AGAIN, en("cat", "cap"))
