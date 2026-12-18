@@ -49,6 +49,37 @@ All numbers are in `language/speech/NeuralSpeechLogic.kt`, with tests in `Neural
 
 Synthesis of one word takes about 0.1 s on a laptop CPU with 2 threads (real-time factor 0.15 to 0.25). It hasn't been measured on the phone yet.
 
+## Recorded clips (natural voice, 18 Dec 2026)
+
+Fixed lines are played from recordings instead of being synthesised, so Ollie sounds natural where it matters most.
+
+- **What is recorded:** every child guide step (English and Hindi), Quick Check words and options, lesson words
+  (starter words, sound words, grade words, rhymes) and about 270 everyday English words (CommonWords).
+  538 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
+- **What stays on the built-in voice:** single letters and aksharas, syllables (`speakParts`), Live Lens words from
+  the book, Teach Ollie, the grown-up screens and any line with the child's name. A line with no clip simply falls
+  through to the Piper voice, so nothing breaks when the copy changes; it just sounds like the built-in voice until
+  it is recorded again.
+- **Voices:** ElevenLabs, model `eleven_multilingual_v2`. English: "Devi – The Engaging Tutor Voice"
+  (`Ghr5KCyOzBvJpcdBbJhE`). Hindi: "Devi – Encouraging and Motivating" (`MF4J4IDTRo0AxOO4dpFR`).
+  Generated once on Debargha's account; the app never calls ElevenLabs (no network, no keys in the app).
+- **Licence:** the free ElevenLabs plan allows non-commercial use with attribution ("Voice by ElevenLabs").
+  A paid plan is needed before any commercial release.
+- **How it plays:** `language/speech/RecordedVoiceSpeaker` wraps `NeuralSpeaker` (swapped in `LanguageModule`).
+  Lookup ignores case, punctuation and extra spaces (`VoiceClips.key`). A new line stops the one playing, `stop()`
+  cuts it at once, and the same line within 600 ms is dropped, like the built-in voice. Clips play at their natural
+  speed (the 0.8 rate is not applied; Devi already speaks slowly and clearly).
+- **Tests:** `BundledVoiceClipsTest` fails if a child guide line, Quick Check word or grade word has no clip, or if a
+  listed file is missing. When you change that copy, re-record it.
+
+### Re-recording after a copy change
+1. `python3 tools/voice/lines.py > tools/voice/lines.tsv` lists every line that should have a clip.
+2. Generate the new lines with the voices above (batches of ~45 words separated by commas, or guide lines separated by
+   `<break time="1.2s" />`), saving `b<N>.mp3`, the word timings (`t/b<N>.txt`) or break starts (`t/breaks.json`)
+   and `batches.json` in a work folder. The first raw batches are backed up in project files `voice-samples/raw/`.
+3. `python3 tools/voice/slice.py <work folder>` cuts the clips (peak -1 dBFS, short fades, mono 64 kbps mp3) and
+   rewrites `clips.tsv`. Then run the unit tests.
+
 ## Changing a voice
 
 1. Pick an int8 Piper voice from https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models and note its SHA-256.
