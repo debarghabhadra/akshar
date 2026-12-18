@@ -78,6 +78,57 @@ class WriteReadingTest {
         }
     }
 
+    @Test fun wavyLinesAndZigzagsAreNotTheMeantLetter() {
+        // rae: gibberish was still counted. A near tie used to go to the meant letter however poor
+        // the match, so a wavy line passed as a letter about one time in five. Measured on a-z x 4:
+        // wavy lines 23 -> 2, zigzags 7 -> 5, random lines 7 -> 0.
+        val rnd = Random(21)
+        val kinds: Map<String, (Random) -> List<List<Pt>>> = mapOf(
+            "wavy" to { r -> val f = 2 + r.nextInt(4); listOf(List(50) { i -> Pt(i * 4f, 100 + 60 * sin(i / 49f * 6.28f * f)) }) },
+            "zigzag" to { r -> val n = 3 + r.nextInt(5); listOf((0 until n).flatMap { i -> List(8) { j -> val t = j / 7f; Pt((i + t) * 200f / n, if (i % 2 == 0) t * 200f else (1 - t) * 200f) } }) },
+            "random lines" to { r -> listOf((0 until 3 + r.nextInt(4)).map { Pt(r.nextFloat() * 200, r.nextFloat() * 200) }.zipWithNext { p, q -> List(10) { j -> val t = j / 9f; Pt(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t) } }.flatten()) },
+        )
+        kinds.forEach { (kind, make) ->
+            var counted = 0
+            repeat(4) { english.forEach { l -> if (rec.recognise(make(rnd), null, l).let { it.sure && it.best == l }) counted++ } }
+            println("$kind counted as the meant letter: $counted of ${english.size * 4}")
+            assertTrue("$kind counted $counted times", counted <= 6)
+        }
+    }
+
+    @Test fun messyRealLettersStillCount() {
+        // Some leniency stays: a messy but real letter is still read as the one the child meant.
+        listOf(1.5f to 0.95, 2f to 0.85).forEach { (amount, want) ->
+            val rnd = Random(22)
+            var ok = 0
+            repeat(4) { english.forEach { l -> if (rec.recognise(wobble(guide(l), rnd, amount), null, l).let { it.sure && it.best == l }) ok++ } }
+            println("messy x$amount counted: $ok of ${english.size * 4}")
+            assertTrue("x$amount: $ok of ${english.size * 4}", ok >= english.size * 4 * want)
+        }
+    }
+
+    @Test fun aPrintedAIsReadAsA() {
+        // rae's phone, "cake": the child wrote the book "a" (hook over a bowl) and it was read as "s".
+        val withPrint = HandwritingRecognizer(english.associateWith { l ->
+            HandwritingRecognizer.Template.withSlants(guide(l)) + PrintShapes.forLetter(l).let { if (it.isEmpty()) emptyList() else HandwritingRecognizer.Template.withSlants(it) }
+        })
+        fun ln(vararg xy: Float) = xy.toList().chunked(2).map { Pt(it[0] * 200, it[1] * 200) }
+        val childA = listOf(
+            ln(0.15f, 0.35f, 0.25f, 0.1f, 0.45f, 0f, 0.65f, 0.05f, 0.7f, 0.2f, 0.75f, 0.5f, 0.85f, 0.75f, 1f, 0.95f),
+            ln(0.7f, 0.45f, 0.45f, 0.6f, 0.2f, 0.75f, 0.1f, 0.9f, 0.3f, 1f, 0.6f, 0.9f, 0.8f, 0.8f),
+        )
+        assertEquals("s", rec.recognise(childA, null, "a").best) // before
+        val r = withPrint.recognise(childA, null, "a")
+        assertTrue("$r", r.sure && r.best == "a")
+        // Wobbly printed a's count, and no other letter is now read as "a".
+        val rnd = Random(23)
+        var ok = 0
+        repeat(20) { if (withPrint.recognise(wobble(PrintShapes.forLetter("a").map { s -> s.map { Pt(it.x, it.y) } }, rnd), null, "a").let { it.sure && it.best == "a" }) ok++ }
+        assertTrue("$ok of 20", ok >= 19)
+        val stolen = english.filter { it != "a" }.filter { l -> (0 until 4).any { withPrint.recognise(wobble(guide(l), rnd), null, l).best == "a" } }
+        assertTrue("read as a: $stolen", stolen.isEmpty())
+    }
+
     @Test fun carefulWritingIsStillRight() {
         val rnd = Random(7)
         var right = 0
