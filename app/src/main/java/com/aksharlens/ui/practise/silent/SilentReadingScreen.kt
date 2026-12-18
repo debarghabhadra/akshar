@@ -181,7 +181,8 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         }
         val fit = GazeCalibration.fromFive(looks)
         tries++
-        DevLog.i("ui", "silent reading: calibration quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} noise=${fit.cal?.noise?.let { "%.3f".format(it) }} good=${fit.good}")
+        DevLog.i("ui", "silent reading looks: ${GazeCalibration.describe(looks)}")
+        DevLog.i("ui", "silent reading: calibration eyes${if (fit.cal?.useHead == false) " only" else "+head"} quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} noise=${fit.cal?.noise?.let { "%.3f".format(it) }} good=${fit.good}")
         if (!fit.good && tries < 2) {
             // Quality check: a gentle redo, never "wrong". The message sits in its own row.
             note = "Let's look at Ollie once more together."

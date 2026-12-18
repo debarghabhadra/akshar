@@ -120,4 +120,26 @@ class GazeCalibrationFiveTest {
         a.add(sample(100, -0.5f, 0f))
         assertEquals(0, a.result().reReads)
     }
+
+    @Test
+    fun smallEyeMovesStillCalibrateAndAShakyHeadEstimateIsLeftOut() {
+        // A phone at arm's length: the eyes move only 0.03 across the text, and the head-turn
+        // estimate jitters more than that. The eyes alone still give a usable map.
+        val r = Random(4)
+        val looks = Target.entries.associateWith { t ->
+            List(2) { rep ->
+                List(8) {
+                    val yaw = (r.nextFloat() - 0.5f) * 0.08f
+                    GazeSample(it * 120L + rep * 5_000L, 0.48f + 0.03f * t.x - yaw + yaw + (r.nextFloat() - 0.5f) * 0.004f, true, true,
+                        v = -0.02f + 0.03f * t.y + (r.nextFloat() - 0.5f) * 0.004f, yaw = yaw)
+                }
+            }
+        }
+        val fit = GazeCalibration.fromFive(looks)
+        val c = fit.cal!!
+        assertFalse(c.useHead)
+        assertTrue("quality ${c.quality}", c.quality > 0.8f)
+        assertEquals(1f, c.mapX(GazeSample(0, 0.51f, true, true, yaw = 0.03f)), 0.1f)
+        assertTrue(GazeCalibration.describe(looks).startsWith("left 16/16"))
+    }
 }
