@@ -109,6 +109,42 @@ Added to the word test (`bench.py ... TROCR_DIR`), int8 ONNX, held-back 200 Engl
 TrOCR is slower, bigger (63 MB), English only, and the most likely to turn a child's mistake back
 into the meant word (it decodes word pieces, not letters). It is not worth adding.
 
+## Update 18 Dec: first real page (a dyslexic child's English paragraph)
+
+rae shared a photo of a real page ("Oakhill is a grat scoll fore peopol that hav dislecsey ...",
+9 lines, 41 words, 24 of them misspelt). The page is not in the repo. We transcribed it by
+hand (`eval_page.py` takes that transcription); a few words are uncertain. Scores against the
+letters actually on the page, whole page in reading order:
+
+| Reader | Words read exactly | Character error rate |
+|---|---|---|
+| **PP-OCRv5 alone, reading whole lines** | **26.8%** | **34.2%** |
+| PP-OCRv5 alone, per word box | 22.0% | 34.9% |
+| Akshar reader (our model + PP-OCRv5) | 17.1% | 41.1% |
+| Our letter model alone | 7.3% | 103% |
+| TrOCR small, reading whole lines | 7.3% | 66.4% |
+
+Parsing: 10 lines found for 9 (two crowded lines that interleave were split oddly); 38 word boxes
+for 41 words, with several words run together ("lotmorisle", "thinsthet") and a few bits of
+neighbouring lines read as words.
+
+Flags: 21 of the 24 misspelt words were flagged (88%), but so were 10 of the 16 words written
+correctly (63%), mostly because the letters were misread. Only 3 words were "sure".
+
+What this shows:
+- **The synthetic word test overstated real-page accuracy by a lot.** Real children's letters
+  touch, lean and vary in size; our letter splitter cuts them wrongly, and our model, trained on
+  separate letters, then misreads them (it read most of this child's e's as g). PP-OCRv5, which
+  reads whole lines, copes best but still gets only about a quarter of words exactly.
+- **TrOCR rewrote the child's spelling** ("grat" became "great", "i hav bin" became "i have been",
+  "Oakhill" became "downhill"), which would hide exactly what the report needs to show.
+- Two fixes from this page are in: thin pencil letters are thickened to the training stroke width
+  before reading (CER 42.5% to 41.1%), and our model no longer overrides PP-OCRv5 or calls a
+  letter backwards on letters cut between PP-OCRv5's letter positions.
+- Before this can go in front of parents: train on real children's lines (joined letters), and
+  fine-tune PP-OCRv5's recogniser on them; collect 30–50 consented pages. Until then every word
+  must go through the grown-up check, as the app does today.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
