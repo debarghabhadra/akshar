@@ -242,13 +242,25 @@ exactly / character error, against the letters actually written.
 
 | Reader | First page | My weekend | Cat (large) | Cat (small) | Test words (200) |
 |---|---|---|---|---|---|
-| **Akshar** | **41.5% / 23.3%** | **70.8% / 11.0%** | 16.2% / 34.4% | 16.2% / **30.4%** | **75.0% / 8.8%** |
+| **Akshar** | **41.5% / 23.3%** | **68.8% / 11.0%** | **21.6%** / 34.4% | **21.6% / 30.4%** | **75.0% / 8.8%** |
 | PP-OCRv5 mobile | 39.0% / 23.3% | 64.6% / 13.6% | **21.6% / 32.0%** | **21.6% / 30.4%** | 61% / 15.8% |
 | TrOCR small | 22.0% / 39.0% | 56.2% / 22.7% | 16.2% / 52.0% | 29.7% / 42.4% | 50.5% / — |
 
 Test words: mistakes found 94% (PP-OCRv5 77%), false alarms 18% (PP-OCRv5 29%), backwards letters
-inside a word found 4 of 8 (PP-OCRv5 and TrOCR: 0). The cat page is still behind PP-OCRv5: big
-capitals, words written over the ruled line, and almost no spaces.
+inside a word found 4 of 8 (PP-OCRv5 and TrOCR: 0). The cat page is still a little behind
+PP-OCRv5 on letters (34.4% vs 32.0% on the large photo): big capitals, words written over the
+ruled line, and almost no spaces. (An earlier version of this table gave the weekend page 70.8%:
+the scoreboard was not passing the page's letter height to our reader as page reading does.)
+
+Later the same afternoon:
+- **Run-together words** are split with the meant-word guesser when the pieces explain the letters
+  much better than one word (`SPLIT_PENALTY`): cat page +2 words, nothing else changed. Kept.
+- **Phone speed**: about 12 ms per read of a line for each line model and 47 ms for PP-OCRv5 on one
+  laptop core, so about 170 ms a line with 5 readings of each model, about 2 s for a 10-line page.
+  Models: `lines.tflite` 1.4 MB, `lines_mirror.tflite` 1.4 MB, PP-OCRv5 rec 7.7 MB.
+- Tried and dropped (a score got worse): counting letters both readers agree on as surer (1 more
+  confident false alarm on the test words); a line model retrained with mixed capitals and lines
+  written over the rule (test words 75.5%, but the first page lost 2 words and the small cat photo 4).
 
 ## Limits (read these before trusting the numbers)
 
