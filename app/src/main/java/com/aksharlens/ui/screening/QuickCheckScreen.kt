@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aksharlens.core.contracts.Lang
@@ -51,8 +52,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Stitch "find_screening_check" (TASKS C4). Language choice -> 3 rounds x 3 items -> done.
- * Child-safe: every answer gets the same teal hold and the same "Nice listening!"; no timer is
- * shown; replays are unlimited. The result is saved for the parent profile, never shown here.
+ * Child-safe: every tap gets the same calm teal hold. A tap that doesn't match gets "Let's listen
+ * once more together", the sound again and another try (that card fades and can't be tapped);
+ * nothing says "wrong". No timer is shown; replays are unlimited. Only the first tap of each item
+ * is saved for the parent profile, never shown here.
  */
 @Composable
 fun QuickCheckScreen(graph: AppGraph, onBack: () -> Unit, onFinished: () -> Unit) {
@@ -90,6 +93,7 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
     val session = remember(lang) { QuickCheckSession(graph.screeningContent.itemsFor(lang), graph.clock) }
     var step by remember { mutableStateOf(session.step) }
     var selected by remember { mutableStateOf<String?>(null) }
+    var tried by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     com.aksharlens.ui.practise.CountPracticeTime()
@@ -132,6 +136,7 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
                 roundCount = session.roundCount,
                 progress = session.progress,
                 selected = selected,
+                tried = tried,
                 onBack = onBack,
                 onReplay = { session.replay(); speak(s.item) },
                 onAnswer = { id ->
@@ -141,9 +146,11 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
                     s.item.options.firstOrNull { it.id == id }?.let { graph.speaker.speak(it.label, s.item.lang) }
                     scope.launch {
                         delay(QUICK_CHECK_HOLD_MS) // the same calm pause for every answer, long enough to hear the word
-                        session.answer(id)
+                        val movedOn = session.answer(id)
                         selected = null
-                        step = session.step
+                        tried = session.tried
+                        if (movedOn) step = session.step else speak(s.item) // listen once more
+                        DevLog.i("ui", "quick check ${s.item.id}: ${if (movedOn) "matched" else "listen again"}")
                     }
                 },
             )
@@ -196,6 +203,7 @@ private fun ItemView(
     roundCount: Int,
     progress: Float,
     selected: String?,
+    tried: Set<String>,
     onBack: () -> Unit,
     onReplay: () -> Unit,
     onAnswer: (String) -> Unit,
@@ -217,11 +225,13 @@ private fun ItemView(
             PlayButton(onReplay, "Play word sound")
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                 item.options.forEach { option ->
+                    val faded = option.id in tried
                     AnswerCard(
                         label = option.label,
                         selected = option.id == selected,
-                        enabled = selected == null,
+                        enabled = selected == null && !faded,
                         onClick = { onAnswer(option.id) },
+                        modifier = if (faded) Modifier.alpha(0.4f) else Modifier,
                         // No pictures: only some words had one, which looked like a hint.
                         iconKey = null,
                         labelStyle = if (latin) AksharType.HeadlineLg else AksharType.ReadingWord,
@@ -229,7 +239,13 @@ private fun ItemView(
                 }
             }
         }
-        OllieSays(if (selected == null) ChildCopy.takeYourTime else ChildCopy.niceListening)
+        OllieSays(
+            when {
+                selected != null -> ChildCopy.niceListening
+                tried.isNotEmpty() -> ChildCopy.listenAgain
+                else -> ChildCopy.takeYourTime
+            },
+        )
     }
 }
 
