@@ -1,5 +1,13 @@
 package com.aksharlens.ui.practise.write
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.SkipNext
+import com.aksharlens.ui.components.IconAction
+import com.aksharlens.ui.components.IconActionRow
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,9 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -298,25 +304,21 @@ fun WriteWordCard(
                 check(redraw >= 0)
                 InkView(current.toList(), Modifier.fillMaxSize(), width = 10f, fit = false)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                AksharButton("Clear", { current.clear() }, Modifier.weight(1f), ButtonStyle.Outlined)
+            // One row of small picture buttons (no text to read): back, clear, skip, next.
+            IconActionRow {
+                IconAction(Icons.AutoMirrored.Filled.Undo, "Back one letter", {
+                    current.clear()
+                    current.addAll(boxes.removeAt(boxes.lastIndex))
+                }, enabled = boxes.isNotEmpty())
+                IconAction(Icons.Filled.CleaningServices, "Clear", { current.clear() })
+                IconAction(Icons.Filled.SkipNext, "Skip for now", { onDone(tries.next()) })
                 val last = boxes.size == units.size - 1
-                AksharButton(if (last) "Done" else "Next letter", {
+                IconAction(if (last) Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward, if (last) "Done" else "Next letter", {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     boxes += current.toList()
                     current.clear()
                     if (boxes.size >= units.size) finish()
-                }, Modifier.weight(1f))
-            }
-            // One row, always the same height, so the pad does not jump after the first letter.
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                if (boxes.isNotEmpty()) {
-                    AksharButton("Back one letter", {
-                        current.clear()
-                        current.addAll(boxes.removeAt(boxes.lastIndex))
-                    }, Modifier.weight(1f), ButtonStyle.Outlined)
-                }
-                AksharButton("Skip for now", { onDone(tries.next()) }, Modifier.weight(1f), ButtonStyle.Outlined)
+                }, highlight = current.isNotEmpty())
             }
         }
     }
