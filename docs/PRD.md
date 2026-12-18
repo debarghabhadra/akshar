@@ -98,7 +98,7 @@ Acceptance criteria
 1. **Never say "wrong", "incorrect", "fail", "test", "score", "dyslexia" or "diagnosis"** on any child-facing screen. Parents see "May need some support", never a label.
 2. **No visible timers or countdowns.** Time is measured silently, only for the parent summary.
 3. **Encouraging tone always**: Ollie is a peer, not a teacher. Copy is sentence case, short, warm: "You're doing great!", "Let's listen once more together."
-4. **Same response to every answer** in the screening game. No red, no buzzer, no shake animation.
+4. **Gentle retry** in the screening game: the same calm hold for every tap, then "Let's listen and try again" and another try when it doesn't match. Only the first tap is recorded. No red, no buzzer, no shake animation.
 5. **No harsh red anywhere.** Use Soft Coral `#E87A5D` for gentle emphasis.
 6. **No flashing or looping animation**; max animation 400 ms; respect reduced-motion.
 7. **Touch targets ≥ 48 dp**; answer cards 84 dp tall.
