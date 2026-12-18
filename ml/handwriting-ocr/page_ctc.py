@@ -5,6 +5,7 @@ hwocr.compare and report.py work on it unchanged.
 
 usage: python page_ctc.py PHOTO LINES_MODEL [LETTER_MODEL]   (prints the words line by line)
 """
+import os
 import sys
 import numpy as np
 import cv2
@@ -103,6 +104,32 @@ def split_run_together(letters):
     return [letters[a:b] for a, b in best[n][1]]
 
 
+PADDLE_TTA = os.environ.get("PADDLE_TTA") == "1"  # also read the line 5 ways with PP-OCRv5 and average its letter probabilities
+
+
+def paddle_positions(P, img, tta):
+    """PaddleReader.read_positions, optionally averaged over the same 5 readings as our model."""
+    if not tta:
+        return P.read_positions(img)[2]
+    from line_model import variants
+    h, w = img.shape
+    nw = max(16, int(round(w * 48 / h)))
+    acc = None
+    for v in [img] + variants(img):
+        im = cv2.resize(v, (nw, 48))
+        im = (cv2.cvtColor(im, cv2.COLOR_GRAY2BGR).astype(np.float32) / 255.0 - 0.5) / 0.5
+        p = P.s.run(None, {P.s.get_inputs()[0].name: im.transpose(2, 0, 1)[None]})[0][0]
+        acc = p if acc is None else acc + p
+    acc /= 5
+    idx = acc.argmax(1); conf = acc.max(1)
+    out, prev, step = [], 0, w / len(idx)
+    for t, (i, c) in enumerate(zip(idx, conf)):
+        if i != prev and i != 0:
+            out.append((P.chars[i] if i < len(P.chars) else "", float(c), (t + 0.5) * step))
+        prev = i
+    return out
+
+
 class CtcPageReader:
     def __init__(self, lines_model, letter_model=None, tta=True, ppocr_dir=None, mirror_model=None):
         self.lr = LineReader(lines_model)
@@ -141,7 +168,7 @@ class CtcPageReader:
                     chars.insert(near + 1, (MIRROR, p, chars[near][2] + 1e-3))
         if self.paddle is not None:
             from line_data import CH2I
-            _, _, pch = self.paddle.read_positions(img)
+            pch = paddle_positions(self.paddle, img, PADDLE_TTA)
             chars = combine(chars, [(c.lower(), p, x) for c, p, x in pch if c.lower() in CH2I])
         words, cur, sp, last_sp = [], [], [], 0.0
         for c, p, x in chars + [(" ", 1.0, None)]:
