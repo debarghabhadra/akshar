@@ -40,7 +40,10 @@ import org.vosk.Recognizer
  *
  * Each listen feeds the same audio to two recognisers: a free one (what was said, checked with
  * [ReadAloudMatcher], top guess only) and one limited to the expected word. The limited one
- * guesses the word for almost any sound, so it only counts when the free one agrees. Listening stops when the child stops speaking, or after maxListenMs.
+ * guesses the word for almost any sound, so it only counts when the free one agrees.
+ * The free recogniser also gives a confidence for each word; words it was unsure of (below
+ * [VoskJson.MIN_WORD_CONF]) are left out, because a small model forces almost any sound into
+ * some word it knows, and that word was sometimes the expected one. Listening stops when the child stops speaking, or after maxListenMs.
  * DevLog gets the expected word and the outcome only, never what was heard.
  */
 class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
@@ -161,6 +164,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
         val target = ReadAloudMatcher.normalise(expected, lang)
         val heard = ArrayList<String>()
         var limitedHeard = ""
+        var unsure = false // the free recogniser heard words it was not sure of
         val voice = VoiceActivity()
         try {
             record.startRecording()
@@ -189,12 +193,12 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                     if (modelReady.isCompleted) {
                         val model = modelReady.await() ?: return ReadAloudOutcome.UNAVAILABLE
                         readyAt = now
-                        free = Recognizer(model, RATE.toFloat()).apply { setMaxAlternatives(5) }
+                        free = Recognizer(model, RATE.toFloat()).apply { setWords(true) }
                         limited = runCatching { Recognizer(model, RATE.toFloat(), VoskJson.grammar(target)) }.getOrNull()
                         backlog += chunk
                         var ended = false
                         for (b in backlog) {
-                            if (free.acceptWaveForm(b, b.size)) { heard += VoskJson.best(free.result); ended = heard.isNotEmpty() }
+                            if (free.acceptWaveForm(b, b.size)) { val r = free.result; heard += VoskJson.sure(r); unsure = unsure || VoskJson.hasUnsure(r); ended = heard.isNotEmpty() || unsure }
                             limited?.acceptWaveForm(b, b.size)
                             if (ended) break
                         }
@@ -208,8 +212,10 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                 val ended = free.acceptWaveForm(chunk, chunk.size)
                 limited?.acceptWaveForm(chunk, chunk.size)
                 if (ended) {
-                    heard += VoskJson.best(free.result)
-                    if (heard.isNotEmpty()) break // the child said something and stopped
+                    val r = free.result
+                    heard += VoskJson.sure(r)
+                    unsure = unsure || VoskJson.hasUnsure(r)
+                    if (heard.isNotEmpty() || unsure) break // the child said something and stopped
                 }
             }
             if (!tickets.isCurrent(ticket)) return ReadAloudOutcome.NOTHING_HEARD
@@ -218,7 +224,9 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
                 DevLog.i(TAG, "read-aloud: model not ready in time")
                 return ReadAloudOutcome.UNAVAILABLE
             }
-            heard += VoskJson.best(free.finalResult)
+            val last = free.finalResult
+            heard += VoskJson.sure(last)
+            unsure = unsure || VoskJson.hasUnsure(last)
             limitedHeard = limited?.let { VoskJson.texts(it.finalResult).firstOrNull() }.orEmpty()
         } finally {
             runCatching { record.stop() }
@@ -227,7 +235,7 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
             limited?.close()
         }
         if (!tickets.isCurrent(ticket) || !currentCoroutineContext().isActive) return ReadAloudOutcome.NOTHING_HEARD
-        return VoskJson.combine(target, heard, limitedHeard, lang, voiced = voice.voiced())
+        return VoskJson.combine(target, heard, limitedHeard, lang, voiced = voice.voiced(), unsure = unsure)
     }
 
     override fun cancel() {
@@ -311,6 +319,32 @@ object VoskJson {
      */
     fun best(json: String?): List<String> = texts(json).take(1)
 
+    /** Below this, the free recogniser was guessing: that word does not count either way. */
+    const val MIN_WORD_CONF = 0.6
+
+    private val WORD = Regex("\\{[^{}]*\"word\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"[^{}]*\\}")
+    private val CONF = Regex("\"conf\"\\s*:\\s*([0-9.eE+-]+)")
+
+    /** Each word of a result with its confidence (setWords(true)). Empty when the result has none. */
+    fun words(json: String?): List<Pair<String, Double>> =
+        WORD.findAll(json.orEmpty()).map { m ->
+            unescape(m.groupValues[1]) to (CONF.find(m.value)?.groupValues?.get(1)?.toDoubleOrNull() ?: 1.0)
+        }.filter { it.first.isNotBlank() && it.first != "[unk]" }.toList()
+
+    /**
+     * The top guess with only the words the recogniser was sure of. A result without word
+     * confidences (older format) is used as it is.
+     */
+    fun sure(json: String?): List<String> {
+        val words = words(json)
+        if (words.isEmpty()) return best(json)
+        val text = words.filter { it.second >= MIN_WORD_CONF }.joinToString(" ") { it.first }
+        return if (text.isBlank()) emptyList() else listOf(text)
+    }
+
+    /** Whether the result had a word the recogniser was unsure of (so something was said). */
+    fun hasUnsure(json: String?): Boolean = words(json).any { it.second < MIN_WORD_CONF }
+
     fun partial(json: String?): String = PARTIAL.find(json.orEmpty())?.let { unescape(it.groupValues[1]) }.orEmpty()
 
     private fun unescape(s: String): String {
@@ -343,6 +377,7 @@ object VoskJson {
         limited: String,
         lang: com.aksharlens.core.contracts.Lang,
         voiced: Boolean = true,
+        unsure: Boolean = false,
     ): ReadAloudOutcome {
         // The word-only recogniser guesses the word for almost any sound, so trust it only when a
         // voice was actually there.
@@ -350,7 +385,8 @@ object VoskJson {
         val lim = ReadAloudMatcher.normalise(limited, lang).replace(" ", "")
         val fromFree = ReadAloudMatcher.outcome(target, free, lang)
         if (fromFree == ReadAloudOutcome.CLOSE && voiced && lim.isNotEmpty() && lim == target.replace(" ", "")) return ReadAloudOutcome.MATCHED
-        if (fromFree == ReadAloudOutcome.NOTHING_HEARD && limited.isNotBlank()) return ReadAloudOutcome.TRY_AGAIN
+        // Something was said (word-only guess, or words the free one was unsure of), but not the word.
+        if (fromFree == ReadAloudOutcome.NOTHING_HEARD && (limited.isNotBlank() || unsure)) return ReadAloudOutcome.TRY_AGAIN
         return fromFree
     }
 }
