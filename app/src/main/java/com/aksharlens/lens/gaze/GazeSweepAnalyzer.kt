@@ -258,6 +258,8 @@ class GazeSweepAnalyzer(
     private var reReads = 0
     private var inDip = false
     private var dipRun = 0
+    /** Furthest the quick gaze got on this line: look-backs are measured from here (no median lag). */
+    private var fastMax = Float.NaN
     private var lastProgressT = -1L
     private var pauses = 0
     private var inPause = false
@@ -312,6 +314,7 @@ class GazeSweepAnalyzer(
 
         if (lineMax.isNaN()) {
             lineMax = x
+            fastMax = GazeCalibration.median(fast.toList())
             lastProgressT = s.tMs
             return
         }
@@ -322,22 +325,23 @@ class GazeSweepAnalyzer(
         // Look-backs use the quicker 3-sample gaze: a jump back lasts only ~200 ms, which a
         // 5-sample median would mostly smooth away.
         val fx = GazeCalibration.median(fast.toList())
-        val sweeping = lineMax >= sweepFrom && fx < lineMax - sweepDrop
+        if (fastMax.isNaN() || fx > fastMax) fastMax = fx
+        val sweeping = lineMax >= sweepFrom && fx < maxOf(lineMax, fastMax) - sweepDrop
         when {
             lineMax >= sweepFrom && x < lineMax - sweepDrop -> {
                 lines++
                 lineMax = x
+                fastMax = fx
                 inDip = false
                 dipRun = 0
                 progress(s.tMs)
             }
             x > lineMax + config.progressStep -> {
                 lineMax = x
-                inDip = false
-                dipRun = 0
+                if (fx >= fastMax - config.recover) { inDip = false; dipRun = 0 }
                 progress(s.tMs)
             }
-            !sweeping && fx < lineMax - lookBackDrop -> {
+            !sweeping && fx < fastMax - lookBackDrop -> {
                 dipRun++
                 if (!inDip && dipRun >= config.dipSamples) {
                     reReads++
@@ -347,7 +351,7 @@ class GazeSweepAnalyzer(
             }
             else -> {
                 dipRun = 0
-                if (x >= lineMax - config.recover) inDip = false
+                if (fx >= fastMax - config.recover) inDip = false
             }
         }
         if (!inPause && s.tMs - lastProgressT >= config.pauseMs) {
