@@ -211,8 +211,18 @@ class GazeSweepAnalyzer(
     private val config: Config = Config(),
     private val lineTexts: List<String> = emptyList(),
     private val lineY: List<Float> = emptyList(),
-    private val lineEnds: List<Float> = emptyList(),
+    lineEnds: List<Float> = emptyList(),
 ) {
+    private var lineEnds: List<Float> = lineEnds
+
+    /**
+     * Where each line's text ends, once the page is laid out (it often is only after reading
+     * starts). Only the line-end scaling changes; nothing counted so far is touched.
+     */
+    fun updateLineEnds(ends: List<Float>) {
+        lineEnds = ends
+    }
+
     data class Config(
         val smoothWindow: Int = 5,
         val sweepDrop: Float = 0.45f,
