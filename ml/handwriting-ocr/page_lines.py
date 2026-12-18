@@ -7,6 +7,12 @@ import numpy as np
 import cv2
 
 
+# Children space words widely (up to 4 letter heights on the "my weekend" page): blobs chain
+# across gaps of up to CHAIN_GAP letter heights, and line pieces at the same height join across
+# up to JOIN_GAP.
+CHAIN_GAP, JOIN_GAP = 3.5, 8.0
+
+
 def ink_mask(grey):
     g = cv2.GaussianBlur(grey, (3, 3), 0)
     t, b = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
@@ -15,6 +21,31 @@ def ink_mask(grey):
     for k in ((max(25, w // 12), 1), (1, max(25, h // 12))):
         lines = cv2.morphologyEx(b, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, k))
         b = cv2.subtract(b, lines)
+    # sloping rules that the straight opening above misses: long, nearly flat straight lines
+    segs = cv2.HoughLinesP(b, 1, np.pi / 360, threshold=max(40, w // 8), minLineLength=w // 4, maxLineGap=max(4, w // 150))
+    if segs is not None:
+        for x1, y1, x2, y2 in np.asarray(segs).reshape(-1, 4):
+            if abs(y2 - y1) <= 0.12 * abs(x2 - x1):
+                cv2.line(b, (int(x1), int(y1)), (int(x2), int(y2)), 0, 3)
+    # what is left of the rules after letters cut them: thin dashes along a row or column.
+    # A piece is dropped when it is much thinner than the letters and at least 3 times as long.
+    n, lab, st, _ = cv2.connectedComponentsWithStats(b, 8)
+    if n > 2:
+        hs = st[1:, 3]; big = hs[hs >= np.percentile(hs, 50)]
+        lh = float(np.median(big)) if len(big) else 10.0
+        thin = max(3, int(round(0.15 * lh)))
+        drop = np.zeros(n, bool)
+        for i in range(1, n):
+            x, y, w_, h_, a = st[i]
+            if (h_ <= thin and w_ >= 3 * h_) or (w_ <= thin and h_ >= 3 * w_ and h_ > 1.5 * lh):
+                drop[i] = True
+        # a margin rule broken by the letters: thin upright pieces stacked at one x
+        upr = [i for i in range(1, n) if not drop[i] and st[i][2] <= thin and st[i][3] >= 2 * st[i][2]]
+        for i in upr:
+            same = [j for j in upr if abs((st[j][0] + st[j][2] / 2) - (st[i][0] + st[i][2] / 2)) <= 3]
+            if len(same) >= 3:
+                drop[i] = True
+        b[drop[lab]] = 0
     return b
 
 
@@ -29,7 +60,8 @@ def find_lines(grey, min_area_frac=0.00002):
     lh = float(np.median(hs[hs > np.percentile(hs, 25)]))  # typical letter height
     # Chain blobs into lines: a blob joins its nearest neighbour to the left when that one is
     # close sideways and its middle is at about the same height (lines may slope gently).
-    big = [i for i in comps if st[i][3] >= 0.45 * lh or st[i][2] >= 0.45 * lh]
+    # long flat pieces (bits of a ruled line) are not letters: they are placed like dots
+    big = [i for i in comps if st[i][3] >= 0.45 * lh or (st[i][2] >= 0.45 * lh and st[i][3] >= 0.25 * lh)]
     small = [i for i in comps if i not in big]
     def mid(i):
         return st[i][1] + st[i][3] / 2 if st[i][3] < 1.8 * lh else st[i][1] + st[i][3] - 0.6 * lh
@@ -45,7 +77,7 @@ def find_lines(grey, min_area_frac=0.00002):
             if j == i:
                 continue
             right_j = st[j][0] + st[j][2]
-            if st[j][0] >= xi or xi - right_j > 2.2 * lh:
+            if st[j][0] >= xi or xi - right_j > CHAIN_GAP * lh:
                 continue
             dy = abs(mid(i) - mid(j))
             if dy > 0.55 * lh:
@@ -90,8 +122,10 @@ def find_lines(grey, min_area_frac=0.00002):
             for B in merged:
                 if A is B:
                     continue
-                ax1 = max(st[k][0] + st[k][2] for k in A); bx0 = min(st[k][0] for k in B)
-                if bx0 < ax1 - 1.2 * lh or bx0 - ax1 > 4 * lh:
+                # measured on letter-sized blobs only, so a stray dash doesn't block the join
+                ka = [k for k in A if st[k][3] >= 0.45 * lh] or A; kb = [k for k in B if st[k][3] >= 0.45 * lh] or B
+                ax1 = max(st[k][0] + st[k][2] for k in ka); bx0 = min(st[k][0] for k in kb)
+                if bx0 < ax1 - 1.2 * lh or bx0 - ax1 > JOIN_GAP * lh:
                     continue
                 ra = max((k for k in A if st[k][3] >= 0.45 * lh), key=lambda k: st[k][0] + st[k][2], default=None)
                 lb = min((k for k in B if st[k][3] >= 0.45 * lh), key=lambda k: st[k][0], default=None)

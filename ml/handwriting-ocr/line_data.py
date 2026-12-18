@@ -13,7 +13,12 @@ import numpy as np
 import cv2
 from hwocr_common import INDEX, ENGLISH, emnist_holdout_mask
 
-CHARSET = list("abcdefghijklmnopqrstuvwxyz0123456789.,!?'- ")
+MIRROR = "*"  # written right after a letter whose shape is mirrored (backwards e, s, z ...)
+CHARSET = list("abcdefghijklmnopqrstuvwxyz0123456789.,!?'- ") + [MIRROR]
+# letters whose mirror image is still a letter or looks the same are never marked
+# (b/d, p/q are read as the other letter; o, x, v ... look the same)
+MIRRORABLE = set("cefgjkrsz")
+MIRROR_P = 0.12  # share of mirrorable letters flipped in the child-style lines
 CH2I = {c: i + 1 for i, c in enumerate(CHARSET)}  # 0 = CTC blank
 
 WORDS = ("the a and is i to it was my he she we you they in on at for of with have has had be been are "
@@ -88,7 +93,7 @@ def paper(h, w, rng):
 def child_line(pool, rng, H=64):
     n = int(rng.integers(2, 6))
     words = [misspell(WORDS[rng.integers(len(WORDS))], rng) for _ in range(n)]
-    text = " ".join(words)
+    out_text = []
     x = 8; pieces = []
     letter_h = rng.uniform(22, 34)
     for wi, w in enumerate(words):
@@ -98,6 +103,10 @@ def child_line(pool, rng, H=64):
                 continue
             ys, xs = np.nonzero(im > 40)
             im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            flip = c in MIRRORABLE and rng.random() < MIRROR_P
+            if flip:
+                im = np.ascontiguousarray(im[:, ::-1])
+            out_text.append(c + (MIRROR if flip else ""))
             tall = c in "bdfhklt" or rng.random() < 0.15  # capitals and tall letters sometimes
             desc = c in "gjpqy"
             h = letter_h * (rng.uniform(1.2, 1.6) if tall else rng.uniform(0.75, 1.05)) * rng.uniform(0.85, 1.2)
@@ -108,6 +117,9 @@ def child_line(pool, rng, H=64):
             pieces.append((im, x, top))
             x += w_ + int(rng.uniform(-4, 6))  # touching and overlapping letters
         x += int(letter_h * rng.uniform(0.5, 1.4))
+        if wi < len(words) - 1:
+            out_text.append(" ")
+    text = "".join(out_text)
     W = x + 8
     ink = np.zeros((H + 24, W + 16), np.uint8)
     for im, px, top in pieces:
@@ -129,7 +141,7 @@ def child_line(pool, rng, H=64):
 
 
 def clean_text(t):
-    t = t.lower().replace("|", " ")
+    t = t.lower().replace("|", " ").replace(MIRROR, " ")
     t = re.sub(r"\s+", " ", "".join(c if c in CH2I else " " for c in t)).strip()
     return t
 

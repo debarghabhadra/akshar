@@ -16,7 +16,8 @@ def main():
     bench, lines_model = sys.argv[1:3]
     letter_model = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].endswith(".json") else None
     out = sys.argv[-1] if sys.argv[-1].endswith(".json") else None
-    r = CtcPageReader(lines_model, letter_model)
+    r = CtcPageReader(lines_model, letter_model, ppocr_dir=os.environ.get("PPOCR"))
+    dev = os.environ.get("DEV") == "1"  # score the tuning half instead
     items = [it for it in json.load(open(os.path.join(bench, "bench.json"))) if it["script"] == "en"]
     rows = []
     for it in items:
@@ -36,7 +37,7 @@ def main():
                      "hidden": it["error"] not in ("none", "mirror") and lit == it["meant"],
                      "found": bool(kinds & EXPECT.get(it["error"], set())), "any": bool(f),
                      "sure": reading["sure"], "ms": ms})
-    R = [x for x in rows if int(x["file"][3:7]) >= HALF]
+    R = [x for x in rows if (int(x["file"][3:7]) < HALF) == dev]
     err = [x for x in R if x["error"] != "none"]; clean = [x for x in R if x["error"] == "none"]
     S = [x for x in R if x["sure"]]
     d = {"n": len(R), "word_acc": np.mean([x["word_ok"] for x in R]), "cer": np.mean([x["cer"] for x in R]),

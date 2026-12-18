@@ -10,21 +10,94 @@ import numpy as np
 import cv2
 from page_lines import find_lines
 from line_model import LineReader
+from line_data import MIRROR
 
 GAP_KEEP = 0.4  # see _fix_spaces
-SURE_P = 0.9  # every letter of a word at least this confident -> "sure" (tuned on the bench dev half)
+SURE_P = 0.9  # every letter of a word at least this confident -> "sure"
+MIRROR_MIN = 0.5  # mirror mark confidence needed to report a backwards letter
+
+
+# Tuned on 250 lines from IAM's validation writers (not on any child's page): CER 6.7% -> 5.7%.
+SUB_MARGIN, DROP_BELOW, INSERT_ABOVE = 0.0, 0.3, 0.97
+
+
+def combine(ours, paddle):
+    """Letter by letter vote between our line reader and PP-OCRv5 on the same line: where they
+    differ, keep the more confident letter; drop our unsure extra letters; add PP-OCRv5's letter
+    only when it is very sure. Neither reader uses a dictionary, so no spelling gets corrected."""
+    from hwocr import align
+    oc = [c for c, _, _ in ours]; pc = [c for c, _, _ in paddle]
+    out = []
+    for op in align(oc, pc):
+        k, i, j = op[0], op[3], op[4]
+        if k == "same":
+            out.append(ours[i])
+        elif k == "sub":
+            out.append(paddle[j] if paddle[j][1] > ours[i][1] + SUB_MARGIN else ours[i])
+        elif k == "swap":
+            out += ours[i:i + 2]
+        elif k == "miss":
+            if ours[i][1] >= DROP_BELOW or ours[i][0] == "*":
+                out.append(ours[i])
+        elif paddle[j][1] >= INSERT_ABOVE:
+            out.append(paddle[j])
+    return out
+
+
+RUN_MIN_ZIPF = 3.5  # a piece of 4+ letters must be at least this common (wordfreq Zipf scale)
+RUN_SHORT = {"a", "i"}  # two-letter pieces ("be us") split misspellings apart too easily
+RUN_SPLIT_COST = 3.0
+
+
+def split_run_together(letters):
+    """Children often write words with no space between them ("thecatinthehat"). When a word read
+    is not itself a common word but splits completely into common words, split it. A misspelt
+    word ("dislecsey") doesn't split into common words, so it stays whole."""
+    from wordfreq import zipf_frequency
+    w = "".join(l["letter"] for l in letters)
+    if len(w) < 4 or not w.isalpha() or zipf_frequency(w, "en") >= RUN_MIN_ZIPF:
+        return [letters]
+    n = len(w)
+    best = [None] * (n + 1); best[0] = (0.0, [])
+    for i in range(1, n + 1):
+        for j in range(max(0, i - 12), i):
+            if best[j] is None:
+                continue
+            piece = w[j:i]
+            if len(piece) <= 2 and piece not in RUN_SHORT:
+                continue
+            z = zipf_frequency(piece, "en")
+            if z < (4.0 if len(piece) == 3 else RUN_MIN_ZIPF):
+                continue
+            sc = best[j][0] + z - RUN_SPLIT_COST  # each extra word costs: prefer fewer, longer words
+            if best[i] is None or sc > best[i][0]:
+                best[i] = (sc, best[j][1] + [(j, i)])
+    if best[n] is None or len(best[n][1]) < 2:
+        return [letters]
+    return [letters[a:b] for a, b in best[n][1]]
 
 
 class CtcPageReader:
-    def __init__(self, lines_model, letter_model=None):
+    def __init__(self, lines_model, letter_model=None, tta=True, ppocr_dir=None):
         self.lr = LineReader(lines_model)
+        self.tta = tta
+        self.paddle = None
+        if ppocr_dir:  # a second opinion on each line (see combine)
+            import os
+            from hwocr import PaddleReader
+            self.paddle = PaddleReader(os.path.join(ppocr_dir, "en_PP-OCRv5_mobile_rec_infer.onnx"),
+                                       os.path.join(ppocr_dir, "ppocrv5_en_dict.txt"))
         self.letters = None
         if letter_model:  # optional: our letter model looks for mirror-image letters
             from hwocr import LetterModel
             self.letters = LetterModel(letter_model)
 
     def read_line(self, img, box=(0, 0, 0, 0), letter_h=None):
-        text, chars = self.lr.read(img)
+        text, chars = self.lr.read(img, tta=self.tta)
+        if self.paddle is not None:
+            from line_data import CH2I
+            _, _, pch = self.paddle.read_positions(img)
+            chars = combine(chars, [(c.lower(), p, x) for c, p, x in pch if c.lower() in CH2I])
         words, cur = [], []
         for c, p, x in chars + [(" ", 1.0, None)]:
             if c == " ":
@@ -38,25 +111,37 @@ class CtcPageReader:
         words = self._fix_spaces(img, words, lh)
         out = []
         for wc in words:
-            xs = [x for _, _, x in wc]
-            x0 = max(0, int(min(xs) - 0.5 * lh)); x1 = min(img.shape[1], int(max(xs) + 0.5 * lh))
-            letters = [{"letter": c, "p": round(float(p), 3), "reversed": 0.0, "form": "normal",
-                        "box": (int(x - 0.3 * lh), 0, int(x + 0.3 * lh), h)} for c, p, x in wc]
-            if self.letters is not None:
-                self._mirror(img, letters, x0, x1)
-            lit = "".join(l["letter"] for l in letters)
-            conf = float(min(l["p"] for l in letters))
-            out.append({"literal": lit, "letters": letters, "conf": round(conf, 3),
-                        "sure": conf >= SURE_P,
-                        "box": (box[0] + x0, box[1], box[0] + x1, box[1] + h)})
+            letters = []
+            for c, p, x in wc:
+                if c == MIRROR:  # the line reader saw the letter before it written backwards
+                    if letters:
+                        if p >= MIRROR_MIN:
+                            letters[-1]["reversed"] = 1.0
+                            letters[-1]["form"] = "reversed"
+                    continue
+                letters.append({"letter": c, "p": round(float(p), 3), "reversed": 0.0, "form": "normal",
+                                "box": (int(x - 0.3 * lh), 0, int(x + 0.3 * lh), h)})
+            if not letters:
+                continue
+            for part in split_run_together(letters):
+                out.append(self._word(img, part, box, h, lh))
         return out
+
+    def _word(self, img, letters, box, h, lh):
+        xs = [(l["box"][0] + l["box"][2]) / 2 for l in letters]
+        x0 = max(0, int(min(xs) - 0.5 * lh)); x1 = min(img.shape[1], int(max(xs) + 0.5 * lh))
+        if self.letters is not None and not any(l["reversed"] for l in letters):
+            self._mirror(img, letters, x0, x1)
+        conf = float(min(l["p"] for l in letters))
+        return {"literal": "".join(l["letter"] for l in letters), "letters": letters, "conf": round(conf, 3),
+                "sure": conf >= SURE_P, "box": (box[0] + x0, box[1], box[0] + x1, box[1] + h)}
 
     def _fix_spaces(self, img, words, lh):
         """Children space letters unevenly. A space the line reader wrote is kept only when the
         paper between the two words is really empty for at least GAP_KEEP letter heights; the
         synthetic child lines it was trained on put 0.5 to 1.4 letter heights between words and
         under 0.2 between letters, so 0.4 sits between the two."""
-        words = [w for w in words if any(c.isalnum() for c, _, _ in w)]
+        words = [w for w in words if any(c.isalnum() for c, _, _ in w)]  # drop lone marks
         if len(words) < 2:
             return words
         _, b = cv2.threshold(cv2.GaussianBlur(img, (3, 3), 0), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)

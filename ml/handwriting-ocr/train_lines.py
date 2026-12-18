@@ -75,6 +75,15 @@ def main():
             (iam_va if lid in test_ids else iam_tr).append((img, t))
         print("IAM", len(iam_tr), "train", len(iam_va), "held out", flush=True)
     model = tf.keras.models.load_model(a.resume, compile=False) if a.resume else build()
+    if model.output_shape[-1] < len(CHARSET) + 1:  # new symbols (the mirror mark): grow the last layer
+        old = model; model = build()
+        for lo, ln in zip(old.layers[:-1], model.layers[:-1]):
+            ln.set_weights(lo.get_weights())
+        W, b = old.layers[-1].get_weights()
+        W2, b2 = model.layers[-1].get_weights()
+        W2[:, :W.shape[1]] = W; b2[:b.shape[0]] = b; b2[b.shape[0]:] = b[1:].min()
+        model.layers[-1].set_weights([W2, b2])
+        print("grew output", W.shape[1], "->", W2.shape[1], flush=True)
     opt = tf.keras.optimizers.Adam(1e-3)
 
     @tf.function(reduce_retracing=True)
