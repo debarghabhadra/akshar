@@ -63,6 +63,25 @@ class PaddleReader:
         if len(lines) + 2 > n_out and lines and lines[0] == "":
             lines = lines[1:]  # some copies of the dict start with an empty line
         self.chars = ["<blank>"] + lines + [" "]
+        # The phone runs the same model converted to TFLite (onnx2tf), on line widths rounded to 8.
+        self.tfl = None
+        if os.environ.get("PPOCR_TFLITE"):
+            from ai_edge_litert.interpreter import Interpreter, OpResolverType
+            self.tfl = Interpreter(os.environ["PPOCR_TFLITE"], experimental_op_resolver_type=OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES)
+        self.round8 = self.tfl is not None or os.environ.get("PP_ROUND8") == "1"
+
+    def width(self, h, w):
+        nw = max(16, int(round(w * 48 / h)))
+        return max(16, int(round(nw / 8)) * 8) if self.round8 else nw
+
+    def run(self, x):
+        """x: (1,3,48,W) float32 normalised -> (T, classes) probabilities."""
+        if self.tfl is None:
+            return self.s.run(None, {self.s.get_inputs()[0].name: x})[0][0]
+        d = self.tfl.get_input_details()[0]
+        self.tfl.resize_tensor_input(d["index"], [1, 48, x.shape[3], 3]); self.tfl.allocate_tensors()
+        self.tfl.set_tensor(d["index"], np.ascontiguousarray(x.transpose(0, 2, 3, 1))); self.tfl.invoke()
+        return self.tfl.get_tensor(self.tfl.get_output_details()[0]["index"])[0]
 
     def read(self, img):
         """img: grey uint8, dark ink on light. Returns (text, mean confidence)."""
@@ -72,12 +91,12 @@ class PaddleReader:
     def read_positions(self, img):
         """Like read, plus one (char, prob, x centre in img pixels) per character read."""
         h, w = img.shape
-        nw = max(16, int(round(w * 48 / h)))
+        nw = self.width(h, w)
         im = cv2.resize(img, (nw, 48))
         im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR).astype(np.float32) / 255.0
         im = (im - 0.5) / 0.5
         x = im.transpose(2, 0, 1)[None]
-        p = self.s.run(None, {self.s.get_inputs()[0].name: x})[0][0]
+        p = self.run(x)
         idx = p.argmax(1); conf = p.max(1)
         out, cs, xs, prev = [], [], [], 0
         step = w / len(idx)
