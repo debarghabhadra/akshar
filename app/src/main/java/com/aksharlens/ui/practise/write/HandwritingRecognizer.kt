@@ -53,6 +53,10 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         val lengthWeight: Float = 0.06f, // a scribble has far more ink than any letter
         val personalBonus: Float = 0.9f, // the child's own letters count a little more
         val benefitOfDoubt: Float = 1.08f, // the expected letter wins when within 8 % of the best
+        val strongMargin: Float = 0.4f, // a non-look-alike letter must be this much closer to count
+        // The meant letter wins a near tie only when it is itself a good match. Above this a near
+        // tie is "not sure", so a wavy line or zigzag no longer passes as the meant letter.
+        val doubtMax: Float = 0.10f,
     )
 
     var config = Config()
@@ -67,8 +71,9 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
 
     /**
      * Reads one box. [candidates] limits the choice (null = every template). [expected] is the
-     * letter the child meant: it wins a near tie (not sure), so a fair try is not counted as a swap;
-     * another letter is reported only when it is clearly closer.
+     * letter the child meant: it wins a near tie when it is itself a good match ([Config.doubtMax]),
+     * so a fair try is not counted as a swap; another letter is reported only when it is clearly
+     * closer. A near tie with a poor match is not sure, so gibberish is not given the benefit.
      */
     fun recognise(strokes: List<List<Pt>>, candidates: Collection<String>? = null, expected: String? = null): Result {
         if (strokes.sumOf { it.size } < 2) return Result(null, null, 1f, 1f, false)
@@ -80,12 +85,20 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         val e = expected?.let { x -> scored.firstOrNull { it.first == x } }
         if (e != null && best.first != expected) {
             // Something else looks closer. Only say so when it is clearly closer than the letter
-            // the child meant; a near tie goes to the meant letter (but is not learned from).
+            // the child meant; a near tie goes to the meant letter when it is a good match (but is
+            // not learned from).
+            val margin = (e.second - best.second) / e.second.coerceAtLeast(1e-4f)
+            // Children's handwriting often looks a bit like some other letter. That only counts
+            // when it is a classic swap (b/d, p/q, …), when the meant letter isn't close at all,
+            // or when the other letter is far closer; otherwise the meant letter is read.
+            // Hindi keeps the plain rule: a left-out or different matra must still show.
+            val swap = com.aksharlens.data.progress.Lookalikes.map[expected] == best.first || expected.any { it in 'ऀ'..'ॿ' }
             val clearlyOther = best.second <= config.maxScore &&
-                (e.second - best.second) / e.second.coerceAtLeast(1e-4f) >= config.minMargin &&
-                e.second > best.second * config.benefitOfDoubt
+                margin >= config.minMargin &&
+                e.second > best.second * config.benefitOfDoubt &&
+                (swap || e.second > config.maxScore || margin >= config.strongMargin)
             return if (clearlyOther) Result(best.first, e.first, best.second, e.second, sure = true)
-            else Result(e.first, best.first, e.second, best.second, sure = e.second <= config.maxScore, clear = false)
+            else Result(e.first, best.first, e.second, best.second, sure = e.second <= config.doubtMax, clear = false)
         }
         val second = scored.getOrNull(1)
         val margin = if (second == null) 1f else (second.second - best.second) / second.second.coerceAtLeast(1e-4f)
