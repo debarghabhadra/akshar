@@ -295,20 +295,19 @@ private fun BoxScope.GuideCard(
                 modifier = Modifier.semantics { contentDescription = "Step ${step + 1} of $count" },
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap), verticalAlignment = Alignment.CenterVertically) {
-            AksharButton("Skip", onSkip, Modifier.weight(1f), ButtonStyle.Outlined)
-            if (onBack != null) AksharButton("Back", onBack, Modifier.weight(1f), ButtonStyle.Outlined)
-            AksharButton(
-                when {
-                    !last -> "Next"
-                    feature == GuideFeature.LIVE_LENS -> "Try my book"
-                    else -> "Got it"
-                },
-                onNext,
-                Modifier.weight(1f),
-                ButtonStyle.Teal,
-            )
-        }
+        // One button under the other, full width, the main one first.
+        AksharButton(
+            when {
+                !last -> "Next"
+                feature == GuideFeature.LIVE_LENS -> "Try my book"
+                else -> "Got it"
+            },
+            onNext,
+            Modifier.fillMaxWidth(),
+            ButtonStyle.Teal,
+        )
+        if (onBack != null) AksharButton("Back", onBack, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+        AksharButton("Skip", onSkip, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
     }
 }
 
