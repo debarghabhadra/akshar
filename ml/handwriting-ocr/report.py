@@ -86,7 +86,7 @@ ul{{margin:6px 0 0 18px;padding:0}} .tip{{color:{MUTED}}} .right{{color:{SAGE}}}
 </style></head><body>
 <h1>{html.escape(title)}</h1>
 <p class="note">For grown-ups. This shows patterns in one page of writing to help choose what to practise. <b>This is not a diagnosis.</b> Ollie reads handwriting letter by letter and can misread messy letters, so please check each one.</p>
-<div class="card"><b>What came up most</b><ul>{summary or '<li>Everything was written just as meant.</li>'}</ul></div>
+<div class="card"><b>What came up most</b><ul>{summary or ('<li>Ollie couldn\'t read this page clearly enough to be sure. Please check the words below.</li>' if maybe else '<li>Everything was written just as meant.</li>')}</ul></div>
 {f'<div class="card right"><b>Written just right:</b> {html.escape(", ".join(right))}</div>' if right else ''}
 {f'<div class="card"><b>Please check these words</b> <span class="note">Ollie wasn\'t sure how to read them. Look at the writing and fix anything Ollie got wrong.</span>{"".join(maybe)}</div>' if maybe else ''}
 <div class="card"><b>Word by word</b> <span class="key"><span style="background:{CORAL}"></span>where it differed<span style="background:{SAGE}"></span>as meant</span>{''.join(rows) or '<p>Nothing to show.</p>'}</div>
