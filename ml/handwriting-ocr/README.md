@@ -145,6 +145,76 @@ What this shows:
   fine-tune PP-OCRv5's recogniser on them; collect 30–50 consented pages. Until then every word
   must go through the grown-up check, as the app does today.
 
+## Update 18 Dec (later): English line reader trained on real handwriting, and a meant-word guesser
+
+English only, as asked. Three new pieces, all offline:
+
+1. **Line finder** (`page_lines.py`). Groups ink into lines by chaining blobs left to right and
+   cuts each line out with only its own ink, so crowded lines that interleave stay apart.
+2. **Line reader** (`line_model.py`, `train_lines.py`, `model/lines.tflite`, 1.4 MB, about 13 ms
+   a word on a laptop CPU). A CRNN (CNN + 2 BiLSTM + CTC) that reads a whole line, so it never
+   has to cut joined letters apart. Lowercase letters, digits and `.,!?'-`. Trained on:
+   - IAM handwriting lines (U. Bern, 3.0 on Zenodo, CC BY-NC 4.0): 6,161 lines from the official
+     writer-independent training set. The test set writers are kept apart for scoring.
+   - Child-style lines made fresh every epoch from EMNIST training letters: uneven size and
+     baseline, touching letters, lean, thin pencil, ruled paper, and typical misspellings.
+   Its words come from the spaces it reads, kept only where the paper between them is really
+   empty (`page_ctc.py`). It never corrects spelling: there is no dictionary inside it.
+3. **Meant-word guesser** (`spell_guess.py`, `train_spell.py`, `model/spell_costs.json`). For free
+   writing, where the app doesn't know what the child meant. A noisy-channel speller: a 50,000
+   word frequency list (wordfreq) plus edit costs learnt from about 30,000 real misspellings in
+   the Birkbeck spelling error corpora (R. Mitton), including the Holbrook corpus of
+   schoolchildren's free writing. It runs after the reader, never inside it, and the report shows
+   it as "Maybe meant: *great*, or grant / grade", never as fact. `free_report.py` makes the parent
+   report for a photo of free writing.
+
+### Results
+
+Line reader on unseen IAM writers: 10.3% character error. On held-out child-style lines: 3.2%.
+
+**rae's real page** (9 lines, 41 words; the transcription is in the project files, not in the repo):
+
+| Reader | Lines found | Word boxes | Words read exactly | Character error |
+|---|---|---|---|---|
+| **New line reader (`lines.tflite`)** | **9 of 9** | **41 for 41** | **26.8%** | 34.9% |
+| PP-OCRv5 alone, whole lines | 9 (with the new finder) | — | 26.8% | **34.2%** |
+| Old Akshar reader | 10 for 9 | 38 for 41 | 17.1% | 41.1% |
+
+Flags: 21 of 24 misspelt words flagged, 10 of 16 right words flagged anyway (misreadings).
+`results_real_page1_lines.json` has the details. One page is a small sample: one word is 2.4 points.
+
+**Dyslexic-style test words** (held-back half, 200 English words; letters never seen in training):
+
+| Reader | Words read exactly | Char error | Mistakes found | False alarms | Sure words |
+|---|---|---|---|---|---|
+| **New line reader** | **69.5%** | **10.6%** | **88%** | 20% | 51% of words: 98% found, 6% false alarms |
+| Akshar (v3) | 63% | 15% | 84% | 20% | 30–35% |
+| PP-OCRv5 | 61% | 15.8% | 77% | 29% | — |
+
+The line reader does not yet catch a single mirrored letter inside a word (0 of 8 "mirror" words):
+the mirror check needs our letter splitter to agree on the letter count, which it rarely does.
+Swapped letters inside words (b/d, p/q) are caught 97% of the time, because they change the letters.
+
+**Meant-word guesser**, scored on Holbrook children's mistakes whose meant words were never used in
+training (442 mistakes):
+
+| | First guess right | Meant word in top 3 | Right words left alone |
+|---|---|---|---|
+| **Trained** | **36%** | **60%** | **100%** |
+| Same guesser, untrained (all edits cost the same) | 28% | 49% | — |
+
+On rae's page, from the true letters: 12 of 24 misspelt words guessed right first time, 16 in the
+top 3, and 14 of 15 right words left alone (it changed the name "Oakhill" to "oakville"). End to end
+from the photo (reader, then guesser): 11 of 39 words get the right meant word, 15 in the top 3.
+Real-word slips ("bin" for "been", "sad" kept) need the words around them, which it doesn't use yet.
+
+### What this means
+
+Parsing is now right on this page (every line and the right number of words). Reading the letters
+is the limit: about a third of letters on a real child's page are still misread, so most words go to
+"Please check these words". Next: real children's lines to train on (consented pages, 30–50),
+fine-tuning on them, and the words around each word for the guesser.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
@@ -199,6 +269,10 @@ Devanagari Handwritten Character Dataset (`Train/`, `Test/`). `TRACE_JSON_DIR` i
 - EMNIST: Cohen et al. 2017, from NIST Special Database 19 (public domain US government data).
 - DHCD: Acharya, Pant and Gyawali 2015, UCI, CC BY 4.0.
 - PaddleOCR PP-OCRv5: Apache 2.0.
+- IAM Handwriting Database 3.0 (Marti and Bunke, U. Bern), CC BY-NC 4.0: the line reader's weights
+  are derived from it, so they are for non-commercial use unless retrained without IAM.
+- Birkbeck spelling error corpora (R. Mitton), free for research; wordfreq (Apache 2.0 code,
+  CC BY-SA 4.0 data) for the word list.
 - Our letter model's weights are derived from the above.
 
 ## Next steps
