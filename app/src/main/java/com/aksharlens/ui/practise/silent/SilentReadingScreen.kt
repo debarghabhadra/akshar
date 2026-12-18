@@ -1,16 +1,20 @@
 package com.aksharlens.ui.practise.silent
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
@@ -27,16 +31,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -105,27 +106,41 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
 
     var phase by remember { mutableStateOf(Phase.INTRO) }
     var hindi by remember { mutableStateOf(true) }
-    var passageIdx by remember { mutableIntStateOf(0) }
+    // The child never picks a passage: a new one comes up at random each time (PassageRotation).
+    val rotationPrefs = remember { context.getSharedPreferences("silent_reading", android.content.Context.MODE_PRIVATE) }
+    fun pickPassage(hi: Boolean): Int {
+        val key = if (hi) "recent_hi" else "recent_en"
+        val count = (if (hi) HINDI_PASSAGES else ENGLISH_PASSAGES).size
+        val recent = PassageRotation.decode(rotationPrefs.getString(key, null))
+        val next = PassageRotation.next(count, recent)
+        rotationPrefs.edit().putString(key, PassageRotation.encode(PassageRotation.remember(recent, next, count))).apply()
+        return next
+    }
+    var passageIdx by remember { mutableIntStateOf(pickPassage(true)) }
     var tries by remember { mutableIntStateOf(0) }
     var look by remember { mutableIntStateOf(0) }
     var lookStart by remember { mutableStateOf(0L) }
     val looks = remember { mutableMapOf<GazeCalibration.Target, MutableList<MutableList<GazeSample>>>() }
     var currentLine by remember { mutableIntStateOf(0) }
     var analyzer by remember { mutableStateOf<GazeSweepAnalyzer?>(null) }
+    var cal by remember { mutableStateOf<GazeCalibration?>(null) }
     var rhythm by remember { mutableStateOf<ReadingRhythm?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableIntStateOf(0) }
+    val pageResults = remember { mutableListOf<ReadingRhythm>() }
+    var geom by remember { mutableStateOf<StageGeom?>(null) }
     val passages = if (hindi) HINDI_PASSAGES else ENGLISH_PASSAGES
     val passage = passages[passageIdx.coerceIn(0, passages.size - 1)]
-    val lines = passage.lines
-    // How the passage is laid out on the calibration card (same layout as the reading card),
-    // measured during calibration: each line's text layout and where it sits, and where Ollie's
-    // left and right spots are. The eye tracker follows the rows on screen (a long line can wrap).
-    val lineLayouts = remember(passage) { HashMap<Int, TextLayoutResult>() }
-    val lineOrigins = remember(passage) { HashMap<Int, Offset>() }
-    var calBox by remember(passage) { mutableStateOf<Pair<Float, Float>?>(null) }
-    val ollieHalfPx = with(LocalDensity.current) { 24.dp.toPx() }
-    var rowLine by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var expectedLines by remember { mutableIntStateOf(0) }
+    val pages = passage.paragraphs
+    val expectedLines = passage.lines.size
+
+    /** A fresh eye tracker for one page: its lines sit in the card's fixed rows, as calibrated. */
+    fun analyzerFor(p: Int, c: GazeCalibration): GazeSweepAnalyzer {
+        val lines = pages[p]
+        val g = geom
+        val ends = if (g == null) emptyList() else lines.indices.map { g.lineEnd(p, it) }
+        return GazeSweepAnalyzer(c, lineTexts = lines, lineY = lines.indices.map { it / (SILENT_ROWS - 1f) }, lineEnds = ends)
+    }
 
     LaunchedEffect(tracker) {
         tracker.samples.collect { s ->
@@ -145,7 +160,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             }
         }
     }
-    // Calibration: Ollie visits five spots on the passage card, twice. No countdown is shown.
+    // Calibration: Ollie visits five spots on the reading card, twice. No countdown is shown.
+    // The card stays exactly where it is for both rounds and for reading (fixed rows, fixed size),
+    // so what was calibrated is where the text will be.
     LaunchedEffect(phase, look) {
         if (phase != Phase.LOOK) return@LaunchedEffect
         lookStart = android.os.SystemClock.uptimeMillis()
@@ -156,9 +173,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         }
         val fit = GazeCalibration.fromFive(looks)
         tries++
-        DevLog.i("ui", "silent reading: calibration quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} good=${fit.good}")
+        DevLog.i("ui", "silent reading: calibration quality=${fit.cal?.quality?.let { "%.2f".format(it) }} lines=${fit.cal?.hasLines} noise=${fit.cal?.noise?.let { "%.3f".format(it) }} good=${fit.good}")
         if (!fit.good && tries < 2) {
-            // Quality check: a gentle redo, never "wrong".
+            // Quality check: a gentle redo, never "wrong". The message sits in its own row.
             note = "Let's look at Ollie once more together."
             looks.clear()
             look = 0
@@ -167,16 +184,13 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             note = null
             // Without a usable calibration the child still reads; no words are estimated then,
             // and the summary says the eyes weren't clear if the face was hard to see.
-            val cal = fit.cal ?: GazeCalibration(0f, 1f, quality = 0f)
-            val rows = calBox?.let { (l, r) -> passageRows(lines, lineLayouts, lineOrigins)?.let { trackRows(it, l + ollieHalfPx, r - ollieHalfPx) } }
-            analyzer = if (rows != null) {
-                GazeSweepAnalyzer(cal, lineTexts = rows.texts, lineY = rows.lineY, lineEnds = rows.lineEnds)
-            } else {
-                GazeSweepAnalyzer(cal, lineTexts = lines)
-            }
-            rowLine = rows?.rowLine ?: emptyList()
-            expectedLines = rows?.texts?.size ?: lines.size
-            DevLog.i("ui", "silent reading: tracking ${expectedLines} rows for ${lines.size} lines")
+            val c = fit.cal ?: GazeCalibration(0f, 1f, quality = 0f)
+            cal = c
+            page = 0
+            pageResults.clear()
+            val a = analyzerFor(0, c)
+            analyzer = a
+            DevLog.i("ui", "silent reading: ${pages.size} pages, $expectedLines lines, look-back size ${"%.2f".format(a.lookBackDrop)}")
             currentLine = 0
             phase = Phase.READING
         }
@@ -187,31 +201,75 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         return
     }
 
+    if (phase == Phase.LOOK || phase == Phase.READING) {
+        AksharScreen {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+                TopBar("Silent Reading Check", onBack)
+                // One fixed row for every message, so the card below never moves.
+                Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+                    val text = when (status) {
+                        GazeStatus.NO_FACE -> "Hold the phone a little further away so I can see your eyes."
+                        GazeStatus.UNAVAILABLE -> "The front camera isn't free right now. You can still read with me!"
+                        else -> note ?: if (phase == Phase.LOOK) "Look at Ollie" else null
+                    }
+                    if (text != null) {
+                        Text(text, style = AksharType.TitleSm, color = AksharColors.TextPrimary, textAlign = TextAlign.Center, maxLines = 2)
+                    } else {
+                        PageDots(pages.size, page)
+                    }
+                }
+                ReadingStage(
+                    allLines = passage.lines,
+                    pageIndex = page,
+                    lines = if (phase == Phase.READING) pages[page] else emptyList(),
+                    highlight = if (phase == Phase.READING) currentLine else -1,
+                    ollieAt = if (phase == Phase.LOOK) LOOKS[look.coerceAtMost(LOOKS.size - 1)] else null,
+                    onGeometry = { geom = it },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                // The same height in both phases, so the card is the same size when reading starts.
+                Box(Modifier.fillMaxWidth().height(64.dp).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    if (phase == Phase.READING) {
+                        val last = page >= pages.size - 1
+                        AksharButton(if (last) "I've finished" else "Next page", {
+                            analyzer?.result()?.let { pageResults += it }
+                            if (!last) {
+                                page++
+                                analyzer = cal?.let { analyzerFor(page, it) }
+                                currentLine = 0
+                            } else {
+                                val r = ReadingRhythm.combine(pageResults)
+                                rhythm = r
+                                DevLog.i("ui", "silent reading: pages=${pageResults.size} lines=${r.linesFollowed} reReads=${r.reReads} pauses=${r.longPauses} tracked=${"%.2f".format(r.trackedFraction)}")
+                                val m = com.aksharlens.data.progress.SkillMemory.get(context)
+                                com.aksharlens.data.progress.Signals.silentReading(
+                                    if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
+                                    expectedLines, r.linesFollowed, r.reReads, r.longPauses, r.enoughData,
+                                    paragraphs = pages.size,
+                                ).let { m.recordAll(it) }
+                                phase = Phase.DONE
+                            }
+                        }, Modifier.fillMaxWidth(), if (last) ButtonStyle.Teal else ButtonStyle.Amber,
+                            if (last) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.ArrowForward)
+                    }
+                }
+            }
+        }
+        return
+    }
+
     AksharScreen {
-        // Buttons pinned at the bottom; only the reading lines scroll if they are long.
+        // Buttons pinned at the bottom.
         PinnedActionsColumn(
             top = { TopBar("Silent Reading Check", onBack) },
             actions = {
                 when (phase) {
                     Phase.INTRO -> AksharButton("Let's start", {
-                        looks.clear(); look = 0; tries = 0
+                        looks.clear(); look = 0; tries = 0; note = null
                         phase = Phase.LOOK
                     }, Modifier.fillMaxWidth(), ButtonStyle.Teal, icon = Icons.Filled.Visibility)
-                    Phase.READING -> AksharButton("I've finished", {
-                        rhythm = analyzer?.result()
-                        rhythm?.let {
-                            DevLog.i("ui", "silent reading: lines=${it.linesFollowed} reReads=${it.reReads} pauses=${it.longPauses} tracked=${"%.2f".format(it.trackedFraction)}")
-                            val m = com.aksharlens.data.progress.SkillMemory.get(context)
-                            com.aksharlens.data.progress.Signals.silentReading(
-                                if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
-                                expectedLines, it.linesFollowed, it.reReads, it.longPauses, it.enoughData,
-                                paragraphs = passage.paragraphs.size,
-                            ).let { m.recordAll(it) }
-                        }
-                        phase = Phase.DONE
-                    }, Modifier.fillMaxWidth())
                     Phase.DONE -> {
-                        AksharButton("Read again", { phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("Read again", { passageIdx = pickPassage(hindi); phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                         AksharButton("For grown-ups", { phase = Phase.GATE }, Modifier.fillMaxWidth(), ButtonStyle.OutlinedAmber, icon = Icons.Filled.Lock)
                     }
                     Phase.SUMMARY -> AksharButton("Done", { phase = Phase.DONE }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
@@ -226,83 +284,116 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                 GazeStatus.UNAVAILABLE -> OllieSays("The front camera isn't free right now. You can still read with me!", ollieSize = 40.dp)
                 GazeStatus.STARTING -> Unit
             }
-            note?.let { OllieSays(it, ollieSize = 40.dp) }
-
             when (phase) {
                 Phase.INTRO -> {
                     OllieSays("Read these lines with your eyes, quietly. No need to speak!")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("हिंदी", hindi, { hindi = true })
-                        ChoiceChip("English", !hindi, { hindi = false })
+                        ChoiceChip("हिंदी", hindi, { if (!hindi) { hindi = true; passageIdx = pickPassage(true) } })
+                        ChoiceChip("English", !hindi, { if (hindi) { hindi = false; passageIdx = pickPassage(false) } })
                     }
-                    PassageChoice(passages, passageIdx) { passageIdx = it }
                     Text(
                         "Hold the phone at arm's length, in good light. First, look at Ollie when he moves.",
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
                     )
                 }
-                Phase.LOOK -> {
-                    // Ollie sits where the text will be: line ends, middle, top line, bottom line.
-                    // The card holds the passage, unseen, so it has the reading card's exact size
-                    // and place; the title goes below so the card doesn't move when reading starts.
-                    val t = LOOKS[look.coerceAtMost(LOOKS.size - 1)]
-                    AksharCard(Modifier.fillMaxWidth()) {
-                        Box(
-                            Modifier.fillMaxWidth().onGloballyPositioned { c ->
-                                val x = c.positionInRoot().x
-                                calBox = x to x + c.size.width
-                            },
-                        ) {
-                            PassageText(
-                                passage,
-                                highlight = -1,
-                                modifier = Modifier.alpha(0f).clearAndSetSemantics {},
-                                onLineLayout = { i, layout -> lineLayouts[i] = layout },
-                                onLineOrigin = { i, o -> lineOrigins[i] = o },
-                            )
-                            Box(
-                                Modifier.matchParentSize(),
-                                contentAlignment = BiasAlignment(horizontalBias = t.x * 2f - 1f, verticalBias = t.y * 2f - 1f),
-                            ) {
-                                Ollie(48.dp)
-                            }
-                        }
-                    }
-                    Text("Look at Ollie", style = AksharType.TitleMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-                Phase.READING -> {
-                    AksharCard(Modifier.fillMaxWidth()) {
-                        // Guided reading: the line the child is on gets a soft band.
-                        // currentLine is a row on screen; the band covers the whole line it belongs to.
-                        PassageText(passage, highlight = rowLine.getOrNull(currentLine) ?: currentLine)
-                    }
-                    Text(
-                        "No need to speak—just read with your eyes at your own pace.",
-                        style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    )
-                }
                 Phase.DONE -> OllieSays("Lovely quiet reading!")
-                Phase.SUMMARY -> ParentSummary(rhythm, expectedLines, passage.paragraphs.size)
-                Phase.GATE -> Unit
+                Phase.SUMMARY -> ParentSummary(rhythm, expectedLines, pages.size)
+                else -> Unit
             }
         }
     }
 }
 
-/** The rows on screen of every line, from its text layout and where its text starts; null if any is missing. */
-private fun passageRows(lines: List<String>, layouts: Map<Int, TextLayoutResult>, origins: Map<Int, Offset>): List<RowGeom>? {
-    val out = ArrayList<RowGeom>()
-    for (i in lines.indices) {
-        val layout = layouts[i] ?: return null
-        val o = origins[i] ?: return null
-        for (r in 0 until layout.lineCount) {
-            val text = lines[i].substring(layout.getLineStart(r), layout.getLineEnd(r, visibleEnd = true).coerceAtMost(lines[i].length)).trim()
-            if (text.isEmpty()) continue
-            out += RowGeom(i, text, o.x + layout.getLineRight(r), o.y + (layout.getLineTop(r) + layout.getLineBottom(r)) / 2f)
+/** Where the card's fixed rows are on screen, measured once laid out. */
+private class StageGeom(
+    val textLeft: Float,
+    val textRight: Float,
+    private val page: Int,
+    private val widths: Map<Int, Float>,
+) {
+    /** Where line [i] of [p]'s text ends, across the calibrated width (0..1); 1 if not measured yet. */
+    fun lineEnd(p: Int, i: Int): Float =
+        if (p != page) 1f else widths[i]?.let { (it / (textRight - textLeft)).coerceIn(0.05f, 1f) } ?: 1f
+}
+
+/**
+ * The reading card: [SILENT_ROWS] fixed rows filling the space it is given, with the text as big
+ * as fits (one size for the whole passage, so every page looks the same). The same card, in the
+ * same place, is used for calibration ([ollieAt]) and for each page of reading.
+ */
+@Composable
+private fun ReadingStage(
+    allLines: List<String>,
+    pageIndex: Int,
+    lines: List<String>,
+    highlight: Int,
+    ollieAt: GazeCalibration.Target?,
+    onGeometry: (StageGeom) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    AksharCard(modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val padH = 10.dp
+            val wPx = with(density) { (maxWidth - padH * 2).toPx() }
+            val rowH = maxHeight / SILENT_ROWS
+            // The biggest size (up to 56 sp, and well inside a row) at which every line fits on one row.
+            val style = remember(allLines, wPx, rowH) {
+                val cap = with(density) { (rowH * 0.42f).toSp() }.value.coerceAtMost(56f)
+                fun styleOf(sz: Float) = AksharType.ReadingWord.copy(fontSize = sz.sp, lineHeight = (sz * 1.3f).sp)
+                var size = cap
+                while (size > 22f && allLines.any { measurer.measure(it, styleOf(size), softWrap = false, maxLines = 1).size.width > wPx }) size -= 2f
+                styleOf(size)
+            }
+            val widths = remember(lines) { HashMap<Int, Float>() }
+            var origin by remember { mutableStateOf<Offset?>(null) }
+            fun report() {
+                val o = origin ?: return
+                val left = o.x + with(density) { padH.toPx() }
+                onGeometry(StageGeom(left, left + wPx, pageIndex, HashMap(widths)))
+            }
+            Column(Modifier.fillMaxSize().onGloballyPositioned { c -> origin = c.positionInRoot(); report() }) {
+                for (i in 0 until SILENT_ROWS) {
+                    Box(Modifier.fillMaxWidth().height(rowH), contentAlignment = Alignment.CenterStart) {
+                        val l = lines.getOrNull(i)
+                        if (l != null) {
+                            Text(
+                                l,
+                                style = style,
+                                color = AksharColors.TextPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                onTextLayout = { widths[i] = it.size.width.toFloat(); report() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = padH, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            // Calibration: Ollie's centre sits exactly on the text's left/right edge and on the
+            // first/last row's centre, which is what the eye tracker maps to 0 and 1.
+            if (ollieAt != null) {
+                val half = 24.dp
+                val x = padH + (maxWidth - padH * 2) * ollieAt.x - half
+                val y = rowH / 2 + (rowH * (SILENT_ROWS - 1)) * ollieAt.y - half
+                Box(Modifier.offset(x = x, y = y)) { Ollie(48.dp) }
+            }
         }
     }
-    return out
+}
+
+/** Small dots for the pages: filled for the page being read and the ones before. Not a score. */
+@Composable
+private fun PageDots(count: Int, current: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.clearAndSetSemantics {}) {
+        repeat(count) { i ->
+            Box(Modifier.size(12.dp).background(if (i <= current) AksharColors.Primary else AksharColors.SurfaceBorder, CircleShape))
+        }
+    }
 }
 
 /**
@@ -315,56 +406,6 @@ internal fun lineFractions(centres: Map<Int, Float>, n: Int): List<Float> {
     val span = centres.getValue(n - 1) - first
     if (span <= 0f) return emptyList()
     return List(n) { ((centres.getValue(it) - first) / span).coerceIn(0f, 1f) }
-}
-
-/** Gap between paragraphs, on top of the usual gap between lines. */
-private val PARAGRAPH_GAP = 18.dp
-
-/**
- * The passage, paragraph by paragraph, with the [highlight] line (index into [SilentPassage.lines])
- * on a soft band. Used for reading and, unseen, for calibration, so both have the same layout.
- * [onLineLayout] gets each line's text layout, and [onLineOrigin] where its text starts on screen.
- */
-@Composable
-private fun PassageText(
-    passage: SilentPassage,
-    highlight: Int,
-    modifier: Modifier = Modifier,
-    onLineLayout: ((Int, TextLayoutResult) -> Unit)? = null,
-    onLineOrigin: ((Int, Offset) -> Unit)? = null,
-) {
-    val starts = passage.paragraphStarts
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp + PARAGRAPH_GAP)) {
-        passage.paragraphs.forEachIndexed { p, para ->
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                para.forEachIndexed { j, l ->
-                    val i = starts[p] + j
-                    Text(
-                        l,
-                        style = AksharType.ReadingWord,
-                        color = AksharColors.TextPrimary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .then(
-                                if (onLineOrigin == null) Modifier
-                                else Modifier.onGloballyPositioned { c -> onLineOrigin(i, c.positionInRoot()) },
-                            ),
-                        onTextLayout = { layout -> onLineLayout?.invoke(i, layout) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PassageChoice(passages: List<SilentPassage>, selected: Int, onSelect: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
-        passages.forEachIndexed { i, p -> ChoiceChip(p.title, i == selected, { onSelect(i) }) }
-    }
 }
 
 @Composable
@@ -386,7 +427,7 @@ private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, paragraphs
                 Text("Reading time: about ${(rhythm.durationMs + 500) / 1000} seconds", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
             Text(
-                "This is not a diagnosis. Ollie notices pauses and re-reads; it does not track each word. The camera picture is never saved.",
+                "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved.",
                 style = AksharType.LabelMd, color = AksharColors.TextSecondary,
             )
         }

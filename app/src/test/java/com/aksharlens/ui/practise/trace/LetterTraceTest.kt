@@ -229,8 +229,8 @@ class LetterTraceTest {
     }
 
     @Test
-    fun inkAndGuideAreThinButTheCountingZoneStaysTheSame() {
-        assertTrue(TraceInk.TRACING >= 0.25f && TraceInk.TRACING < 1f)
+    fun inkFillsTheGuideAndTheCountingZoneStaysTheSame() {
+        assertTrue(TraceInk.TRACING >= 0.25f && TraceInk.TRACING <= 1f)
         // Only the drawn ink changed: the grey guide and the zone where movement counts did not.
         assertEquals(0.11f, TraceLetterData.STROKE_WIDTH, 0f)
         assertEquals(0.06f, TraceLetterData.BAND, 0f)
@@ -238,9 +238,9 @@ class LetterTraceTest {
         val screen = java.io.File("src/main/java/com/aksharlens/ui/practise/trace/LetterTraceScreen.kt").readText()
         assertTrue("the grey guide is drawn a little thinner", "drawPolyline(it.points.map(::map), track, tw * TraceInk.GUIDE)" in screen)
         assertTrue(TraceInk.GUIDE in 0.5f..0.7f)
-        // The ink stays clearly thinner than the guide.
-        assertTrue(TraceInk.TRACING < TraceInk.GUIDE * 0.6f)
-        // The same thin ink once the letter is done: nothing redraws it bolder.
+        // The ink is as thick as the grey guide, so it fills the track (Debargha, 2026-12-18).
+        assertEquals(TraceInk.GUIDE, TraceInk.TRACING, 0f)
+        // The same ink once the letter is done: nothing redraws it bolder.
         assertTrue("filled.forEach { drawPolyline(it.map(::map), fill, tw * TraceInk.TRACING) }" in screen)
         assertFalse("if (done || roundCheer != null) tw else" in screen)
     }

@@ -56,6 +56,21 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         prefs.edit(commit = true) { putString(KEY_PW_SALT, stored.salt); putString(KEY_PW_HASH, stored.hash) }
     }
 
+    /**
+     * The grown-up 4-digit code, as salt + hash (same hashing as [ParentPassword]); null until set.
+     * Kept under its own keys: a phone that saved an older, longer password is simply asked once
+     * to choose a 4-digit code.
+     */
+    fun parentCode(): ParentPassword.Stored? {
+        val salt = prefs.getString(KEY_CODE_SALT, null) ?: return null
+        val hash = prefs.getString(KEY_CODE_HASH, null) ?: return null
+        return ParentPassword.Stored(salt, hash)
+    }
+
+    fun setParentCode(stored: ParentPassword.Stored) {
+        prefs.edit(commit = true) { putString(KEY_CODE_SALT, stored.salt); putString(KEY_CODE_HASH, stored.hash) }
+    }
+
     /** "Delete all data" also resets these, the parent password included. */
     fun clear() {
         prefs.edit { clear() }
@@ -70,6 +85,8 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_APP_LANG = "app_language"
         private const val KEY_PW_SALT = "parent_pw_salt"
         private const val KEY_PW_HASH = "parent_pw_hash"
+        private const val KEY_CODE_SALT = "parent_code_salt"
+        private const val KEY_CODE_HASH = "parent_code_hash"
 
         @Volatile private var instance: LocalSettings? = null
 

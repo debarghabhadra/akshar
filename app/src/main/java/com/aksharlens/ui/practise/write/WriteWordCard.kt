@@ -1,5 +1,13 @@
 package com.aksharlens.ui.practise.write
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.SkipNext
+import com.aksharlens.ui.components.IconAction
+import com.aksharlens.ui.components.IconActionRow
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,9 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +56,6 @@ import com.aksharlens.data.progress.Outcome
 import com.aksharlens.data.progress.Signal
 import com.aksharlens.data.progress.Signals
 import com.aksharlens.data.progress.WordCheck
-import com.aksharlens.data.progress.WritingCheck
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.FlexSquare
 import com.aksharlens.ui.components.ButtonStyle
@@ -94,7 +99,8 @@ fun WriteWordCard(
     var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
     var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
 
-    fun hear() = graph.speaker.speak(word, lang)
+    // Said inside a short phrase, which the voices say far more clearly than a word alone ([WriteSpeech]).
+    fun hear() = graph.speaker.speak(WriteSpeech.prompt(word, lang), lang)
     LaunchedEffect(word) {
         hear()
         recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
@@ -120,19 +126,28 @@ fun WriteWordCard(
     }
 
     fun finish() {
-        if (hindi) {
-            selfCheck = true
-            DevLog.i("ui", "write what you hear: ${units.size} boxes, Hindi self check")
-            hear()
-            return
-        }
         val rec = recognizer
         if (rec == null) {
             // Still getting Ollie's letters ready: wait for them rather than read nothing.
             scope.launch {
                 recognizer = runCatching { WritingModels.recognizer(context, lang, units) }.getOrNull()
-                if (recognizer != null) finish() else DevLog.w("ui", "write what you hear: letters not ready")
+                when {
+                    recognizer != null -> finish()
+                    // Hindi still works without Ollie's letters, as before: the child compares.
+                    hindi -> { selfCheck = true; hear() }
+                    else -> DevLog.w("ui", "write what you hear: letters not ready")
+                }
             }
+            return
+        }
+        if (hindi) {
+            // Ollie can't tell aksharas apart reliably, but can tell a scribble from writing:
+            // only real writing goes on to "Does yours look the same?".
+            val unclear = WriteReading.hindiUnclear(rec, units, boxes.toList())
+            DevLog.i("ui", "write what you hear: ${units.size} boxes, ${unclear.size} unclear, Hindi self check")
+            if (unclear.isEmpty()) selfCheck = true
+            else result = Triple(units.indices.map { if (it in unclear) null else units[it] }, WordCheck(word, "", WordCheck.Status.UNREADABLE), emptyList())
+            hear()
             return
         }
         val results = boxes.mapIndexed { i, strokes ->
@@ -148,15 +163,8 @@ fun WriteWordCard(
         }
         WritingModels.save(context)
         val unsure = boxes.indices.count { boxes[it].isNotEmpty() && read.getOrNull(it) == null }
-        // An empty box is a letter left out; an unclear one gets the benefit of the doubt.
-        val written = units.indices.joinToString("") { i ->
-            when {
-                boxes.getOrNull(i).isNullOrEmpty() -> ""
-                read.getOrNull(i) == null -> units[i]
-                else -> read[i]!!
-            }
-        }
-        val check = if (unsure * 2 > units.size) WordCheck(word, written, WordCheck.Status.UNREADABLE) else WritingCheck.check(word, written)
+        // An empty box is a letter left out; a box Ollie can't read is not counted as right.
+        val check = WriteReading.check(word, units, units.indices.map { !boxes.getOrNull(it).isNullOrEmpty() }, read)
         val signals = Signals.writing(listOf(check), dictation = true)
         DevLog.i("ui", "write what you hear: ${units.size} boxes, $unsure not sure, ${check.status}")
         result = Triple(read, check, signals)
@@ -227,7 +235,8 @@ fun WriteWordCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                 units.forEachIndexed { i, u ->
                     val r = read.getOrNull(i)
-                    val differs = !unreadable && (boxes.getOrNull(i).isNullOrEmpty() || (r != null && r != u))
+                    // Unreadable: mark the boxes Ollie couldn't read (Hindi: [read] holds only those as null).
+                    val differs = boxes.getOrNull(i).isNullOrEmpty() || (r != null && r != u) || (unreadable && r == null)
                     Column(Modifier.size(width = 52.dp, height = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg,
@@ -241,9 +250,11 @@ fun WriteWordCard(
                 }
             }
             val firstDiff = units.indices.firstOrNull { i -> boxes.getOrNull(i).isNullOrEmpty() || (read.getOrNull(i) != null && read[i] != units[i]) }
+            val firstUnclear = units.indices.firstOrNull { i -> !boxes.getOrNull(i).isNullOrEmpty() && read.getOrNull(i) == null }
             OllieSays(
                 when {
                     same -> "You wrote $word! Lovely."
+                    unreadable && firstUnclear != null -> "Ollie couldn't read the ${units[firstUnclear]} clearly. This is how Ollie writes $word."
                     unreadable -> "Ollie couldn't read it clearly. This is how Ollie writes $word."
                     firstDiff != null && boxes.getOrNull(firstDiff).isNullOrEmpty() -> "So close! Don't forget the ${units[firstDiff]}."
                     firstDiff != null -> "So close! Look at the ${units[firstDiff]} in $word."
@@ -298,25 +309,21 @@ fun WriteWordCard(
                 check(redraw >= 0)
                 InkView(current.toList(), Modifier.fillMaxSize(), width = 10f, fit = false)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                AksharButton("Clear", { current.clear() }, Modifier.weight(1f), ButtonStyle.Outlined)
+            // One row of small picture buttons (no text to read): back, clear, skip, next.
+            IconActionRow {
+                IconAction(Icons.AutoMirrored.Filled.Undo, "Back one letter", {
+                    current.clear()
+                    current.addAll(boxes.removeAt(boxes.lastIndex))
+                }, enabled = boxes.isNotEmpty())
+                IconAction(Icons.Filled.CleaningServices, "Clear", { current.clear() })
+                IconAction(Icons.Filled.SkipNext, "Skip for now", { onDone(tries.next()) })
                 val last = boxes.size == units.size - 1
-                AksharButton(if (last) "Done" else "Next letter", {
+                IconAction(if (last) Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward, if (last) "Done" else "Next letter", {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     boxes += current.toList()
                     current.clear()
                     if (boxes.size >= units.size) finish()
-                }, Modifier.weight(1f))
-            }
-            // One row, always the same height, so the pad does not jump after the first letter.
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                if (boxes.isNotEmpty()) {
-                    AksharButton("Back one letter", {
-                        current.clear()
-                        current.addAll(boxes.removeAt(boxes.lastIndex))
-                    }, Modifier.weight(1f), ButtonStyle.Outlined)
-                }
-                AksharButton("Skip for now", { onDone(tries.next()) }, Modifier.weight(1f), ButtonStyle.Outlined)
+                }, highlight = current.isNotEmpty())
             }
         }
     }

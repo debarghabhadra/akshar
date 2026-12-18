@@ -14,6 +14,11 @@ class GazeCalibration(
     val top: Float = Float.NaN,
     val bottom: Float = Float.NaN,
     val quality: Float = 1f,
+    /**
+     * How shaky this child's gaze was while looking at one spot, in text widths (0 = unknown).
+     * Used to set how far back the eyes must jump before it counts as a look-back.
+     */
+    val noise: Float = 0f,
 ) {
     fun map(h: Float): Float = (h - left) / (right - left)
     fun mapX(s: GazeSample): Float = map(s.hc)
@@ -56,6 +61,7 @@ class GazeCalibration(
             val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
             var noisy = 0
             var total = 0
+            val spreads = ArrayList<Float>()
             for ((t, reps) in looks) for (rep in reps) {
                 val u = rep.filter { it.usable }
                 if (u.size < MIN_SAMPLES) continue
@@ -63,7 +69,9 @@ class GazeCalibration(
                 val hs = u.map { it.hc }
                 val hm = median(hs)
                 // Unsteady look: half the samples further than this from the median.
-                if (median(hs.map { kotlin.math.abs(it - hm) }) > 0.04f) noisy++
+                val mad = median(hs.map { kotlin.math.abs(it - hm) })
+                if (mad > 0.04f) noisy++
+                spreads += mad
                 pts += Triple(t, hm, median(u.map { it.vc }))
             }
             val xs = pts.filter { it.first.y == 0.5f } // left, centre, right
@@ -86,7 +94,9 @@ class GazeCalibration(
             }
             val steady = if (total == 0) 0f else 1f - noisy.toFloat() / total
             val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
-            val cal = GazeCalibration(left, right, top, bottom, quality)
+            // MAD to a standard deviation (x1.48), in text widths.
+            val noise = if (spreads.isEmpty()) 0f else (median(spreads) * 1.48f / kotlin.math.abs(right - left)).coerceIn(0f, 1f)
+            val cal = GazeCalibration(left, right, top, bottom, quality, noise)
             return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
         }
 
@@ -143,6 +153,25 @@ data class ReadingRhythm(
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
     }
 
+    companion object {
+        /** Several pages read one after another, as one reading (counts add up, time is summed). */
+        fun combine(parts: List<ReadingRhythm>): ReadingRhythm {
+            if (parts.isEmpty()) return ReadingRhythm(0, 0, 0, 0, 0f)
+            val time = parts.sumOf { it.durationMs }
+            val tracked = if (time > 0) parts.sumOf { (it.trackedFraction * it.durationMs).toDouble() }.toFloat() / time
+            else parts.map { it.trackedFraction }.average().toFloat()
+            return ReadingRhythm(
+                linesFollowed = parts.sumOf { it.linesFollowed },
+                reReads = parts.sumOf { it.reReads },
+                longPauses = parts.sumOf { it.longPauses },
+                durationMs = time,
+                trackedFraction = tracked,
+                pauseWords = parts.flatMap { it.pauseWords },
+                reReadWords = parts.flatMap { it.reReadWords },
+            )
+        }
+    }
+
     /** Where it happened, in words, when Ollie was sure enough; null otherwise. */
     fun whereNote(): String? {
         if (!enoughData) return null
@@ -188,7 +217,15 @@ class GazeSweepAnalyzer(
         val smoothWindow: Int = 5,
         val sweepDrop: Float = 0.45f,
         val sweepFrom: Float = 0.55f,
+        /** Look-back size when the calibration has no noise measure (the old two-look form). */
         val reReadDrop: Float = 0.15f,
+        /** With a noise measure: the look-back must be at least this many noise widths... */
+        val noiseFactor: Float = 3f,
+        /** ...and between these sizes (text widths). Bigger text makes one word wider than the minimum. */
+        val minReReadDrop: Float = 0.07f,
+        val maxReReadDrop: Float = 0.15f,
+        /** A look-back must stay back for this many samples (about 100 ms), so one noisy frame is not one. */
+        val dipSamples: Int = 2,
         val recover: Float = 0.05f,
         val progressStep: Float = 0.02f,
         val pauseMs: Long = 1_500,
@@ -220,6 +257,9 @@ class GazeSweepAnalyzer(
     private var lines = 1
     private var reReads = 0
     private var inDip = false
+    private var dipRun = 0
+    /** Furthest the quick gaze got on this line: look-backs are measured from here (no median lag). */
+    private var fastMax = Float.NaN
     private var lastProgressT = -1L
     private var pauses = 0
     private var inPause = false
@@ -238,7 +278,15 @@ class GazeSweepAnalyzer(
     private var dStart = Float.NaN
     private var dMax = Float.NaN
     private var yLine = -1
+    private var upLookBacks = 0
+
+    /** Look-backs to an earlier line (part of the re-read count). */
+    val lookBacksUp: Int get() = upLookBacks
     private var yLineSince = -1L
+
+    /** How far back along the line the eyes must jump to count as a look-back (text widths). */
+    val lookBackDrop: Float =
+        if (cal.noise > 0f) (cal.noise * config.noiseFactor).coerceIn(config.minReReadDrop, config.maxReReadDrop) else config.reReadDrop
 
     /** The line the child is on now (0-based), from the return sweeps. */
     val currentLine: Int get() = if (lineTexts.isEmpty()) lines - 1 else (lines - 1).coerceAtMost(lineTexts.size - 1)
@@ -266,29 +314,45 @@ class GazeSweepAnalyzer(
 
         if (lineMax.isNaN()) {
             lineMax = x
+            fastMax = GazeCalibration.median(fast.toList())
             lastProgressT = s.tMs
             return
         }
+        // A short line ends early, so the return sweep starts (and drops) from less far across.
+        val end = (lineEnds.getOrNull(currentLine) ?: 1f).coerceIn(0.3f, 1f)
+        val sweepFrom = config.sweepFrom * end
+        val sweepDrop = config.sweepDrop * end
+        // Look-backs use the quicker 3-sample gaze: a jump back lasts only ~200 ms, which a
+        // 5-sample median would mostly smooth away.
+        val fx = GazeCalibration.median(fast.toList())
+        if (fastMax.isNaN() || fx > fastMax) fastMax = fx
+        val sweeping = lineMax >= sweepFrom && fx < maxOf(lineMax, fastMax) - sweepDrop
         when {
-            lineMax >= config.sweepFrom && x < lineMax - config.sweepDrop -> {
+            lineMax >= sweepFrom && x < lineMax - sweepDrop -> {
                 lines++
                 lineMax = x
+                fastMax = fx
                 inDip = false
+                dipRun = 0
                 progress(s.tMs)
             }
             x > lineMax + config.progressStep -> {
                 lineMax = x
-                inDip = false
+                if (fx >= fastMax - config.recover) { inDip = false; dipRun = 0 }
                 progress(s.tMs)
             }
-            x < lineMax - config.reReadDrop -> {
-                if (!inDip) {
+            !sweeping && fx < fastMax - lookBackDrop -> {
+                dipRun++
+                if (!inDip && dipRun >= config.dipSamples) {
                     reReads++
                     inDip = true
-                    confidentWord(x)?.let { reReadWords += it }
+                    confidentWord(fx)?.let { reReadWords += it }
                 }
             }
-            x >= lineMax - config.recover -> inDip = false
+            else -> {
+                dipRun = 0
+                if (fx >= fastMax - config.recover) inDip = false
+            }
         }
         if (!inPause && s.tMs - lastProgressT >= config.pauseMs) {
             pauses++
@@ -355,6 +419,12 @@ class GazeSweepAnalyzer(
         val target = kotlin.math.round(pos).toInt().coerceIn(0, n - 1)
         if (target != yLine) { yLine = target; yLineSince = t; return }
         if (t - yLineSince >= config.lineHoldMs) {
+            if (target < display) {
+                // The eyes went back up to an earlier line and stayed there: a look-back.
+                reReads++
+                upLookBacks++
+                lineTexts.getOrNull(target)?.let { wordAt(it, x) }?.let { reReadWords += it }
+            }
             startLine(target, x)
             early = false
             yLine = -1
