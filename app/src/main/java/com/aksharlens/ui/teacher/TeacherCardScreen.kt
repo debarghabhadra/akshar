@@ -112,7 +112,7 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
             }
             QrCode(qrText, size = Sizes.QrLarge)
-            Text("Generated 100% offline. No student data is stored on any server.", style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+            Text("Scan with any phone camera to read these tips. Made offline; no student data is stored on any server.", style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
             AksharButton("Save to Phone", {
                 val bmp = TeacherCardImage.render(
                     context,

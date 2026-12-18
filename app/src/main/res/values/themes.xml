@@ -4,4 +4,9 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Launch theme: Ollie on cream while the app starts. MainActivity switches to Theme.AksharLens. -->
+    <style name="Theme.AksharLens.Starting">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+    </style>
 </resources>

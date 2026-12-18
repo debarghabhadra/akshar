@@ -9,18 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,21 +29,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.data.settings.LocalSettings
 import com.aksharlens.data.settings.ParentPassword
-import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharScreen
-import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.copy.ParentCopy
 import com.aksharlens.ui.theme.AksharColors
@@ -55,8 +49,8 @@ import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
 
 /**
- * The old grown-up check (TASKS C5), no longer on screen: the parent area now asks for a password
- * ([ParentPassword]). Kept, with its tests, so the sum can come back in one line if needed.
+ * The old grown-up check (TASKS C5), no longer on screen: the parent area now asks for a 4-digit
+ * code ([CodePad]). Kept, with its tests, so the sum can come back in one line if needed.
  * A two-digit sum typed on a keypad. The answer is 11..18, so a
  * child tapping at random almost never gets in (about 1 in 100). A miss just shows a new sum,
  * with no red and no buzz.
@@ -89,109 +83,166 @@ class ParentGate(private val random: Random = Random.Default) {
 }
 
 /**
- * The parent area's door: a password the parent sets on their first visit, then types each time.
- * Stored only on this phone as a salted hash ([ParentPassword]). Forgotten: "Forgot the password?"
- * explains clearing the app's data.
+ * The grown-up code pad: pure logic, so it runs in JVM tests. Four digits go in on their own (no
+ * Save or Open button). First visit: choose a code, then type it once more. Later: enter it.
+ */
+class CodePad(private val hasCode: Boolean) {
+    enum class Stage { CHOOSE, AGAIN, ENTER }
+    sealed interface Result {
+        data object None : Result
+        data class Save(val code: String) : Result
+        data class Check(val code: String) : Result
+        data object NotSame : Result
+    }
+
+    var stage: Stage = if (hasCode) Stage.ENTER else Stage.CHOOSE; private set
+    var typed: String = ""; private set
+    private var first = ""
+
+    fun press(digit: Int): Result {
+        if (typed.length >= LENGTH || digit !in 0..9) return Result.None
+        typed += digit
+        if (typed.length < LENGTH) return Result.None
+        val code = typed
+        typed = ""
+        return when (stage) {
+            Stage.CHOOSE -> { first = code; stage = Stage.AGAIN; Result.None }
+            Stage.AGAIN -> if (code == first) Result.Save(code) else { first = ""; stage = Stage.CHOOSE; Result.NotSame }
+            Stage.ENTER -> Result.Check(code)
+        }
+    }
+
+    fun backspace() { typed = typed.dropLast(1) }
+
+    companion object { const val LENGTH = 4 }
+}
+
+/**
+ * The parent area's door: a 4-digit code the parent chooses on their first visit, then types each
+ * time, on our own number pad in the middle of the screen. Stored only on this phone as a salted
+ * hash. A correct code opens the parent area straight away.
  */
 @Composable
 fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
     val settings = LocalSettings.get(LocalContext.current)
-    var stored by remember { mutableStateOf(settings.parentPassword()) }
-    var password by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
+    val pad = remember { CodePad(hasCode = settings.parentCode() != null) }
+    var typed by remember { mutableStateOf("") }
+    var stage by remember { mutableStateOf(pad.stage) }
     var note by remember { mutableStateOf<String?>(null) }
     var showReset by remember { mutableStateOf(false) }
-    val setting = stored == null
 
-    fun submit() {
-        val current = stored
-        if (current == null) {
-            when (ParentPassword.check(password, again)) {
-                ParentPassword.Problem.TOO_SHORT -> note = ParentCopy.PASSWORD_TOO_SHORT
-                ParentPassword.Problem.NOT_THE_SAME -> { note = ParentCopy.PASSWORD_NOT_SAME; again = "" }
-                null -> {
-                    val made = ParentPassword.create(password)
-                    settings.setParentPassword(made)
-                    stored = made
-                    DevLog.i("ui", "parent password set")
-                    onUnlocked()
-                }
+    fun press(d: Int) {
+        note = null
+        when (val r = pad.press(d)) {
+            is CodePad.Result.Save -> {
+                settings.setParentCode(ParentPassword.create(r.code))
+                DevLog.i("ui", "parent code set")
+                onUnlocked()
             }
-        } else if (ParentPassword.matches(password, current)) {
-            onUnlocked()
-        } else {
-            DevLog.i("ui", "parent password did not match")
-            note = ParentCopy.PASSWORD_NO_MATCH
-            password = ""
+            is CodePad.Result.Check -> {
+                val stored = settings.parentCode()
+                if (stored != null && ParentPassword.matches(r.code, stored)) onUnlocked()
+                else { DevLog.i("ui", "parent code did not match"); note = ParentCopy.CODE_TRY_AGAIN }
+            }
+            CodePad.Result.NotSame -> note = ParentCopy.CODE_NOT_SAME
+            CodePad.Result.None -> Unit
         }
+        typed = pad.typed
+        stage = pad.stage
     }
 
-    // imePadding: with the app drawn edge to edge, the keyboard would otherwise cover the button.
-    AksharScreen(Modifier.imePadding()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
+    AksharScreen {
+        Column(Modifier.fillMaxSize()) {
             TopBar(ParentCopy.GATE_TITLE, onBack)
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             ) {
-                Icon(Icons.Filled.Lock, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp))
+                Box(Modifier.size(52.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Lock, null, tint = AksharColors.Primary, modifier = Modifier.size(26.dp))
+                }
                 Text(
-                    if (setting) ParentCopy.PASSWORD_SET else ParentCopy.PASSWORD_ENTER,
-                    style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center,
+                    when (stage) {
+                        CodePad.Stage.CHOOSE -> ParentCopy.CODE_CHOOSE
+                        CodePad.Stage.AGAIN -> ParentCopy.CODE_AGAIN
+                        CodePad.Stage.ENTER -> ParentCopy.CODE_ENTER
+                    },
+                    style = AksharType.TitleMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center,
                 )
-                PasswordField(password, { password = it; note = null }, ParentCopy.PASSWORD_LABEL, last = !setting, onDone = ::submit)
-                if (setting) PasswordField(again, { again = it; note = null }, ParentCopy.PASSWORD_AGAIN_LABEL, last = true, onDone = ::submit)
-                if (setting && note == null) Text(ParentCopy.PASSWORD_TOO_SHORT, style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
-                note?.let { GateNote(it) }
-                AksharButton(if (setting) ParentCopy.PASSWORD_SAVE else ParentCopy.PASSWORD_OPEN, ::submit, Modifier.fillMaxWidth(), ButtonStyle.Teal)
-                if (!setting) {
+                CodeDots(typed.length)
+                val sub = note ?: if (stage == CodePad.Stage.CHOOSE) ParentCopy.CODE_CHOOSE_NOTE else null
+                Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        note != null -> GateNote(note!!)
+                        sub != null -> Text(sub, style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+                    }
+                }
+                NumberPad(onDigit = ::press, onBackspace = { pad.backspace(); typed = pad.typed })
+                if (stage == CodePad.Stage.ENTER) {
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget)
-                            .clickable(role = Role.Button) { showReset = !showReset },
+                        Modifier.heightIn(min = Spacing.TouchTarget).clickable(role = Role.Button) { showReset = !showReset }
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(ParentCopy.PASSWORD_FORGOT, style = AksharType.LabelLg, color = AksharColors.Primary) }
-                    if (showReset) Text(ParentCopy.PASSWORD_RESET_HELP, style = AksharType.BodyMd, color = AksharColors.TextSecondary)
+                    ) { Text(ParentCopy.CODE_FORGOT, style = AksharType.LabelLg, color = AksharColors.Primary) }
+                    if (showReset) Text(ParentCopy.CODE_RESET_HELP, style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                 }
             }
         }
     }
 }
 
-/** Why the password was not accepted, in a box that is hard to miss (amber, never red). */
+/** Four round dots, filled as digits go in. */
+@Composable
+private fun CodeDots(filled: Int) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.semantics { contentDescription = "$filled of ${CodePad.LENGTH} digits" },
+    ) {
+        repeat(CodePad.LENGTH) { i ->
+            Box(
+                Modifier.size(18.dp).clip(CircleShape)
+                    .background(if (i < filled) AksharColors.Primary else AksharColors.Background)
+                    .border(2.dp, AksharColors.Primary, CircleShape),
+            )
+        }
+    }
+}
+
+/** Phone-style number pad: no system keyboard, so nothing pops up over the screen. */
+@Composable
+private fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit) {
+    val rows = listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9), listOf(-1, 0, -2))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                row.forEach { k ->
+                    when (k) {
+                        -1 -> Box(Modifier.size(64.dp))
+                        -2 -> Box(
+                            Modifier.size(64.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBackspace)
+                                .semantics { contentDescription = "Delete" },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.AutoMirrored.Filled.Backspace, null, tint = AksharColors.TextSecondary) }
+                        else -> Box(
+                            Modifier.size(64.dp).clip(CircleShape).background(AksharColors.Surface)
+                                .border(1.dp, AksharColors.SurfaceBorder, CircleShape)
+                                .clickable(role = Role.Button) { onDigit(k) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("$k", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Why the code was not accepted, in a box that is hard to miss (amber, never red). */
 @Composable
 private fun GateNote(text: String) {
     Box(
-        Modifier.fillMaxWidth().clip(Shapes.Md).background(AksharColors.SecondarySoft)
-            .border(1.5.dp, AksharColors.Secondary, Shapes.Md).padding(horizontal = 14.dp, vertical = 12.dp)
+        Modifier.clip(Shapes.Md).background(AksharColors.SecondarySoft)
+            .border(1.5.dp, AksharColors.Secondary, Shapes.Md).padding(horizontal = 14.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
-    ) { Text(text, style = AksharType.TitleSm, color = AksharColors.OnSecondarySoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-}
-
-@Composable
-private fun PasswordField(value: String, onChange: (String) -> Unit, label: String, last: Boolean, onDone: () -> Unit) {
-    // The name sits above the box, not as the field's floating label: Material animates that label
-    // between the theme's bodyLarge (Lexend, em spacing) and bodySmall (sp spacing), and mixing
-    // em with sp crashes ("Cannot perform operation for Em and Sp"). Onboarding's field has no label either.
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = AksharType.LabelMd, color = AksharColors.TextSecondary, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = AksharType.TitleSm,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = if (last) ImeAction.Done else ImeAction.Next),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
-            shape = com.aksharlens.ui.theme.Shapes.Default,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AksharColors.Primary,
-                unfocusedBorderColor = AksharColors.SurfaceBorder,
-                focusedContainerColor = AksharColors.Surface,
-                unfocusedContainerColor = AksharColors.Surface,
-                cursorColor = AksharColors.Primary,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    ) { Text(text, style = AksharType.LabelLg, color = AksharColors.OnSecondarySoft, textAlign = TextAlign.Center) }
 }

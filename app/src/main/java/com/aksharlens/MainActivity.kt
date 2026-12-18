@@ -13,6 +13,8 @@ import com.aksharlens.ui.theme.AksharTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The manifest starts with the splash theme (Ollie on cream); the app itself uses the plain one.
+        setTheme(R.style.Theme_AksharLens)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val graph = (application as AksharApp).graph
@@ -22,7 +24,7 @@ class MainActivity : ComponentActivity() {
             val language by LocalSettings.get(this).appLanguage.collectAsState()
             AksharTheme {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
-                    AksharNavHost(graph = graph)
+                    com.aksharlens.ui.splash.WithSplash { AksharNavHost(graph = graph) }
                 }
             }
         }

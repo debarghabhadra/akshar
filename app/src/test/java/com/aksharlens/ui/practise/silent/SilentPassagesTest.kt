@@ -12,8 +12,8 @@ class SilentPassagesTest {
 
     @Test
     fun severalPassagesInEachLanguage() {
-        assertTrue(HINDI_PASSAGES.size >= 4)
-        assertTrue(ENGLISH_PASSAGES.size >= 4)
+        assertTrue(HINDI_PASSAGES.size >= 10)
+        assertTrue(ENGLISH_PASSAGES.size >= 10)
         assertEquals(HINDI_PASSAGES.size, HINDI_PASSAGES.map { it.title }.distinct().size)
         assertEquals(ENGLISH_PASSAGES.size, ENGLISH_PASSAGES.map { it.title }.distinct().size)
         assertTrue(HINDI_PASSAGES.all { p -> p.lines.all { l -> l.any { it in '\u0900'..'\u097F' } } })
@@ -34,6 +34,26 @@ class SilentPassagesTest {
     fun theOriginalPassageIsStillFirst() {
         assertEquals(listOf("सुबह का समय था।", "बच्चे स्कूल जा रहे थे।", "अध्यापक ने किताब खोली।"), HINDI_PASSAGES[0].paragraphs[0])
         assertEquals(listOf("It was early in the morning.", "The children walked to school.", "The teacher opened the book."), ENGLISH_PASSAGES[0].paragraphs[0])
+    }
+
+    @Test
+    fun rotationNeverRepeatsARecentPassage() {
+        val count = 12
+        var recent = emptyList<Int>()
+        val random = kotlin.random.Random(7)
+        val seen = mutableSetOf<Int>()
+        repeat(60) {
+            val next = PassageRotation.next(count, recent, random)
+            assertTrue(next in 0 until count)
+            assertFalse("$next came back too soon", next in recent)
+            seen += next
+            recent = PassageRotation.remember(recent, next, count)
+            assertTrue(recent.size <= count / 2)
+        }
+        assertEquals("every passage comes up", count, seen.size)
+        assertEquals(listOf(3, 1, 4), PassageRotation.decode(PassageRotation.encode(listOf(3, 1, 4))))
+        assertEquals(emptyList<Int>(), PassageRotation.decode(null))
+        assertEquals(0, PassageRotation.next(1, listOf(0)))
     }
 
     @Test

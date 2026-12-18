@@ -9,8 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -23,10 +21,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,11 +63,11 @@ import com.aksharlens.data.progress.Outcome
 import com.aksharlens.data.progress.Signals
 import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.recordAll
-import com.aksharlens.ui.components.AksharButton
+import com.aksharlens.ui.components.CompactPicker
+import com.aksharlens.ui.components.IconAction
+import com.aksharlens.ui.components.IconActionRow
 import com.aksharlens.ui.components.FlexSquare
 import com.aksharlens.ui.components.AksharScreen
-import com.aksharlens.ui.components.ButtonStyle
-import com.aksharlens.ui.components.ChoiceChip
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.practise.CountPracticeTime
@@ -250,16 +251,9 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (lesson == null) {
+            // One short top row: the set picker is a single small pill (no rows of chips or letters).
             TopBar("Letter Trace", onBack) {
-                Text("Card ${cardIndex + 1} of ${session.cards.size}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-            }
-            // Up to five sets: the row scrolls sideways on narrow phones.
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sets.forEach { s -> ChoiceChip(s.label, s == set, { set = s }) }
-            }
-            LetterStrip(session, cardIndex, stars) { i ->
-                session.goTo(i)
-                cardIndex = session.index
+                CompactPicker(sets, set, { it.label }, { set = it }, "Letters to trace")
             }
         }
 
@@ -320,7 +314,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                                     offSamples += 5
                                     hints++
                                     memInk.clear()
-                                    hint = "Let's write it again together. Tap Show me to watch first."
+                                    hint = "Let's write it again together. Tap the play button to watch first."
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
                                 MemoryCheck.Result.KEEP_GOING -> Unit
@@ -479,12 +473,11 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
             card.lookalike != null && round == GUIDED -> LookalikeRow(card)
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AksharButton("Show me", { showMe() }, Modifier.weight(1f), ButtonStyle.Outlined)
-            AksharButton("Hear sound", { speak() }, Modifier.weight(1f), ButtonStyle.Outlined)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AksharButton("Start again", {
+        // Small picture buttons instead of four text buttons: watch, hear, start again, next.
+        IconActionRow {
+            IconAction(Icons.Filled.PlayArrow, "Show me", { showMe() })
+            IconAction(Icons.AutoMirrored.Filled.VolumeUp, "Hear sound", { speak() })
+            IconAction(Icons.Filled.Refresh, "Start again", {
                 done = false
                 round = GUIDED
                 roundCheer = null
@@ -492,17 +485,17 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
                 attempt++
                 live.clear()
                 redraw++
-            }, Modifier.weight(1f), ButtonStyle.Outlined)
+            })
             if (lesson != null) {
-                AksharButton(if (done) "Continue" else "Skip for now", {
+                IconAction(if (done) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.SkipNext, if (done) "Continue" else "Skip for now", {
                     saveToMemory(completed = done)
                     lesson.onFinish(lastOutcome ?: if (done) Outcome.EASY else Outcome.HELPED)
-                }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
+                }, highlight = done)
             } else {
-                AksharButton("Next", {
+                IconAction(Icons.AutoMirrored.Filled.ArrowForward, "Next letter", {
                     session.next()
                     cardIndex = session.index
-                }, Modifier.weight(1f), if (done) ButtonStyle.Amber else ButtonStyle.Outlined)
+                }, highlight = done)
             }
         }
         Box(Modifier.padding(bottom = 8.dp))
@@ -565,37 +558,6 @@ internal fun lookalikeTip(letter: String): String = when (letter) {
     "n" -> "n has one bump on top."
     "u" -> "u is a cup, open at the top."
     else -> "Look closely at the shape."
-}
-
-/** Scrollable strip of every letter in the set; finished letters are amber. */
-@Composable
-private fun LetterStrip(session: TraceSession, current: Int, stars: Int, onPick: (Int) -> Unit) {
-    val state = rememberLazyListState()
-    LaunchedEffect(current, session) { state.scrollToItem((current - 2).coerceAtLeast(0)) }
-    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        itemsIndexed(session.cards, key = { i, c -> "$i${c.letter}$stars" }) { i, c ->
-            val selected = i == current
-            val finished = session.isDone(i)
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(Shapes.Default)
-                    .background(
-                        when {
-                            selected -> AksharColors.PrimarySoft
-                            finished -> AksharColors.SecondarySoft
-                            else -> AksharColors.Surface
-                        },
-                    )
-                    .border(if (selected) 2.dp else 1.dp, if (selected) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Default)
-                    .clickable { onPick(i) }
-                    .semantics { contentDescription = "Letter ${c.letter}" + if (finished) ", traced" else "" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(c.letter, style = AksharType.TitleSm, color = if (selected) AksharColors.Primary else AksharColors.TextPrimary)
-            }
-        }
-    }
 }
 
 /** Notebook lines: top and baseline solid, the middle line dashed, the tail line faint. */
@@ -669,8 +631,8 @@ private fun DrawScope.drawHindiLines(ox: Float, oy: Float, side: Float, l: Trace
 
 /** How thick the ink is (the child's, and Show me's), as a share of the grey guide's width. */
 internal object TraceInk {
-    /** Thin, like a pen line inside the track; the same while tracing and once a letter is done. */
-    const val TRACING = 0.3f
+    /** As thick as the grey guide, so the ink fills the track; the same while tracing and once done. */
+    const val TRACING = 0.6f
 
     /**
      * The grey guide is drawn at this share of the letter's stroke width, a little thinner so
