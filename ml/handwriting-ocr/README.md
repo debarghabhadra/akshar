@@ -18,7 +18,7 @@ engine for a future "where the writing differed" part of the parent report.
 | `report.py` | The parent report page (Warm Cream, Soft Coral, "This is not a diagnosis"). |
 | `train.py`, `prep_data.py` | Training. |
 | `make_bench.py`, `bench.py`, `tune.py`, `eval_letters.py` | The dyslexic-style test set and scoring. |
-| `prep_zenodo.py`, `eval_zenodo.py`, `trocr_reader.py` | Ready for the Zenodo children's letters and TrOCR; **not run yet** (files are on rae's computer). |
+| `prep_zenodo.py`, `eval_zenodo.py`, `trocr_reader.py` | Zenodo children's letters (fine-tune and scoring) and TrOCR for comparison. |
 
 The reader used is `read_word_akshar`: for **English**, PP-OCRv5 places the letters and our model
 re-reads each one literally and checks if it is backwards; for **Hindi**, our model alone (it beat
