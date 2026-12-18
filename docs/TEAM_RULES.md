@@ -47,7 +47,7 @@ Kotlin 2.2 · Jetpack Compose (Material 3) · CameraX 1.4 · ML Kit Text Recogni
 1. Never show "wrong", "incorrect", "fail", "test", "score", "dyslexia" or "diagnosis" to a child. Parents see "May need some support", plus "This is not a diagnosis".
 2. **No visible timers or countdowns.** Measure time silently.
 3. Encouraging, warm, short, sentence case. Ollie the owl is a peer: "You're doing great!", "Let's listen once more together."
-4. Same response for every answer in the screening game. No red, buzzers or shake animations.
+4. Screening game: the same calm hold for every tap. A tap that doesn't match gets "Let's listen once more together" and another try; only the first tap is recorded. No red, buzzers or shake animations.
 5. No harsh red anywhere — Soft Coral `#E87A5D` for gentle emphasis.
 6. No flashing or looping animations; ≤ 400 ms; respect reduced motion.
 7. Touch targets ≥ 48 dp. Warm Cream `#FAF7F0` backgrounds, never full-screen white.
