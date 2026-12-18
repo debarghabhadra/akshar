@@ -88,7 +88,11 @@ val LocalGuideHelp = compositionLocalOf<(() -> Unit)?> { null }
 /** Marks this control as the guide target [key] (a button's text, or a TARGET_ constant). */
 fun Modifier.guideTarget(key: String): Modifier = composed {
     val targets = LocalGuideTargets.current
-    if (targets == null) this else this.onGloballyPositioned { targets[key] = it.boundsInWindow() }
+    if (targets == null) return@composed this
+    // A control that leaves the screen (Today's "Let's start" once the lesson begins) takes its
+    // spot with it, so the guide never lights up an empty place.
+    androidx.compose.runtime.DisposableEffect(targets, key) { onDispose { targets.remove(key) } }
+    this.onGloballyPositioned { targets[key] = it.boundsInWindow() }
 }
 
 /**
