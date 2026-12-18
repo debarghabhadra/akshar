@@ -45,7 +45,7 @@ class PractiseHubTest {
         val profile = File("src/main/java/com/aksharlens/ui/profile/ParentProfileScreen.kt").readLines()
         val pdf = profile.single { "\"Export PDF\"" in it }
         assertTrue(pdf.trim().startsWith("if (ComingSoonItems.SHOW)"))
-        // Share Local QR, next to it, stays.
-        assertTrue(profile.any { "AksharButton(\"Share Local QR\"" in it && "SHOW" !in it })
+        // Show to teacher (the QR card), next to it, stays.
+        assertTrue(profile.any { "AksharButton(\"Show to teacher\"" in it && "SHOW" !in it })
     }
 }
