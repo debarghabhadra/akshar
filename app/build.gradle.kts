@@ -227,7 +227,7 @@ android {
     buildFeatures { compose = true }
     androidResources {
         // MediaPipe .task and ML Kit models must stay uncompressed so they can be memory-mapped.
-        noCompress += listOf("task", "tflite")
+        noCompress += listOf("task", "tflite", "onnx")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
     packaging {
@@ -236,6 +236,9 @@ android {
             // sherpa-onnx: the Kotlin API only loads libsherpa-onnx-jni.so (+ libonnxruntime.so).
             // The C and C++ API libraries are unused; dropping them saves ~5 MB.
             excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+            // The handwriting reader's ONNX Runtime Java API (1.28.0) and sherpa-onnx both ship
+            // libonnxruntime.so (1.28.x, same C API): keep one. OpenCV brings libc++_shared.so.
+            pickFirsts += listOf("**/libonnxruntime.so", "**/libc++_shared.so")
             // Store native libraries compressed: the APK is ~40 MB smaller (it is copied to the
             // phone by hand), at the cost of Android unpacking them once at install.
             useLegacyPackaging = true
@@ -289,6 +292,12 @@ dependencies {
     implementation(files(voiceFile(sherpaOnnxAar.file)).builtBy(fetchVoices))
 
     implementation(libs.kotlinx.coroutines.android)
+
+    // Handwriting reader for the parent report (data/handwriting, ml/handwriting-ocr): OpenCV for
+    // the line finder, TFLite for our line models, ONNX Runtime for PP-OCRv5. All offline.
+    implementation(libs.opencv)
+    implementation(libs.tensorflow.lite)
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
