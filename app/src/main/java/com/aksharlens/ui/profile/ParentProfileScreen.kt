@@ -112,7 +112,7 @@ fun ParentProfileScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 // Export PDF is not built yet ("Coming soon"), so it stays hidden with the other such items.
                 if (ComingSoonItems.SHOW) AksharButton("Export PDF", { pdfTapped = true }, Modifier.weight(1f), ButtonStyle.OutlinedAmber)
-                AksharButton("Share Local QR", onTeacherView, Modifier.weight(1f))
+                AksharButton("Show to teacher", onTeacherView, Modifier.weight(1f))
             }
             if (pdfTapped) ComingSoonPill()
             NavRow("Check my child's writing", Icons.Filled.PhotoCamera, onWritingCheck)
@@ -227,7 +227,7 @@ private fun QrCard(text: String) {
             Text("Teacher Support QR Card", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
             QrCode(text)
             Text(
-                "Scans completely offline to show classroom tips (1.5x line spacing, extra matra time). No data leaves this phone.",
+                "Teacher: scan with your phone camera to read the classroom tips (1.5x line spacing, extra matra time). Works offline. No data leaves this phone.",
                 style = AksharType.LabelMd,
                 color = AksharColors.TextSecondary,
                 textAlign = TextAlign.Center,

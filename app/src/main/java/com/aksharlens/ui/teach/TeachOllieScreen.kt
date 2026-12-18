@@ -53,6 +53,7 @@ import com.aksharlens.ui.components.BilingualText
 import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.OllieSays
+import com.aksharlens.ui.components.ShrinkToFit
 import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.copy.ChildCopy
 import com.aksharlens.ui.copy.Say
@@ -112,6 +113,46 @@ object TeachWords {
         "mother" to "My mother is kind.",
     )
 
+    /** Small, common book words (the tricky words children often meet), with simple sentences. */
+    private val MORE: Map<String, String> = mapOf(
+        "we" to "We play in the park.", "the" to "The cat is black.", "a" to "I see a dog.",
+        "is" to "The sky is blue.", "was" to "It was a sunny day.", "are" to "We are friends.",
+        "he" to "He is my brother.", "she" to "She can sing.", "they" to "They go to school.",
+        "you" to "You are my friend.", "i" to "I like mangoes.", "it" to "It is a big ball.",
+        "my" to "This is my bag.", "me" to "Come with me.", "to" to "We go to the market.",
+        "and" to "Ram and Sita play.", "of" to "A cup of milk.", "in" to "The fish is in the pond.",
+        "on" to "The book is on the table.", "at" to "Look at the moon.", "for" to "This gift is for you.",
+        "with" to "I play with my dog.", "said" to "Ma said, come home.", "have" to "I have a red pen.",
+        "has" to "She has a kite.", "do" to "Do you like rice?", "does" to "Does he run fast?",
+        "come" to "Come and sit here.", "go" to "Let us go home.", "here" to "Sit here with me.",
+        "there" to "The bird is there.", "where" to "Where is my shoe?", "what" to "What is your name?",
+        "when" to "When is lunch?", "who" to "Who is at the door?", "why" to "Why is the sky blue?",
+        "this" to "This is my house.", "that" to "That is a big tree.", "one" to "I have one pencil.",
+        "two" to "I have two hands.", "see" to "I see a rainbow.", "look" to "Look at the bird.",
+        "can" to "I can jump high.", "like" to "I like to read.", "play" to "We play after school.",
+        "run" to "The dog can run fast.", "jump" to "The frog can jump.", "big" to "The elephant is big.",
+        "little" to "The ant is little.", "good" to "You did a good job.", "day" to "Today is a good day.",
+        "friend" to "My friend is kind.", "saw" to "I saw a cow.",
+        "were" to "We were at home.",
+        "because" to "I smiled because I was happy.", "people" to "Many people came.",
+        "water" to "I drink water.", "pen" to "I write with a pen.", "bag" to "My bag is red.",
+        "red" to "The apple is red.", "blue" to "The sky is blue.", "green" to "The leaf is green.",
+        "बस" to "हम बस से स्कूल जाते हैं।", "माँ" to "माँ खाना बनाती है।", "पापा" to "पापा दफ़्तर जाते हैं।",
+        "दादी" to "दादी कहानी सुनाती हैं।", "दोस्त" to "मेरा दोस्त अच्छा है।", "स्कूल" to "मैं स्कूल जाता हूँ।",
+        "खाना" to "हम साथ में खाना खाते हैं।", "दूध" to "मैं दूध पीता हूँ।", "आम" to "आम मीठा है।",
+        "पेड़" to "पेड़ पर चिड़िया है।", "चिड़िया" to "चिड़िया गाना गाती है।", "कुत्ता" to "कुत्ता भौंकता है।",
+        "बच्चे" to "बच्चे खेल रहे हैं।", "खेल" to "हम खेल खेलते हैं।", "रंग" to "मुझे लाल रंग पसंद है।",
+        "चाँद" to "रात को चाँद निकलता है।", "तारा" to "आसमान में तारा चमकता है।", "बारिश" to "बारिश में हम भीगे।",
+        "हवा" to "ठंडी हवा चल रही है।", "आसमान" to "आसमान नीला है।", "सेब" to "सेब लाल है।",
+        "अनार" to "अनार में लाल दाने हैं।", "इमली" to "इमली खट्टी होती है।", "ईख" to "ईख मीठा होता है।",
+        "उल्लू" to "उल्लू रात में जागता है।", "ऊन" to "माँ ऊन से स्वेटर बुनती है।", "एड़ी" to "मेरी एड़ी में चोट लगी।",
+        "ऐनक" to "दादा जी ऐनक पहनते हैं।", "ओखली" to "ओखली में मसाला कूटते हैं।", "औरत" to "औरत बाज़ार गई।",
+        "कक्षा" to "हमारी कक्षा बड़ी है।", "अध्यापक" to "अध्यापक पढ़ाते हैं।", "छात्र" to "छात्र पढ़ रहे हैं।",
+        "पढ़ना" to "मुझे पढ़ना अच्छा लगता है।", "लिखना" to "मैं नाम लिखना सीखता हूँ।", "शब्द" to "यह एक नया शब्द है।",
+    )
+
+    private val ALL_EXAMPLES: Map<String, String> by lazy { MORE + EXAMPLES }
+
     private fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
 
     val FALLBACK = EXAMPLES.keys.filter(::isHindi)
@@ -124,8 +165,13 @@ object TeachWords {
             (tricky.filter { w -> !isHindi(w) && w.all { it.isLetter() } } + FALLBACK_ENGLISH).distinct()
         }
 
-    /** A short sentence that uses the word, or null for a word Ollie has no example for (e.g. the child's own). */
-    fun example(word: String): String? = EXAMPLES[word]
+    /**
+     * A short sentence that uses the word: a written one for everyday words, and for any other
+     * word (e.g. a tricky word from the child's own book) a simple frame around it, so every word
+     * has an example.
+     */
+    fun example(word: String): String =
+        ALL_EXAMPLES[word] ?: ALL_EXAMPLES[word.lowercase()] ?: if (isHindi(word)) "हम \u201C$word\u201D पढ़ते हैं।" else "We can read the word \u201C$word\u201D."
 
     /**
      * Child-safe mapping. MATCHED and CLOSE (one sound off, e.g. a young voice) both count as
@@ -220,8 +266,11 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                     graph.readAloudChecker.cancel(); listenGen++; listening = false; outcome = null; lang = Lang.ENGLISH
                 })
             }
+            // No scrolling: everything between the language chips and the buttons fits the screen,
+            // shrinking a little on small phones.
+            ShrinkToFit(Modifier.weight(1f).fillMaxWidth()) {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -235,7 +284,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                         androidx.compose.material3.Text(word.original, style = AksharType.DisplayReading, color = AksharColors.TextPrimary)
                     }
                 }
-                TeachWords.example(word.original)?.let { sentence ->
+                TeachWords.example(word.original).let { sentence ->
                     AksharCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -256,6 +305,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                     onSpeakWord = { graph.speaker.speak(word.original, word.lang) },
                     onSpeakGlyph = { graph.speaker.speak(it.text, word.lang) },
                 )
+            }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 // The guide's spotlight finds this button by its English name in every language.
