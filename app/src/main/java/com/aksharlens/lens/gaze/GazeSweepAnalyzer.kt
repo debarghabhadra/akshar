@@ -279,6 +279,15 @@ class GazeSweepAnalyzer(
     private var dMax = Float.NaN
     private var yLine = -1
     private var upLookBacks = 0
+    private var dipDepth = 0f
+    private val backJumps = mutableListOf<Float>()
+
+    /**
+     * Every jump back along a line that came forward again, as its depth (text widths), counted
+     * or not. For the developer log only: it shows how big the child's look-backs look to the
+     * camera next to [lookBackDrop].
+     */
+    val backJumpDepths: List<Float> get() = backJumps.toList()
 
     /** Look-backs to an earlier line (part of the re-read count). */
     val lookBacksUp: Int get() = upLookBacks
@@ -327,11 +336,17 @@ class GazeSweepAnalyzer(
         val fx = GazeCalibration.median(fast.toList())
         if (fastMax.isNaN() || fx > fastMax) fastMax = fx
         val sweeping = lineMax >= sweepFrom && fx < maxOf(lineMax, fastMax) - sweepDrop
+        if (!sweeping && fastMax - fx > dipDepth) dipDepth = fastMax - fx
+        if (fx >= fastMax - config.recover) {
+            if (dipDepth >= config.minReReadDrop / 2f) backJumps += dipDepth
+            dipDepth = 0f
+        }
         when {
             lineMax >= sweepFrom && x < lineMax - sweepDrop -> {
                 lines++
                 lineMax = x
                 fastMax = fx
+                dipDepth = 0f
                 inDip = false
                 dipRun = 0
                 progress(s.tMs)

@@ -1,5 +1,21 @@
 package com.aksharlens.ui.screening
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.aksharlens.ui.components.Ollie
+import com.aksharlens.ui.theme.Shapes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.contracts.ScreeningItem
 import com.aksharlens.core.debug.DevLog
@@ -72,16 +89,43 @@ private fun LanguageChoice(onBack: () -> Unit, onStart: (Lang) -> Unit) {
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
             TopBar("Quick Check", onBack)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
-                OllieSays(ChildCopy.quickCheckHello)
-                BilingualText(ChildCopy.chooseLanguage, style = AksharType.TitleSm)
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                    ChoiceChip("हिंदी", pick == Lang.HINDI, { pick = Lang.HINDI }, Modifier.weight(1f), AksharType.ReadingWord)
-                    ChoiceChip("English", pick == Lang.ENGLISH, { pick = Lang.ENGLISH }, Modifier.weight(1f), AksharType.HeadlineMd)
+            // Ollie and the question in the middle, the two languages as big cards, the button at the bottom.
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            ) {
+                Ollie(112.dp)
+                BilingualText(ChildCopy.quickCheckHello, align = Alignment.CenterHorizontally, style = AksharType.TitleMd)
+                Spacer(Modifier.height(4.dp))
+                BilingualText(ChildCopy.chooseLanguage, align = Alignment.CenterHorizontally, style = AksharType.TitleSm, color = AksharColors.TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap), modifier = Modifier.fillMaxWidth()) {
+                    LanguageCard("अ", "हिंदी", pick == Lang.HINDI, { pick = Lang.HINDI }, Modifier.weight(1f))
+                    LanguageCard("A", "English", pick == Lang.ENGLISH, { pick = Lang.ENGLISH }, Modifier.weight(1f))
                 }
             }
             AksharButton("Let's play", { onStart(pick) }, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** A big language card: the first letter large, the language name under it. */
+@Composable
+private fun LanguageCard(letter: String, name: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .heightIn(min = 132.dp)
+            .clip(Shapes.Lg)
+            .background(if (selected) AksharColors.PrimarySoft else AksharColors.Surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Text(letter, style = AksharType.DisplayReading.copy(fontSize = 44.sp, lineHeight = 56.sp), color = if (selected) AksharColors.Primary else AksharColors.TextPrimary)
+        Text(name, style = AksharType.TitleMd, color = if (selected) AksharColors.Primary else AksharColors.TextSecondary)
     }
 }
 
@@ -171,20 +215,21 @@ private fun RoundIntro(
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
         GameTopBar(roundNumber, roundCount, progress, onBack, onReplay = null)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            AksharCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    PillBadge("Round $roundNumber", container = AksharColors.SecondarySoft, content = AksharColors.OnSecondarySoft)
-                    Text(title, style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                    BilingualText(say, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
-                }
+        // One calm block in the middle: a listening picture, the round's name, what to do, and
+        // Ollie's encouragement. The top bar already says which round it is.
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            Box(Modifier.size(112.dp).clip(CircleShape).background(AksharColors.PrimarySoft), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Hearing, contentDescription = null, tint = AksharColors.Primary, modifier = Modifier.size(56.dp))
             }
+            Text(title, style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
+            BilingualText(say, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
+            Spacer(Modifier.height(12.dp))
+            OllieSays(if (roundNumber == 1) ChildCopy.takeYourTime else ChildCopy.niceListening)
         }
-        OllieSays(if (roundNumber == 1) ChildCopy.takeYourTime else ChildCopy.niceListening)
         AksharButton("Let's go", onGo, Modifier.fillMaxWidth())
     }
 }

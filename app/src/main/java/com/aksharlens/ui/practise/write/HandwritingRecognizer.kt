@@ -53,6 +53,7 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         val lengthWeight: Float = 0.06f, // a scribble has far more ink than any letter
         val personalBonus: Float = 0.9f, // the child's own letters count a little more
         val benefitOfDoubt: Float = 1.08f, // the expected letter wins when within 8 % of the best
+        val strongMargin: Float = 0.4f, // a non-look-alike letter must be this much closer to count
     )
 
     var config = Config()
@@ -81,9 +82,16 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         if (e != null && best.first != expected) {
             // Something else looks closer. Only say so when it is clearly closer than the letter
             // the child meant; a near tie goes to the meant letter (but is not learned from).
+            val margin = (e.second - best.second) / e.second.coerceAtLeast(1e-4f)
+            // Children's handwriting often looks a bit like some other letter. That only counts
+            // when it is a classic swap (b/d, p/q, …), when the meant letter isn't close at all,
+            // or when the other letter is far closer; otherwise the meant letter is read.
+            // Hindi keeps the plain rule: a left-out or different matra must still show.
+            val swap = com.aksharlens.data.progress.Lookalikes.map[expected] == best.first || expected.any { it in 'ऀ'..'ॿ' }
             val clearlyOther = best.second <= config.maxScore &&
-                (e.second - best.second) / e.second.coerceAtLeast(1e-4f) >= config.minMargin &&
-                e.second > best.second * config.benefitOfDoubt
+                margin >= config.minMargin &&
+                e.second > best.second * config.benefitOfDoubt &&
+                (swap || e.second > config.maxScore || margin >= config.strongMargin)
             return if (clearlyOther) Result(best.first, e.first, best.second, e.second, sure = true)
             else Result(e.first, best.first, e.second, best.second, sure = e.second <= config.maxScore, clear = false)
         }

@@ -124,7 +124,8 @@ fun AnswerCard(
             .semantics { this.selected = selected }
             .padding(horizontal = Spacing.CardPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        // With no picture the word sits in the middle of the card.
+        horizontalArrangement = if (illustrationFor(iconKey) == null) Arrangement.Center else Arrangement.SpaceBetween,
     ) {
         Text(label, style = labelStyle, color = AksharColors.TextPrimary)
         illustrationFor(iconKey)?.let { Illustration(it) }
