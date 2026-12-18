@@ -142,6 +142,17 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         return GazeSweepAnalyzer(c, lineTexts = lines, lineY = lines.indices.map { it / (SILENT_ROWS - 1f) }, lineEnds = ends)
     }
 
+    // The page's line ends are known only once it is laid out, after its analyzer was made: pass
+    // them on then, so short lines move the highlight with shorter eye travel.
+    LaunchedEffect(geom, page, analyzer) {
+        val g = geom ?: return@LaunchedEffect
+        val a = analyzer ?: return@LaunchedEffect
+        if (!g.measured(page, pages[page].size)) return@LaunchedEffect
+        val ends = pages[page].indices.map { g.lineEnd(page, it) }
+        a.updateLineEnds(ends)
+        DevLog.i("ui", "silent reading: page ${page + 1} line ends ${ends.joinToString { "%.2f".format(it) }}")
+    }
+
     LaunchedEffect(tracker) {
         tracker.samples.collect { s ->
             when (phase) {
@@ -312,6 +323,9 @@ private class StageGeom(
     private val widths: Map<Int, Float>,
 ) {
     /** Where line [i] of [p]'s text ends, across the calibrated width (0..1); 1 if not measured yet. */
+    /** Whether every line of page [p] ([n] lines) has been measured. */
+    fun measured(p: Int, n: Int): Boolean = p == page && (0 until n).all { it in widths }
+
     fun lineEnd(p: Int, i: Int): Float =
         if (p != page) 1f else widths[i]?.let { (it / (textRight - textLeft)).coerceIn(0.05f, 1f) } ?: 1f
 }
@@ -364,7 +378,8 @@ private fun ReadingStage(
                                 color = AksharColors.TextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
-                                onTextLayout = { widths[i] = it.size.width.toFloat(); report() },
+                                // Where the text ends, not the row's width (the Text fills the row).
+                                onTextLayout = { widths[i] = it.getLineRight(0); report() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(16.dp))
