@@ -95,7 +95,7 @@ Setup: phone on a stand ~30 cm above the page, back camera down, screen brightne
 | 9 | **Finger moves fast** | Sweep across line | No popover spam; highlight smooth |
 | 10 | **Two hands / no hand** | Remove hand | Highlight fades; NO_HAND hint after 3 s |
 | 11 | **Page turn** | Turn page | Re-OCR within ~2 s, or Lock Page → unlock rescans |
-| 12 | **Screening** | Play all 9 items, answer some "off" | An "off" tap: Ollie says "Let's listen once more together", the sound plays again, that card fades; the matching tap moves on. No timer; result in profile counts first taps only |
+| 12 | **Screening** | Play all 9 items, answer some "off" | An "off" tap: Ollie says "Let's listen and try again" at once (never "Nice listening!"), the sound plays again, that card fades; the matching tap moves on. No timer; result in profile counts first taps only |
 | 13 | **Profile + QR** | Parent gate → profile → scan QR with a 2nd phone in airplane mode | Text card readable; no URL |
 | 14 | **Restart** | Kill app, reopen | Child, screening, tricky words still there |
 | 15 | **Demo safe mode** | Toggle in parent settings → Lens | Replay runs, badge says Demo |

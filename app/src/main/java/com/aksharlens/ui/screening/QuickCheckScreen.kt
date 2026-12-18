@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 /**
  * Stitch "find_screening_check" (TASKS C4). Language choice -> 3 rounds x 3 items -> done.
  * Child-safe: every tap gets the same calm teal hold. A tap that doesn't match gets "Let's listen
- * once more together", the sound again and another try (that card fades and can't be tapped);
+ * and try again" at once (never "Nice listening!"), the sound again and another try (that card fades and can't be tapped);
  * nothing says "wrong". No timer is shown; replays are unlimited. Only the first tap of each item
  * is saved for the parent profile, never shown here.
  */
@@ -136,6 +136,7 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
                 roundCount = session.roundCount,
                 progress = session.progress,
                 selected = selected,
+                selectedMatches = selected?.let { session.matches(it) } == true,
                 tried = tried,
                 onBack = onBack,
                 onReplay = { session.replay(); speak(s.item) },
@@ -203,6 +204,7 @@ private fun ItemView(
     roundCount: Int,
     progress: Float,
     selected: String?,
+    selectedMatches: Boolean,
     tried: Set<String>,
     onBack: () -> Unit,
     onReplay: () -> Unit,
@@ -241,8 +243,9 @@ private fun ItemView(
         }
         OllieSays(
             when {
-                selected != null -> ChildCopy.niceListening
-                tried.isNotEmpty() -> ChildCopy.listenAgain
+                // Right after the tap: "Nice listening!" only for the matching one.
+                selected != null && selectedMatches -> ChildCopy.niceListening
+                selected != null || tried.isNotEmpty() -> ChildCopy.tryAgain
                 else -> ChildCopy.takeYourTime
             },
         )

@@ -62,6 +62,9 @@ class QuickCheckSessionTest {
         s.startRound()
         val item = (s.step as Step.Item).item
         val others = item.options.filter { it.id != item.expectedOptionId }
+        // Ollie's words right after a tap: only the matching option is "Nice listening!".
+        assertFalse(s.matches(others[0].id))
+        assertTrue(s.matches(item.expectedOptionId))
         now = 1_200
         assertFalse(s.answer(others[0].id))
         assertEquals(Step.Item(item, 0), s.step)         // still on the same item
