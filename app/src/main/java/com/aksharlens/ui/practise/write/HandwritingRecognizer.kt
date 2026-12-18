@@ -95,6 +95,13 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         return Result(best.first, second?.first, best.second, second?.second ?: 1f, sure, clear)
     }
 
+    /** The best score of [strokes] against any of [candidates] (lower is closer; 1 = nothing to compare). */
+    fun closest(strokes: List<List<Pt>>, candidates: Collection<String>): Float {
+        if (strokes.sumOf { it.size } < 2) return 1f
+        val input = Template.fromStrokes(strokes)
+        return candidates.mapNotNull { templates[it] }.flatten().minOfOrNull { score(input, it) } ?: 1f
+    }
+
     /** A copy that also knows these extra templates (fonts, the child's own letters). */
     fun with(extra: Map<String, List<Template>>): HandwritingRecognizer {
         val merged = templates.toMutableMap()
