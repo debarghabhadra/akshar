@@ -18,7 +18,8 @@ CHARSET = list("abcdefghijklmnopqrstuvwxyz0123456789.,!?'- ") + [MIRROR]
 # letters whose mirror image is still a letter or looks the same are never marked
 # (b/d, p/q are read as the other letter; o, x, v ... look the same)
 MIRRORABLE = set("cefgjkrsz")
-MIRROR_P = 0.12  # share of mirrorable letters flipped in the child-style lines
+MIRROR_P = 0.12
+CAPS_P, CAPS_WORD_P, RULE_THROUGH_P = 0.25, 0.15, 0.4  # mixed case and lines written over rules  # share of mirrorable letters flipped in the child-style lines
 CH2I = {c: i + 1 for i, c in enumerate(CHARSET)}  # 0 = CTC blank
 
 WORDS = ("the a and is i to it was my he she we you they in on at for of with have has had be been are "
@@ -97,6 +98,7 @@ def child_line(pool, rng, H=64):
     x = 8; pieces = []
     letter_h = rng.uniform(22, 34)
     for wi, w in enumerate(words):
+        caps_word = rng.random() < CAPS_WORD_P
         for c in w:
             im = pool.get(c, rng)
             if im is None:
@@ -107,7 +109,9 @@ def child_line(pool, rng, H=64):
             if flip:
                 im = np.ascontiguousarray(im[:, ::-1])
             out_text.append(c + (MIRROR if flip else ""))
-            tall = c in "bdfhklt" or rng.random() < 0.15  # capitals and tall letters sometimes
+            # capitals mixed in (EMNIST letters are drawn upper or lower case); some words in
+            # big capitals throughout, as on the "cat in the hat" page
+            tall = c in "bdfhklt" or rng.random() < (0.9 if caps_word else CAPS_P)
             desc = c in "gjpqy"
             h = letter_h * (rng.uniform(1.2, 1.6) if tall else rng.uniform(0.75, 1.05)) * rng.uniform(0.85, 1.2)
             w_ = max(3, int(im.shape[1] * h / im.shape[0] * rng.uniform(0.8, 1.15)))
@@ -133,6 +137,12 @@ def child_line(pool, rng, H=64):
     ink = cv2.warpAffine(ink, M, (ink.shape[1], ink.shape[0]))
     if rng.random() < 0.6:
         ink = cv2.erode(ink, np.ones((2, 2), np.uint8))
+    if rng.random() < RULE_THROUGH_P:
+        # a ruled line the child wrote over: just under the letters or through their feet
+        y = int(np.clip(H * 0.72 + 12 + rng.normal(4, 4), 0, ink.shape[0] - 2))
+        slope = rng.uniform(-0.02, 0.02)
+        x1 = ink.shape[1] - 1
+        cv2.line(ink, (0, y), (x1, int(y + slope * x1)), int(rng.uniform(90, 200)), int(rng.integers(1, 3)))
     pg = paper(ink.shape[0], ink.shape[1], rng)
     tone = rng.uniform(20, 110)
     img = pg - (ink.astype(np.float32) / 255.0) * (pg - tone)
