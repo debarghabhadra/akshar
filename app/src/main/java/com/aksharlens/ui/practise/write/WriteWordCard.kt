@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -208,22 +209,20 @@ fun WriteWordCard(
             if (hindiMiss) {
                 OllieSays("That's okay! Look at how Ollie writes $word, then let's try once more.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
                 val notQuite = WriteResult(Outcome.HELPED, null, emptyList())
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    AksharButton("Next word", { onDone(tries.next(notQuite)) }, Modifier.weight(1f), ButtonStyle.Outlined)
-                    AksharButton("Try again", { tryAgain(notQuite) }, Modifier.weight(1f))
-                }
+                Spacer(Modifier.weight(1f))
+                AksharButton("Try again", { tryAgain(notQuite) }, Modifier.fillMaxWidth())
+                AksharButton("Next word", { onDone(tries.next(notQuite)) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             } else {
                 OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    AksharButton("Not quite", {
-                        if (retryUntilRight) hindiMiss = true
-                        else onDone(WriteResult(Outcome.HELPED, null, emptyList()))
-                    }, Modifier.weight(1f), ButtonStyle.Outlined)
-                    AksharButton("Yes, it matches", {
-                        val check = WordCheck(word, word, WordCheck.Status.SAME)
-                        onDone(tries.right(WriteResult(if (replays == 0 && !easier) Outcome.OK else Outcome.HELPED, check, Signals.writing(listOf(check), dictation = true))))
-                    }, Modifier.weight(1f))
-                }
+                Spacer(Modifier.weight(1f))
+                AksharButton("Yes, it matches", {
+                    val check = WordCheck(word, word, WordCheck.Status.SAME)
+                    onDone(tries.right(WriteResult(if (replays == 0 && !easier) Outcome.OK else Outcome.HELPED, check, Signals.writing(listOf(check), dictation = true))))
+                }, Modifier.fillMaxWidth())
+                AksharButton("Not quite", {
+                    if (retryUntilRight) hindiMiss = true
+                    else onDone(WriteResult(Outcome.HELPED, null, emptyList()))
+                }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             }
         } else if (done != null) {
             val (read, check, signals) = done
@@ -272,11 +271,11 @@ fun WriteWordCard(
                 else -> Outcome.HELPED
             }
             val thisTry = WriteResult(outcome, check, signals)
+            // Buttons at the bottom, one under the other, full width.
+            Spacer(Modifier.weight(1f))
             if (retryUntilRight && !same) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    AksharButton("Next word", { onDone(tries.next(thisTry)) }, Modifier.weight(1f), ButtonStyle.Outlined)
-                    AksharButton("Try again", { tryAgain(thisTry) }, Modifier.weight(1f))
-                }
+                AksharButton("Try again", { tryAgain(thisTry) }, Modifier.fillMaxWidth())
+                AksharButton("Next word", { onDone(tries.next(thisTry)) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             } else {
                 AksharButton("Continue", { onDone(tries.right(thisTry)) }, Modifier.fillMaxWidth())
             }
