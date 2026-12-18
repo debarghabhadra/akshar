@@ -76,7 +76,10 @@ fun WrittenWordLine(
         }
         val others = maybe.filter { !it.equals(meant.trim(), ignoreCase = true) }.take(2)
         if (others.isNotEmpty()) {
-            Text("Ollie's guess. Could also be: ${others.joinToString(" or ")}", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+            Text(
+                if (meant.isBlank()) "Maybe meant: ${others.joinToString(" or ")}" else "Ollie's guess. Could also be: ${others.joinToString(" or ")}",
+                style = AksharType.LabelMd, color = AksharColors.TextSecondary,
+            )
         }
     }
 }

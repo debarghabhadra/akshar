@@ -34,6 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +56,7 @@ import com.aksharlens.data.progress.WordPairing
 import com.aksharlens.data.progress.WritingCheck
 import com.aksharlens.data.handwriting.HandwritingReader
 import com.aksharlens.data.handwriting.HandwrittenWord
+import com.aksharlens.data.handwriting.KnownWordCheck
 import com.aksharlens.data.handwriting.PageWord
 import com.aksharlens.data.handwriting.WritingPage
 import com.aksharlens.data.handwriting.WritingPageStore
@@ -229,7 +233,18 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                     rows.forEachIndexed { i, r ->
                         if (r in right) return@forEachIndexed
-                        if (r.read != null) {
+                        // The word as it is on the page, so the grown-up checks Ollie's reading
+                        // against the writing itself (kept in memory only, never saved).
+                        r.read?.image?.let { img ->
+                            Image(
+                                img.asImageBitmap(), contentDescription = "The word as written on the page",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.heightIn(max = 64.dp).clip(Shapes.Sm),
+                            )
+                        }
+                        if (r.read != null && r.written.isBlank()) {
+                            Text("Ollie couldn't read this one. Type what you see, or remove it.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        } else if (r.read != null) {
                             // What Ollie read: changed letters highlighted, backwards letters shown
                             // mirrored, "Please check" when the reading was not sure.
                             WrittenWordLine(
@@ -242,7 +257,8 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                             OutlinedTextField(r.intended, { r.intended = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd,
                                 placeholder = { Text("meant", style = AksharType.LabelMd, color = AksharColors.TextSecondary) })
                             Text("came out as", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
-                            OutlinedTextField(r.written, { r.written = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd)
+                            OutlinedTextField(r.written, { r.written = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd,
+                                placeholder = { Text("written", style = AksharType.LabelMd, color = AksharColors.TextSecondary) })
                             IconButton({ rows.removeAt(i) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Remove this word", tint = AksharColors.TextSecondary) }
                         }
                     }
@@ -350,22 +366,42 @@ private fun pairRows(source: Source, dictated: String, read: PhotoRead, graph: A
     val written = read.words
     val hand = read.hand
     // Words the app knows were meant: pair them, then give each pair the reader's details back.
-    fun withDetails(pairs: List<Pair<String, String>>): List<PairRow> {
-        if (hand == null) return pairs.map { PairRow(it.first, it.second) }
-        var next = 0
-        return pairs.map { (m, w) ->
-            val k = (next until hand.size).firstOrNull { WritingCheck.normalise(hand[it].written) == w }
-            if (k != null) next = k + 1
-            PairRow(m, w, k?.let { hand[it] })
-        }
+    fun withDetails(meant: List<String>, pairs: () -> List<Pair<String, String>>): List<PairRow> {
+        if (hand == null) return pairs().map { PairRow(it.first, it.second) }
+        return knownRows(meant.filter { WritingCheck.normalise(it).isNotEmpty() }, hand)
     }
     return when (source) {
-        Source.COPIED -> withDetails(WordPairing.align(RecentPage.words, written))
-        Source.DICTATED -> withDetails(WordPairing.align(dictated.split(Regex("\\s+")), written))
+        Source.COPIED -> withDetails(RecentPage.words) { WordPairing.align(RecentPage.words, written) }
+        Source.DICTATED -> dictated.split(Regex("\\s+")).let { m -> withDetails(m) { WordPairing.align(m, written) } }
         // Free writing read by the handwriting reader: its guesser (trained on real children's
-        // spelling mistakes) suggests the meant word; the grown-up confirms or fixes it.
-        Source.FREE -> if (hand != null) hand.map { PairRow(it.maybeMeant.firstOrNull().orEmpty(), it.written, it) } else freeRows(written, graph)
+        // spelling mistakes) suggests the meant word, but only fills it in when the letters were
+        // read clearly; a word Ollie could hardly read is left for the grown-up to type.
+        Source.FREE -> if (hand != null) hand.map { w ->
+            PairRow(if (w.sure) w.maybeMeant.firstOrNull().orEmpty() else "", if (w.guess) "" else w.written, w)
+        } else freeRows(written, graph)
     }.ifEmpty { listOf(PairRow("", "")) }
+}
+
+/**
+ * Meant words known: each one is checked against the ink of the word paired with it (which
+ * spelling of the meant word the ink fits best), instead of trusting the free reading. A meant
+ * word with no written word is left for the grown-up.
+ */
+private fun knownRows(meant: List<String>, hand: List<HandwrittenWord>): List<PairRow> {
+    val pairs = KnownWordCheck.pair(meant, hand.map { it.written }) { i, j ->
+        val w = hand[j]
+        w.evidence?.let { KnownWordCheck.check(it, meant[i], w.written) } ?: KnownWordCheck.Checked(w.written, w.sure)
+    }
+    return meant.indices.map { i ->
+        val p = pairs[i] ?: return@map PairRow(meant[i], "")
+        val w = hand[p.first]; val c = p.second
+        val checked = w.copy(
+            written = c.spelling, sure = c.sure,
+            backwards = if (c.spelling.length == w.written.length) w.backwards else emptyList(),
+            conf = if (c.sure) 1.0 else w.conf,
+        )
+        PairRow(meant[i], c.spelling, checked)
+    }
 }
 
 private fun freeRows(written: List<String>, graph: AppGraph): List<PairRow> = run {
