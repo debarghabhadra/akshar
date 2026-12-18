@@ -20,13 +20,18 @@ class TeachWordsTest {
         assertTrue(TeachWords.FALLBACK_ENGLISH.size >= 20)
         // Every bundled word has a sentence that really uses it, in the same script.
         (TeachWords.FALLBACK + TeachWords.FALLBACK_ENGLISH).forEach { w ->
-            val sentence = TeachWords.example(w)!!
+            val sentence = TeachWords.example(w)
             assertTrue(w, sentence.lowercase().contains(w))
         }
-        TeachWords.FALLBACK.forEach { assertTrue(it, TeachWords.example(it)!!.any { c -> c in 'ऀ'..'ॿ' }) }
-        TeachWords.FALLBACK_ENGLISH.forEach { assertTrue(it, TeachWords.example(it)!!.none { c -> c in 'ऀ'..'ॿ' }) }
-        // The child's own tricky word has no ready-made example, and that is fine.
-        assertEquals(null, TeachWords.example("पेड़"))
+        TeachWords.FALLBACK.forEach { assertTrue(it, TeachWords.example(it).any { c -> c in 'ऀ'..'ॿ' }) }
+        TeachWords.FALLBACK_ENGLISH.forEach { assertTrue(it, TeachWords.example(it).none { c -> c in 'ऀ'..'ॿ' }) }
+        // Every word has an example now: common book words have their own sentence...
+        assertEquals("We play in the park.", TeachWords.example("we"))
+        assertTrue(TeachWords.example("पेड़").contains("पेड़"))
+        // ...and any other word (the child's own tricky word) gets a simple sentence around it.
+        assertTrue(TeachWords.example("dinosaur").contains("dinosaur"))
+        assertTrue(TeachWords.example("गुब्बारा").contains("गुब्बारा"))
+        assertTrue(TeachWords.example("गुब्बारा").any { c -> c in 'ऀ'..'ॿ' })
         // Words stay child-safe.
         TeachWords.EXAMPLES.values.forEach { s ->
             listOf("wrong", "incorrect", "fail", "test", "score").forEach { bad -> assertFalse(s, s.lowercase().contains(bad)) }
