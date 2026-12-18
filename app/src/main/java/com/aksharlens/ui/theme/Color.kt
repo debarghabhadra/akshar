@@ -12,7 +12,7 @@ object AksharColors {
     val PrimarySoft = Color(0xFFE6F4F1)
     val OnPrimarySoft = Color(0xFF003734)
     val Secondary = Color(0xFFF4A236)       // Warm Amber
-    val OnSecondary = Color(0xFF1F2933)
+    val OnSecondary = Color(0xFFFFFFFF)       // white on amber
     val SecondarySoft = Color(0xFFFFF8EC)
     val OnSecondarySoft = Color(0xFF482A00)
     val SoftCoral = Color(0xFFE87A5D)       // matra + gentle support tags, never "error red"

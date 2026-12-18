@@ -33,6 +33,8 @@ data class TraceCard(
     val lines: TraceLines = TraceLines.Notebook,
     /** Stroke Studio group (vowel, consonant, …); empty for English. */
     val group: String = "",
+    /** Each stroke's part (stem, body, shirorekha), when known: used to build matras for any letter. */
+    val roles: List<String> = emptyList(),
 )
 
 /** Ruled lines behind a letter, in box units. */
