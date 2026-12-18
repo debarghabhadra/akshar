@@ -1,0 +1,23 @@
+{
+ "truth_lines": 9,
+ "truth_words": 41,
+ "lines_found": 9,
+ "word_boxes": 41,
+ "word_accuracy": 0.268,
+ "cer": 0.349,
+ "lines_right": 7,
+ "words_with_own_box": 37,
+ "misspelt_words": 24,
+ "misspelt_flagged": 21,
+ "right_words": 16,
+ "right_words_flagged": 10,
+ "sure_words": 8,
+ "sure_words_read_right": 4,
+ "free_writing": {
+  "words": 39,
+  "meant_guessed_right": 11,
+  "meant_in_top3": 15,
+  "misspelt_flagged": 15,
+  "right_words_flagged": 8
+ }
+}
