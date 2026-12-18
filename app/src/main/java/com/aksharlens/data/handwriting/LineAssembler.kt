@@ -227,6 +227,20 @@ object LineAssembler {
         return ops.reversed()
     }
 
+    private val digitAsLetter = mapOf('0' to 'o', '1' to 'l', '5' to 's')
+
+    /**
+     * A handwritten o, l or s inside a word is often read as 0, 1 or 5 ("z00"). In a word that
+     * is mostly letters they are put back as letters, so they aren't dropped with the digits.
+     * Real numbers ("10", "2024") are left alone.
+     */
+    fun fixDigits(letters: List<ReadLetter>): List<ReadLetter> {
+        val latin = letters.count { it.letter in 'a'..'z' }
+        val swappable = letters.count { it.letter in digitAsLetter }
+        if (swappable == 0 || latin < 1 || swappable > latin + 1 || letters.size < 2) return letters
+        return letters.map { l -> digitAsLetter[l.letter]?.let { l.copy(letter = it) } ?: l }
+    }
+
     /** Python's round(p, 3) (exact value, ties to even), so "sure" matches the scored reader. */
     fun round3(p: Double): Double = BigDecimal(p).setScale(3, RoundingMode.HALF_EVEN).toDouble()
 }

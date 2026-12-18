@@ -69,6 +69,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
     val entries by DevLog.entries.collectAsState()
     val metrics by DevLog.metrics.collectAsState()
     val demo by graph.demoSafeMode.collectAsState()
+    val cleanPhoto by LocalSettings.get(context).cleanWritingPhoto.collectAsState()
     var tag by remember { mutableStateOf("all") }
     var copied by remember { mutableStateOf(false) }
     var exportNote by remember { mutableStateOf<String?>(null) }
@@ -83,6 +84,9 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
                     SwitchRow("Demo safe mode", null, demo) {
                         graph.demoSafeMode.value = it
                         LocalSettings.get(context).setDemoSafeMode(it)
+                    }
+                    SwitchRow("Clean up writing photos", "Show Ollie my writing: crop to the paper and level the lines", cleanPhoto) {
+                        LocalSettings.get(context).setCleanWritingPhoto(it)
                     }
                     AksharButton(exportNote ?: "Save demo page to Downloads", {
                         exportNote = when (val n = DemoExport.toDownloads(context)) {

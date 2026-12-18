@@ -37,4 +37,29 @@ class WordPairingTest {
     @Test fun alignLeavesNonsensePairsBlank() {
         assertEquals(listOf("" to "he", "" to "skol"), WordPairing.align(listOf("when", "meant"), listOf("he", "skol")))
     }
+
+    @Test fun alignKeepsMisreadWordsInTheirPlace() {
+        // Prabhat's dictated page "I like going to the zoo. My mother likes candy", read badly.
+        val meant = "I like going to the zoo. My mother likes candy".split(" ")
+        val read = listOf("i", "lieke", "goeng", "tr", "thi", "zuc", "my", "mattar", "viker", "ifiaribiy")
+        assertEquals(
+            listOf("i" to "i", "like" to "lieke", "going" to "goeng", "to" to "tr", "the" to "thi", "zoo" to "zuc",
+                "my" to "my", "mother" to "mattar", "likes" to "viker", "candy" to "ifiaribiy"),
+            WordPairing.align(meant, read),
+        )
+    }
+
+    @Test fun anchoredRunsNeedLikeNeighboursAndShortRuns() {
+        val t = true; val f = false
+        // between two like pairs: kept
+        assertEquals(listOf(f, t, f), WordPairing.anchoredRuns(listOf(t, t, t), listOf(t, f, t)))
+        // at the end after a like pair: kept
+        assertEquals(listOf(f, f, t, t), WordPairing.anchoredRuns(listOf(t, t, t, t), listOf(t, t, f, f)))
+        // a run of three is too long
+        assertEquals(listOf(f, f, f, f, f, f), WordPairing.anchoredRuns(listOf(t, t, t, t, t, t), listOf(t, t, f, f, f, t)))
+        // fewer than half alike: nothing kept
+        assertEquals(listOf(f, f, f), WordPairing.anchoredRuns(listOf(t, t, t), listOf(f, t, f)))
+        // a skipped word (not paired) next to it is no anchor
+        assertEquals(listOf(f, f, f, f), WordPairing.anchoredRuns(listOf(t, t, f, t), listOf(t, t, f, f)))
+    }
 }

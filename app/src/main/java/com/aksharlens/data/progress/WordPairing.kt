@@ -35,7 +35,38 @@ object WordPairing {
             }
         }
         // A pair that shares almost nothing is not a real pairing: leave the meant word for the grown-up.
-        return out.reversed().map { (m, w) -> if (m.isNotEmpty() && w.isNotEmpty() && !(distance(m, w) <= 0.34f || (distance(m, w) <= 0.5f && startsAlike(m, w)))) "" to w else m to w }
+        // Unless it sits in a short run between words that do pair up (or between one and the end of
+        // the page): then it is the word in that place, just written or read very differently.
+        val pairs = out.reversed()
+        val alike = pairs.map { (m, w) -> m.isNotEmpty() && w.isNotEmpty() && (distance(m, w) <= 0.34f || (distance(m, w) <= 0.5f && startsAlike(m, w))) }
+        val anchored = anchoredRuns(pairs.map { (m, w) -> m.isNotEmpty() && w.isNotEmpty() }, alike)
+        return pairs.mapIndexed { k, (m, w) -> if (m.isNotEmpty() && w.isNotEmpty() && !alike[k] && !anchored[k]) "" to w else m to w }
+    }
+
+    /** Longest run of unlike pairs kept in place between like pairs. */
+    const val MAX_RUN = 2
+
+    /**
+     * True for an unlike pair ([paired] but not [alike]) in a run of at most [MAX_RUN] such pairs
+     * with like pairs on both sides, or on one side and the start or end of the page, and only when
+     * at least half of all pairs are alike (otherwise the words are too far off to trust places).
+     */
+    fun anchoredRuns(paired: List<Boolean>, alike: List<Boolean>): List<Boolean> {
+        val n = paired.size
+        val out = BooleanArray(n)
+        if (alike.count { it } * 2 < paired.count { it }) return out.toList()
+        var i = 0
+        while (i < n) {
+            if (!paired[i] || alike[i]) { i++; continue }
+            var j = i
+            while (j < n && paired[j] && !alike[j]) j++
+            val before = if (i == 0) null else alike[i - 1]
+            val after = if (j == n) null else alike[j]
+            val ok = j - i <= MAX_RUN && before != false && after != false && (before == true || after == true)
+            if (ok) for (k in i until j) out[k] = true
+            i = j
+        }
+        return out.toList()
     }
 
     /**

@@ -1,0 +1,195 @@
+package com.aksharlens.data.handwriting
+
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.Rect
+import org.opencv.core.Scalar
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Cleans a photo of a written page before the line finder sees it. Photos are often taken with
+ * the page lying crooked on a dark desk: the desk counts as "ink", and lines that slope 10° make
+ * each line's crop tall, so the letters shrink to a few pixels in the line model. Here:
+ *  1. the paper is found (largest bright shape) and everything outside it is painted paper colour,
+ *  2. light is flattened (shadows across the page),
+ *  3. the page is turned so the lines are level (the angle where rows of ink are tightest).
+ * [HandwritingReader] reads both this page and the photo as taken, and keeps the reading with more
+ * confident letters, so this step can only help. Always returns a new Mat (the caller releases it).
+ */
+object PagePrep {
+    const val MAX_ANGLE = 20.0
+    const val STEP = 0.5
+    /** Turning must make the ink rows this much tighter than leaving the page as it is. */
+    const val TURN_GAIN = 1.05
+    const val MIN_TURN = 1.0
+
+    fun prepare(grey: Mat): Mat {
+        val cropped = cropToPaper(grey)
+        var out = flattenLight(cropped ?: grey)
+        cropped?.release()
+        val angle = skewAngle(out)
+        if (abs(angle) >= MIN_TURN) {
+            val turned = rotate(out, angle)
+            out.release()
+            out = turned
+        }
+        return out
+    }
+
+    /** The page with everything outside the paper painted paper colour, cropped to the paper; null if no paper shape is clear. */
+    fun cropToPaper(grey: Mat): Mat? {
+        val h = grey.rows(); val w = grey.cols()
+        val s = minOf(1.0, 1000.0 / maxOf(h, w))
+        val small = Mat(); Imgproc.resize(grey, small, Size(maxOf(1.0, w * s), maxOf(1.0, h * s)), 0.0, 0.0, Imgproc.INTER_AREA)
+        val blur = Mat(); Imgproc.GaussianBlur(small, blur, Size(5.0, 5.0), 0.0)
+        val bin = Mat(); Imgproc.threshold(blur, bin, 0.0, 255.0, Imgproc.THRESH_BINARY + Imgproc.THRESH_OTSU)
+        blur.release()
+        val contours = ArrayList<MatOfPoint>()
+        val hier = Mat()
+        Imgproc.findContours(bin, contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+        hier.release(); bin.release()
+        val best = contours.maxByOrNull { Imgproc.contourArea(it) }
+        val frac = best?.let { Imgproc.contourArea(it) / (small.rows().toDouble() * small.cols()) } ?: 0.0
+        // No clear paper (the page fills the photo, or nothing bright is big enough): leave it.
+        if (best == null || frac < 0.10 || frac > 0.97) {
+            contours.forEach { it.release() }; small.release()
+            return null
+        }
+        val maskSmall = Mat.zeros(small.size(), CvType.CV_8UC1)
+        Imgproc.drawContours(maskSmall, listOf(best), -1, Scalar(255.0), -1)
+        contours.forEach { it.release() }
+        // Stay a little inside the paper's edge: the edge and its shadow are not writing.
+        val k = maxOf(3, (0.015 * minOf(small.rows(), small.cols())).toInt())
+        val el = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(k.toDouble(), k.toDouble()))
+        Imgproc.erode(maskSmall, maskSmall, el)
+        el.release(); small.release()
+        val mask = Mat(); Imgproc.resize(maskSmall, mask, Size(w.toDouble(), h.toDouble()), 0.0, 0.0, Imgproc.INTER_NEAREST)
+        maskSmall.release()
+        val px = ByteArray(w * h); grey.get(0, 0, px)
+        val mk = ByteArray(w * h); mask.get(0, 0, mk)
+        val box: Rect = Imgproc.boundingRect(mask)
+        mask.release()
+        if (box.width < 16 || box.height < 16) return null
+        val hist = LongArray(256)
+        for (i in px.indices) if (mk[i].toInt() != 0) hist[px[i].toInt() and 0xFF]++
+        val paper = medianOf(hist)
+        val crop = ByteArray(box.width * box.height)
+        for (y in 0 until box.height) for (x in 0 until box.width) {
+            val i = (box.y + y) * w + box.x + x
+            crop[y * box.width + x] = if (mk[i].toInt() != 0) px[i] else paper.toByte()
+        }
+        return Mat(box.height, box.width, CvType.CV_8UC1).also { it.put(0, 0, crop) }
+    }
+
+    /** Divides the page by its own blurred brightness, so shadows and uneven light go flat. */
+    fun flattenLight(grey: Mat): Mat {
+        val k = maxOf(15, ((0.04 * maxOf(grey.rows(), grey.cols())).toInt() / 2) * 2 + 1).toDouble()
+        val bg = Mat()
+        val el = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(k, k))
+        Imgproc.morphologyEx(grey, bg, Imgproc.MORPH_CLOSE, el) // ink filled in with the paper around it
+        el.release()
+        Imgproc.GaussianBlur(bg, bg, Size(0.0, 0.0), k / 4)
+        val f = Mat(); grey.convertTo(f, CvType.CV_32F)
+        val b = Mat(); bg.convertTo(b, CvType.CV_32F)
+        bg.release()
+        Core.max(b, Scalar(1.0), b)
+        Core.divide(f, b, f, 235.0)
+        val out = Mat(); f.convertTo(out, CvType.CV_8U) // saturates to 0..255
+        f.release(); b.release()
+        return out
+    }
+
+    /** Degrees to turn [grey] (counter-clockwise, as OpenCV) so its lines are level; 0 when turning doesn't help. */
+    fun skewAngle(grey: Mat): Double {
+        val h = grey.rows(); val w = grey.cols()
+        val s = minOf(1.0, 800.0 / maxOf(h, w))
+        val small = Mat(); Imgproc.resize(grey, small, Size(maxOf(1.0, w * s), maxOf(1.0, h * s)), 0.0, 0.0, Imgproc.INTER_AREA)
+        Imgproc.GaussianBlur(small, small, Size(3.0, 3.0), 0.0)
+        val ink = Mat(); Imgproc.threshold(small, ink, 0.0, 255.0, Imgproc.THRESH_BINARY_INV + Imgproc.THRESH_OTSU)
+        val sw = ink.cols(); val sh = ink.rows()
+        val px = ByteArray(sw * sh); ink.get(0, 0, px)
+        small.release(); ink.release()
+        val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
+        for (y in 0 until sh) for (x in 0 until sw) if (px[y * sw + x].toInt() != 0) { xs += x; ys += y }
+        return bestAngle(xs.toIntArray(), ys.toIntArray(), sw, sh)
+    }
+
+    /**
+     * The angle (degrees) whose turn packs the ink points into the tightest rows: rows of ink are
+     * summed and squared, which is largest when each written line falls on as few rows as
+     * possible. 0 unless turning beats leaving it by [TURN_GAIN]. Pure Kotlin, tested.
+     */
+    fun bestAngle(xs: IntArray, ys: IntArray, w: Int, h: Int): Double {
+        if (xs.isEmpty()) return 0.0
+        val cx = w / 2.0; val cy = h / 2.0
+        val span = (w + h) * 2 + 4
+        fun score(deg: Double): Double {
+            val r = Math.toRadians(deg)
+            val c = cos(r); val sn = sin(r)
+            val rows = DoubleArray(span)
+            for (i in xs.indices) {
+                // y after turning the page by deg about its centre (OpenCV's direction)
+                val y = -(xs[i] - cx) * sn + (ys[i] - cy) * c + cy
+                val k = (y.roundToInt() + span / 4).coerceIn(0, span - 1)
+                rows[k] += 1.0
+            }
+            var sum = 0.0
+            for (v in rows) sum += v * v
+            return sum
+        }
+        val flat = score(0.0)
+        var best = 0.0; var bestScore = flat
+        var a = -MAX_ANGLE
+        while (a <= MAX_ANGLE + 1e-9) {
+            val sc = score(a)
+            if (sc > bestScore) { bestScore = sc; best = a }
+            a += STEP
+        }
+        return if (abs(best) >= MIN_TURN && bestScore > TURN_GAIN * flat) best else 0.0
+    }
+
+    /** [grey] turned by [deg] degrees, grown so nothing is cut off; new corners are paper colour. */
+    fun rotate(grey: Mat, deg: Double): Mat {
+        val h = grey.rows(); val w = grey.cols()
+        val px = ByteArray(w * h); grey.get(0, 0, px)
+        val paper = Stats.percentileU8(px, 90.0)
+        val m = Imgproc.getRotationMatrix2D(org.opencv.core.Point(w / 2.0, h / 2.0), deg, 1.0)
+        val r = Math.toRadians(deg)
+        val nw = (h * abs(sin(r)) + w * abs(cos(r))).toInt()
+        val nh = (h * abs(cos(r)) + w * abs(sin(r))).toInt()
+        m.put(0, 2, m.get(0, 2)[0] + nw / 2.0 - w / 2.0)
+        m.put(1, 2, m.get(1, 2)[0] + nh / 2.0 - h / 2.0)
+        val out = Mat()
+        Imgproc.warpAffine(grey, out, m, Size(nw.toDouble(), nh.toDouble()), Imgproc.INTER_LINEAR, Core.BORDER_CONSTANT, Scalar(paper))
+        m.release()
+        return out
+    }
+
+    private fun medianOf(hist: LongArray): Int {
+        val total = hist.sum()
+        var seen = 0L
+        for (v in 0..255) { seen += hist[v]; if (seen * 2 >= total) return v }
+        return 255
+    }
+
+    /**
+     * How good a page reading is: letters read with confidence count, very unsure ones count
+     * against it. A crooked photo read as is gives many unsure scraps; read clean it gives words.
+     */
+    fun score(words: List<ReadWord>): Double {
+        var s = 0.0
+        for (w in words) for (l in w.letters) s += when {
+            l.p >= LineAssembler.SURE_P -> 1.0
+            l.p < 0.5 -> -0.5
+            else -> 0.0
+        }
+        return s
+    }
+}

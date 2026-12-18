@@ -36,30 +36,55 @@ class HandwritingReader private constructor(
     val guesser: SpellGuesser,
 ) : Closeable {
 
-    /** Reads every line of [page]; words in reading order. */
-    fun read(page: Bitmap, guessMeant: Boolean = true): List<HandwrittenWord> {
+    /**
+     * Reads every line of [page]; words in reading order. With [cleanPage], the page is also read
+     * cropped to the paper, with flat light and level lines ([PagePrep]), and the reading with more
+     * confident letters is kept, so a photo the reader already read well is never made worse.
+     */
+    fun read(page: Bitmap, guessMeant: Boolean = true, cleanPage: Boolean = true): List<HandwrittenWord> {
         val rgba = Mat(); Utils.bitmapToMat(page, rgba)
         val grey = Mat(); Imgproc.cvtColor(rgba, grey, Imgproc.COLOR_RGBA2GRAY)
         rgba.release()
         val t0 = System.currentTimeMillis()
-        val lines = LineFinder.find(grey)
+        var words = readPage(grey)
+        var how = "as taken"
+        if (cleanPage) {
+            runCatching {
+                val clean = PagePrep.prepare(grey)
+                try { readPage(clean) } finally { clean.release() }
+            }.onFailure { DevLog.w("data", "handwriting: page clean-up stopped (${it.message})") }
+                .getOrNull()?.let { cleaned ->
+                    val a = PagePrep.score(words.map { it.second }); val b = PagePrep.score(cleaned.map { it.second })
+                    DevLog.i("data", "handwriting: photo as taken scores $a, cleaned page $b")
+                    if (b > a) { words = cleaned; how = "cleaned" }
+                }
+        }
         grey.release()
         val out = ArrayList<HandwrittenWord>()
+        for ((n, w) in words) {
+            val letters = LineAssembler.fixDigits(w.letters)
+            if (letters.none { it.letter.isLetter() }) continue // numbers and marks: nothing to compare
+            // only letters are compared, so the reader's punctuation is dropped here
+            val keep = letters.filter { it.letter.isLetter() }
+            val written = keep.joinToString("") { it.letter.toString() }
+            val alts = if (guessMeant) guesser.guess(written) else emptyList()
+            out += HandwrittenWord(written, keep.indices.filter { keep[it].reversed }, w.sure, alts, n)
+        }
+        DevLog.i("data", "handwriting: ${out.size} words ($how page) in ${System.currentTimeMillis() - t0} ms")
+        return out
+    }
+
+    /** Every word on [grey] with its line number. */
+    private fun readPage(grey: Mat): List<Pair<Int, ReadWord>> {
+        val lines = LineFinder.find(grey)
+        val out = ArrayList<Pair<Int, ReadWord>>()
         lines.forEachIndexed { n, line ->
             try {
-                for (w in readLine(line.image, line.letterH)) {
-                    if (w.literal.none { it.isLetter() }) continue // numbers and marks: nothing to compare
-                    // only letters are compared, so the reader's punctuation is dropped here
-                    val keep = w.letters.filter { it.letter.isLetter() }
-                    val written = keep.joinToString("") { it.letter.toString() }
-                    val alts = if (guessMeant) guesser.guess(written) else emptyList()
-                    out += HandwrittenWord(written, keep.indices.filter { keep[it].reversed }, w.sure, alts, n)
-                }
+                for (w in readLine(line.image, line.letterH)) out += n to w
             } finally {
                 line.image.release()
             }
         }
-        DevLog.i("data", "handwriting: ${lines.size} lines, ${out.size} words in ${System.currentTimeMillis() - t0} ms")
         return out
     }
 
