@@ -21,6 +21,7 @@ MIRROR_MIN = 0.5  # mirror mark confidence needed to report a backwards letter
 # Tuned on 250 lines from IAM's validation writers (not on any child's page): CER 6.7% -> 5.7%.
 SUB_MARGIN, DROP_BELOW, INSERT_ABOVE = 0.0, 0.3, 0.8
 LEAD_COVER = 0.6
+AGREE_BOOST = False  # tried: more words count as sure on the pages, but the test words got 1 confident false alarm
 LEAD_MARGIN = -0.1  # leader per line; tuned leaving one real page out at a time (see README)
 
 
@@ -52,7 +53,9 @@ def _vote(ours, paddle):
     for op in align(oc, pc):
         k, i, j = op[0], op[3], op[4]
         if k == "same":
-            out.append(ours[i])
+            c, po, x = ours[i]
+            # both readers agree on this letter: its confidence is that at least one is right
+            out.append((c, 1 - (1 - po) * (1 - paddle[j][1]), x) if AGREE_BOOST and c != " " else ours[i])
         elif k == "sub":
             out.append(paddle[j] if paddle[j][1] > ours[i][1] + SUB_MARGIN else ours[i])
         elif k == "swap":
@@ -68,6 +71,7 @@ def _vote(ours, paddle):
 RUN_MIN_ZIPF = 3.5  # a piece of 4+ letters must be at least this common (wordfreq Zipf scale)
 RUN_SHORT = {"a", "i"}  # two-letter pieces ("be us") split misspellings apart too easily
 RUN_SPLIT_COST = 3.0
+SPLIT_PENALTY = 16.0  # split run-together words with the meant-word guesser (None = off); see README
 SPLIT_RUN_TOGETHER = False  # off: helped "my weekend" (+3 words) but cost the first real page a word
 
 
@@ -105,6 +109,7 @@ class CtcPageReader:
         # a second line model trained with the mirror mark: used only to spot backwards letters,
         # so the letters themselves are still read by the main model (no score on them changes)
         self.mirror = LineReader(mirror_model) if mirror_model else None
+        self._guesser = None
         self.tta = tta
         self.paddle = None
         if ppocr_dir:  # a second opinion on each line (see combine)
@@ -163,8 +168,23 @@ class CtcPageReader:
                                 "box": (int(x - 0.3 * lh), 0, int(x + 0.3 * lh), h)})
             if not letters:
                 continue
-            for part in (split_run_together(letters) if SPLIT_RUN_TOGETHER else [letters]):
+            for part in self._split(letters):
                 out.append(self._word(img, part, box, h, lh))
+        return out
+
+    def _split(self, letters):
+        if SPLIT_RUN_TOGETHER:
+            return split_run_together(letters)
+        w = "".join(l["letter"] for l in letters)
+        if SPLIT_PENALTY is None or len(w) < 6 or not w.isalpha():
+            return [letters]
+        if self._guesser is None:
+            from spell_guess import Guesser
+            import os
+            self._guesser = Guesser(os.path.join(os.path.dirname(os.path.abspath(__file__)), "model", "spell_costs.json"))
+        out, i = [], 0
+        for n in self._guesser.split(w, SPLIT_PENALTY):
+            out.append(letters[i:i + n]); i += n
         return out
 
     def _word(self, img, letters, box, h, lh):
