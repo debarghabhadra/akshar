@@ -19,11 +19,17 @@ class GazeCalibration(
      * Used to set how far back the eyes must jump before it counts as a look-back.
      */
     val noise: Float = 0f,
+    /**
+     * True: the head turn is added to the eyes ([GazeSample.hc]). False: the eyes alone ([h]),
+     * used when the head-turn estimate made the looks less clear (a noisy nose estimate on a
+     * small face can cancel the eyes' own movement).
+     */
+    val useHead: Boolean = true,
 ) {
     fun map(h: Float): Float = (h - left) / (right - left)
-    fun mapX(s: GazeSample): Float = map(s.hc)
+    fun mapX(s: GazeSample): Float = map(if (useHead) s.hc else s.h)
     val hasLines: Boolean get() = !top.isNaN() && !bottom.isNaN()
-    fun mapY(s: GazeSample): Float = if (hasLines) (s.vc - top) / (bottom - top) else Float.NaN
+    fun mapY(s: GazeSample): Float = if (hasLines) ((if (useHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
 
     /** The five places Ollie sits during calibration, on the passage card (x, y in 0..1). */
     enum class Target(val x: Float, val y: Float) {
@@ -37,6 +43,10 @@ class GazeCalibration(
         const val MIN_SPAN = 0.03f
         const val MIN_V_SPAN = 0.015f
         const val MIN_SAMPLES = 5
+        /** Five looks: the smallest left-to-right span of the eyes that still maps the text. */
+        const val MIN_SPAN_FIVE = 0.012f
+        /** Fewest usable readings for one look of the five (a slow phone gives ~8 a second). */
+        const val MIN_LOOK_SAMPLES = 3
         /** Below this fit quality the child is gently asked to look once more. */
         const val GOOD_QUALITY = 0.6f
 
@@ -58,28 +68,52 @@ class GazeCalibration(
          * unsteady. The vertical part is used only if the top and bottom looks really differ.
          */
         fun fromFive(looks: Map<Target, List<List<GazeSample>>>): Fit {
+            val head = fit(looks, useHead = true)
+            val eyes = fit(looks, useHead = false)
+            val h = head.cal
+            val e = eyes.cal ?: return head
+            return when {
+                h == null -> eyes
+                eyes.good && !head.good -> eyes
+                eyes.good == head.good && e.quality > h.quality + 0.15f -> eyes
+                else -> head
+            }
+        }
+
+        /** What the camera saw at each look, for the developer log (no pictures, numbers only). */
+        fun describe(looks: Map<Target, List<List<GazeSample>>>): String =
+            Target.entries.joinToString("; ") { t ->
+                val all = looks[t].orEmpty().flatten()
+                val u = all.filter { it.usable }
+                if (u.isEmpty()) "${t.name.lowercase()} 0/${all.size}"
+                else "${t.name.lowercase()} ${u.size}/${all.size} h=%.3f hc=%.3f v=%.3f".format(median(u.map { it.h }), median(u.map { it.hc }), median(u.map { it.v }))
+            }
+
+        private fun fit(looks: Map<Target, List<List<GazeSample>>>, useHead: Boolean): Fit {
+            val gx: (GazeSample) -> Float = if (useHead) { s -> s.hc } else { s -> s.h }
+            val gy: (GazeSample) -> Float = if (useHead) { s -> s.vc } else { s -> s.v }
             val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
             var noisy = 0
             var total = 0
             val spreads = ArrayList<Float>()
             for ((t, reps) in looks) for (rep in reps) {
                 val u = rep.filter { it.usable }
-                if (u.size < MIN_SAMPLES) continue
+                if (u.size < MIN_LOOK_SAMPLES) continue
                 total++
-                val hs = u.map { it.hc }
+                val hs = u.map(gx)
                 val hm = median(hs)
                 // Unsteady look: half the samples further than this from the median.
                 val mad = median(hs.map { kotlin.math.abs(it - hm) })
                 if (mad > 0.04f) noisy++
                 spreads += mad
-                pts += Triple(t, hm, median(u.map { it.vc }))
+                pts += Triple(t, hm, median(u.map(gy)))
             }
             val xs = pts.filter { it.first.y == 0.5f } // left, centre, right
             if (xs.map { it.first }.distinct().size < 2) return Fit(null, false)
             val (ax, bx, r2x) = line(xs.map { it.first.x }, xs.map { it.second })
             val left = bx
             val right = ax + bx
-            if (kotlin.math.abs(right - left) < MIN_SPAN) return Fit(null, false)
+            if (kotlin.math.abs(right - left) < MIN_SPAN_FIVE) return Fit(null, false)
             val ys = pts.filter { it.first.x == 0.5f } // top, centre, bottom
             var top = Float.NaN
             var bottom = Float.NaN
@@ -96,7 +130,7 @@ class GazeCalibration(
             val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
             // MAD to a standard deviation (x1.48), in text widths.
             val noise = if (spreads.isEmpty()) 0f else (median(spreads) * 1.48f / kotlin.math.abs(right - left)).coerceIn(0f, 1f)
-            val cal = GazeCalibration(left, right, top, bottom, quality, noise)
+            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead)
             return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
         }
 
@@ -279,6 +313,15 @@ class GazeSweepAnalyzer(
     private var dMax = Float.NaN
     private var yLine = -1
     private var upLookBacks = 0
+    private var dipDepth = 0f
+    private val backJumps = mutableListOf<Float>()
+
+    /**
+     * Every jump back along a line that came forward again, as its depth (text widths), counted
+     * or not. For the developer log only: it shows how big the child's look-backs look to the
+     * camera next to [lookBackDrop].
+     */
+    val backJumpDepths: List<Float> get() = backJumps.toList()
 
     /** Look-backs to an earlier line (part of the re-read count). */
     val lookBacksUp: Int get() = upLookBacks
@@ -327,11 +370,17 @@ class GazeSweepAnalyzer(
         val fx = GazeCalibration.median(fast.toList())
         if (fastMax.isNaN() || fx > fastMax) fastMax = fx
         val sweeping = lineMax >= sweepFrom && fx < maxOf(lineMax, fastMax) - sweepDrop
+        if (!sweeping && fastMax - fx > dipDepth) dipDepth = fastMax - fx
+        if (fx >= fastMax - config.recover) {
+            if (dipDepth >= config.minReReadDrop / 2f) backJumps += dipDepth
+            dipDepth = 0f
+        }
         when {
             lineMax >= sweepFrom && x < lineMax - sweepDrop -> {
                 lines++
                 lineMax = x
                 fastMax = fx
+                dipDepth = 0f
                 inDip = false
                 dipRun = 0
                 progress(s.tMs)
