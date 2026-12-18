@@ -194,7 +194,9 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     if (dictated.isNotBlank()) {
                         AksharButton("Words I read out", { source = Source.DICTATED; stage = Stage.PHOTO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     }
-                    AksharButton("Their own writing", { source = Source.FREE; stage = Stage.PHOTO }, Modifier.fillMaxWidth())
+                    // Words typed above are what was meant, whichever button is pressed: the check then only
+                    // ever pairs the writing with those words, never with Ollie's guesses.
+                    AksharButton("Their own writing", { source = if (dictated.isNotBlank()) Source.DICTATED else Source.FREE; stage = Stage.PHOTO }, Modifier.fillMaxWidth())
                     Text("The photo stays on this phone and is not saved.", style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                 }
                 Stage.PHOTO -> {
@@ -296,7 +298,7 @@ private suspend fun readWords(bmp: Bitmap, holder: HandwritingHolder, context: a
     val hand = runCatching {
         val reader = holder.get(context) ?: return@runCatching null
         val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
-        try { reader.read(img) } finally { if (img !== bmp) img.recycle() }
+        try { reader.read(img, cleanPage = com.aksharlens.data.settings.LocalSettings.get(context).cleanWritingPhoto.value) } finally { if (img !== bmp) img.recycle() }
     }.onFailure { DevLog.w("ui", "handwriting reader stopped: ${it.message}") }.getOrNull()
     if (hand.isNullOrEmpty()) PhotoRead(words, null) else PhotoRead(hand.map { it.written }, hand)
 }
