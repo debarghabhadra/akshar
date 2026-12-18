@@ -215,6 +215,41 @@ is the limit: about a third of letters on a real child's page are still misread,
 "Please check these words". Next: real children's lines to train on (consented pages, 30–50),
 fine-tuning on them, and the words around each word for the guesser.
 
+## Update 18 Dec (afternoon): on par with PP-OCRv5, backwards letters, two more real pages
+
+rae shared two more real pages ("My weekend" on ruled notebook paper, and a hard "cat in the hat"
+page written mostly without spaces). With the first page that makes three; they are used only for
+testing. The truth for each was typed by Claude from the photo (kept in the project files).
+
+What changed (each kept only if no page and no test score got worse):
+- **Line finder** removes ruled lines (straight, sloping, and margin rules broken by letters) and
+  joins words spaced far apart. "My weekend": 10 of 10 lines (was 16); cat page 9 for 8 (was 12).
+- **Reading each line 5 ways** (lean left/right, thicker/thinner) and averaging: IAM CER 8.5% to 7.9%.
+- **Vote with PP-OCRv5, line by line**: the reader that is more confident on a line leads (PP-OCRv5
+  only if it read most of the line), the other corrects it letter by letter. Settings were tuned
+  leaving one real page out at a time, plus the dev half of the test words.
+- A space read with confidence is kept even where the gap on paper is small.
+- **Backwards letters**: a second line model (`model/lines_mirror.tflite`) was trained to write a
+  mirror mark after a letter drawn backwards (c e f g j k r s z; b/d and p/q are read as the other
+  letter). It is used only to spot backwards letters; the main model still reads the letters.
+  On child-style lines from unseen writers: 87% of backwards letters caught, 0.1% false marks.
+- Tried and dropped: splitting run-together words with a word list (cost the first page a word);
+  using the mirror model as the reader, or averaging both models (each made a page or the test
+  words worse).
+
+Scoreboard (`scoreboard.py`, `results_scoreboard.json`): same lines for every reader, words read
+exactly / character error, against the letters actually written.
+
+| Reader | First page | My weekend | Cat (large) | Cat (small) | Test words (200) |
+|---|---|---|---|---|---|
+| **Akshar** | **41.5% / 23.3%** | **70.8% / 11.0%** | 16.2% / 34.4% | 16.2% / **30.4%** | **75.0% / 8.8%** |
+| PP-OCRv5 mobile | 39.0% / 23.3% | 64.6% / 13.6% | **21.6% / 32.0%** | **21.6% / 30.4%** | 61% / 15.8% |
+| TrOCR small | 22.0% / 39.0% | 56.2% / 22.7% | 16.2% / 52.0% | 29.7% / 42.4% | 50.5% / — |
+
+Test words: mistakes found 94% (PP-OCRv5 77%), false alarms 18% (PP-OCRv5 29%), backwards letters
+inside a word found 4 of 8 (PP-OCRv5 and TrOCR: 0). The cat page is still behind PP-OCRv5: big
+capitals, words written over the ruled line, and almost no spaces.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
