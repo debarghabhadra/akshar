@@ -51,6 +51,12 @@ import com.aksharlens.data.progress.SkillMemory
 import com.aksharlens.data.progress.WordCheck
 import com.aksharlens.data.progress.WordPairing
 import com.aksharlens.data.progress.WritingCheck
+import com.aksharlens.data.handwriting.HandwritingReader
+import com.aksharlens.data.handwriting.HandwrittenWord
+import com.aksharlens.data.handwriting.PageWord
+import com.aksharlens.data.handwriting.WritingPage
+import com.aksharlens.data.handwriting.WritingPageStore
+import androidx.compose.runtime.DisposableEffect
 import com.aksharlens.data.progress.recordAll
 import com.aksharlens.lens.camera.StillPhoto
 import com.aksharlens.lens.camera.StillPhotoPreview
@@ -63,6 +69,7 @@ import com.aksharlens.ui.components.ButtonStyle
 import com.aksharlens.ui.components.Ollie
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.TopBar
+import com.aksharlens.ui.components.WrittenWordLine
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
@@ -74,10 +81,18 @@ import kotlinx.coroutines.withContext
 private enum class Source { COPIED, DICTATED, FREE }
 private enum class Stage { CHOOSE, PHOTO, READING, CONFIRM, THANKS }
 
-/** One row on the grown-up confirm screen. */
-private class PairRow(intended: String, written: String) {
+/**
+ * One row on the grown-up confirm screen. [read] is the handwriting reader's own reading of the
+ * word (null when typed or read by ML Kit): its backwards letters and "Please check" only apply
+ * while the written word is still as the reader read it.
+ */
+private class PairRow(intended: String, written: String, val read: HandwrittenWord? = null) {
     var intended by mutableStateOf(intended)
     var written by mutableStateOf(written)
+    val guessed = read != null && read.maybeMeant.isNotEmpty() && intended == read.maybeMeant.first()
+    val asRead: Boolean get() = read != null && written.trim() == read.written
+    val backwards: List<Int> get() = if (asRead) read!!.backwards else emptyList()
+    val unsure: Boolean get() = asRead && !read!!.sure
 }
 
 /**
@@ -98,6 +113,9 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
     // Kept for the whole screen: the camera must stay bound until the photo is taken.
     val photo = remember { StillPhoto() }
     var taking by remember { mutableStateOf(false) }
+    // The handwriting reader (English): loaded once when the screen opens, closed when it goes.
+    val handwriting = remember { HandwritingHolder() }
+    DisposableEffect(Unit) { onDispose { handwriting.close() } }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -119,11 +137,12 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                                 val bmp = photo.take()
                                 taking = false
                                 stage = Stage.READING
-                                val written = if (bmp == null) emptyList() else readWords(bmp)
+                                val read = if (bmp == null) PhotoRead(emptyList(), null) else readWords(bmp, handwriting, context)
                                 bmp?.recycle()
-                                DevLog.i("ui", "writing photo: ${written.size} words read")
+                                val written = read.words
+                                DevLog.i("ui", "writing photo: ${written.size} words read" + if (read.hand != null) " (handwriting reader)" else "")
                                 rows.clear()
-                                rows += pairRows(source, dictated, written, graph)
+                                rows += pairRows(source, dictated, read, graph)
                                 note = when {
                                     bmp == null -> "The photo didn't work. You can type the words instead."
                                     written.isEmpty() -> "Ollie couldn't read this page. You can type the words instead."
@@ -137,9 +156,15 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     Stage.CONFIRM -> {
                         AksharButton("Add a word", { rows += PairRow("", "") }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                         AksharButton("Save to Ollie's lessons", {
-                            val pairs = rows.filter { it.intended.isNotBlank() && it.written.isNotBlank() }.map { it.intended.trim() to it.written.trim() }
+                            val kept = rows.filter { it.intended.isNotBlank() && it.written.isNotBlank() }
+                            val pairs = kept.map { it.intended.trim() to it.written.trim() }
                             val checks = WritingCheck.checkAll(pairs)
-                            val signals = Signals.writing(checks, dictation = source != Source.FREE)
+                            val signals = Signals.writing(checks, dictation = source != Source.FREE) +
+                                Signals.backwards(kept.filter { it.backwards.isNotEmpty() }.map { it.written.trim() to it.backwards })
+                            // The parent report shows this page word by word (written, meant, what changed).
+                            WritingPageStore.get(context).write(WritingPage(System.currentTimeMillis(), kept.map {
+                                PageWord(it.intended.trim(), it.written.trim(), it.backwards, sure = !it.unsure, guessed = it.guessed && it.intended == it.read?.maybeMeant?.firstOrNull())
+                            }))
                             SkillMemory.get(context).recordAll(signals)
                             DevLog.i("ui", "writing check saved: ${pairs.size} words, ${signals.size} signals")
                             practise = practiseCards(signals)
@@ -195,7 +220,7 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     )
                     note?.let { Text(it, style = AksharType.LabelLg, color = AksharColors.TextSecondary) }
                     // Words written just as meant need no checking: list them on one line, not as rows.
-                    val right = rows.filter { it.intended.isNotBlank() && it.intended.trim().equals(it.written.trim(), ignoreCase = true) }
+                    val right = rows.filter { it.intended.isNotBlank() && it.intended.trim().equals(it.written.trim(), ignoreCase = true) && it.backwards.isEmpty() && !it.unsure }
                     if (right.isNotEmpty()) {
                         Text(
                             "Written just right: " + right.joinToString(", ") { it.written.trim() },
@@ -204,6 +229,15 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                     rows.forEachIndexed { i, r ->
                         if (r in right) return@forEachIndexed
+                        if (r.read != null) {
+                            // What Ollie read: changed letters highlighted, backwards letters shown
+                            // mirrored, "Please check" when the reading was not sure.
+                            WrittenWordLine(
+                                meant = r.intended, written = r.written, backwards = r.backwards, unsure = r.unsure,
+                                maybe = if (source == Source.FREE) r.read.maybeMeant else emptyList(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(r.intended, { r.intended = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd,
                                 placeholder = { Text("meant", style = AksharType.LabelMd, color = AksharColors.TextSecondary) })
@@ -236,7 +270,39 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
  * sideways, so when the upright pass finds little, the photo is also read turned 90° each way and
  * the reading with the most letters wins.
  */
-private suspend fun readWords(bmp: Bitmap): List<String> = withContext(Dispatchers.Default) {
+/** Words read from the photo; [hand]: the handwriting reader's words, when it read the page. */
+private class PhotoRead(val words: List<String>, val hand: List<HandwrittenWord>?)
+
+/** Loads the handwriting reader once, off the main thread, and closes it with the screen. */
+private class HandwritingHolder {
+    private var reader: HandwritingReader? = null
+    private var tried = false
+    @Synchronized fun get(context: android.content.Context): HandwritingReader? {
+        if (!tried) { tried = true; reader = HandwritingReader.open(context.applicationContext) }
+        return reader
+    }
+    @Synchronized fun close() { reader?.close(); reader = null }
+}
+
+/**
+ * English handwriting goes to the handwriting reader (trained for children's writing, keeps the
+ * spelling as written, spots backwards letters). Hindi, and any page it can't read, stay with
+ * the bundled ML Kit reading. ML Kit's pass also finds which way round the page is.
+ */
+private suspend fun readWords(bmp: Bitmap, holder: HandwritingHolder, context: android.content.Context): PhotoRead = withContext(Dispatchers.Default) {
+    val (words, deg) = readWordsMlKit(bmp)
+    val hindi = words.count { w -> w.any { it in '\u0900'..'\u097F' } }
+    if (hindi * 2 > words.size && words.isNotEmpty()) return@withContext PhotoRead(words, null)
+    val hand = runCatching {
+        val reader = holder.get(context) ?: return@runCatching null
+        val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+        try { reader.read(img) } finally { if (img !== bmp) img.recycle() }
+    }.onFailure { DevLog.w("ui", "handwriting reader stopped: ${it.message}") }.getOrNull()
+    if (hand.isNullOrEmpty()) PhotoRead(words, null) else PhotoRead(hand.map { it.written }, hand)
+}
+
+/** ML Kit reading and the turn (degrees) that read best. */
+private suspend fun readWordsMlKit(bmp: Bitmap): Pair<List<String>, Float> = withContext(Dispatchers.Default) {
     val reader = MlKitPageReader()
     fun letters(words: List<String>) = PhotoReading.letters(words)
     suspend fun readOf(img: Bitmap): List<String> =
@@ -271,24 +337,42 @@ private suspend fun readWords(bmp: Bitmap): List<String> = withContext(Dispatche
             }.onFailure { DevLog.w("ui", "writing OCR, high-contrast pass stopped: ${it.message}") }
                 .getOrNull()?.let { if (letters(it) > letters(best)) best = it }
         }
-        best
+        best to bestDeg
     } catch (e: Exception) {
         DevLog.w("ui", "writing OCR stopped: ${e.message}")
-        emptyList()
+        emptyList<String>() to 0f
     } finally {
         reader.close()
     }
 }
 
-private fun pairRows(source: Source, dictated: String, written: List<String>, graph: AppGraph): List<PairRow> = when (source) {
-    Source.COPIED -> WordPairing.align(RecentPage.words, written).map { PairRow(it.first, it.second) }
-    Source.DICTATED -> WordPairing.align(dictated.split(Regex("\\s+")), written).map { PairRow(it.first, it.second) }
-    Source.FREE -> {
-        val vocab = Lang.entries.flatMap { WriteWords.forLang(it) } + Curriculum.soundWords.values.flatten() + RecentPage.words +
-            graph.app.let { SkillMemory.get(it).skills.value.keys.filter { k -> k.kind == SkillKind.WORD || k.kind == SkillKind.WRITE_WORD }.map { k -> k.key } }
-        WordPairing.guess(written, vocab).map { PairRow(it.first.orEmpty(), it.second) }
+private fun pairRows(source: Source, dictated: String, read: PhotoRead, graph: AppGraph): List<PairRow> {
+    val written = read.words
+    val hand = read.hand
+    // Words the app knows were meant: pair them, then give each pair the reader's details back.
+    fun withDetails(pairs: List<Pair<String, String>>): List<PairRow> {
+        if (hand == null) return pairs.map { PairRow(it.first, it.second) }
+        var next = 0
+        return pairs.map { (m, w) ->
+            val k = (next until hand.size).firstOrNull { WritingCheck.normalise(hand[it].written) == w }
+            if (k != null) next = k + 1
+            PairRow(m, w, k?.let { hand[it] })
+        }
     }
-}.ifEmpty { listOf(PairRow("", "")) }
+    return when (source) {
+        Source.COPIED -> withDetails(WordPairing.align(RecentPage.words, written))
+        Source.DICTATED -> withDetails(WordPairing.align(dictated.split(Regex("\\s+")), written))
+        // Free writing read by the handwriting reader: its guesser (trained on real children's
+        // spelling mistakes) suggests the meant word; the grown-up confirms or fixes it.
+        Source.FREE -> if (hand != null) hand.map { PairRow(it.maybeMeant.firstOrNull().orEmpty(), it.written, it) } else freeRows(written, graph)
+    }.ifEmpty { listOf(PairRow("", "")) }
+}
+
+private fun freeRows(written: List<String>, graph: AppGraph): List<PairRow> = run {
+    val vocab = Lang.entries.flatMap { WriteWords.forLang(it) } + Curriculum.soundWords.values.flatten() + RecentPage.words +
+        graph.app.let { SkillMemory.get(it).skills.value.keys.filter { k -> k.kind == SkillKind.WORD || k.kind == SkillKind.WRITE_WORD }.map { k -> k.key } }
+    WordPairing.guess(written, vocab).map { PairRow(it.first.orEmpty(), it.second) }
+}
 
 /** Child-friendly practice cards, at most three, from the patterns found. */
 private fun practiseCards(signals: List<Signal>): List<String> = signals.mapNotNull { s ->
