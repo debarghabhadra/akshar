@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -97,6 +98,7 @@ fun WriteWordCard(
     val boxes = remember(word) { mutableStateListOf<List<List<Pt>>>() }
     val current = remember(word) { mutableStateListOf<List<Pt>>() }
     var redraw by remember(word) { mutableIntStateOf(0) }
+    var padSize by remember { mutableStateOf(1f to 1f) }
     var replays by remember(word) { mutableIntStateOf(0) }
     var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
     var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
@@ -152,14 +154,20 @@ fun WriteWordCard(
             hear()
             return
         }
+        // English: the trained letter readers (picture + path) when bundled; else the old matcher.
+        val reader = LetterReader.get(context)
+        val probs = arrayOfNulls<FloatArray>(boxes.size)
         val results = boxes.mapIndexed { i, strokes ->
-            if (rec == null || strokes.isEmpty()) null
-            else rec.recognise(strokes, WriteCandidates.forUnit(units.getOrNull(i) ?: "", hindi).takeIf { hindi }, units.getOrNull(i))
+            when {
+                strokes.isEmpty() -> null
+                reader != null -> reader.read(strokes, units.getOrNull(i)).also { probs[i] = it.second }.first
+                else -> rec.recognise(strokes, null, units.getOrNull(i))
+            }
         }
         val read: List<String?> = results.map { r -> r?.takeIf { it.sure }?.best }
         // Learn this child's handwriting only from letters read clearly as the one they meant.
         val ink = WritingModels.personal(context)
-        boxes.forEachIndexed { i, strokes ->
+        if (reader == null) boxes.forEachIndexed { i, strokes ->
             val r = results.getOrNull(i)
             if (r != null && r.clear && r.best == units.getOrNull(i)) ink.add(units[i], strokes)
         }
@@ -172,7 +180,8 @@ fun WriteWordCard(
         // What each box was read as, so a report from the phone shows why a letter didn't count.
         DevLog.i("ui", "write what you hear: " + results.mapIndexed { i, r -> "${units.getOrNull(i)}=" + (r?.let { "${it.best}${if (it.sure) "" else "?"} %.2f/${it.second} %.2f".format(it.bestScore, it.secondScore) } ?: "-") }.joinToString(" "))
         // The ink itself, small and rounded (no picture), so real handwriting can be checked later.
-        boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)}: ${InkLog.encode(strokes)}") }
+        probs.forEachIndexed { i, p -> if (p != null) DevLog.i("ui", "write top ${units.getOrNull(i)}: " + LetterDecision.CLASSES.indices.sortedByDescending { p[it] }.take(3).joinToString(" ") { "${LetterDecision.CLASSES[it]} %.2f".format(p[it]) }) }
+        boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)} ${padSize.first.toInt()}x${padSize.second.toInt()}: ${InkLog.encodeInBox(strokes, padSize.first, padSize.second)}") }
         result = Triple(read, check, signals)
         hear()
     }
@@ -289,6 +298,7 @@ fun WriteWordCard(
                     .background(AksharColors.Surface)
                     .border(2.dp, AksharColors.SurfaceBorder, Shapes.Md)
                     .semantics { contentDescription = "Writing pad, box ${boxes.size + 1} of ${units.size}" }
+                    .onSizeChanged { padSize = it.width.toFloat() to it.height.toFloat() }
                     .pointerInput(word) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
