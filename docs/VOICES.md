@@ -56,7 +56,12 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
 - **What is recorded:** every child guide step (English and Hindi), Quick Check words and options, lesson words
   (starter words, sound words, grade words, rhymes) and about 270 everyday English words (CommonWords).
   538 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
-- **What stays on the built-in voice:** single letters and aksharas, syllables (`speakParts`), Live Lens words from
+- **Letters and syllables (19 Dec):** English letter names a–z, Hindi vowels and consonants, and every consonant with
+  ा ि ी ु ू े ै ो ौ ं (barakhadi, 360). Tapping a coloured part plays the recorded parts one after another when every
+  part of that word is recorded; otherwise the whole word's parts use the built-in voice. A lone matra or half letter
+  plays the sound the voice says (ि -> इ, त् -> त). English: recorded as "A. B. C. ..." (a list of breaks dropped
+  W and X). Hindi: letters separated by "। ", cut with the ElevenLabs word timings.
+- **What stays on the built-in voice:** English syllables, joined letters inside book words, Live Lens words from
   the book, Teach Ollie, the grown-up screens and any line with the child's name. A line with no clip simply falls
   through to the Piper voice, so nothing breaks when the copy changes; it just sounds like the built-in voice until
   it is recorded again.
