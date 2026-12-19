@@ -16,6 +16,8 @@ class MainActivity : ComponentActivity() {
         // The manifest starts with the splash theme (plain cream); the app itself uses the plain one.
         setTheme(R.style.Theme_AksharLens)
         super.onCreate(savedInstanceState)
+        // Keeps the last crash's stack on the phone for Developer mode (nothing is sent anywhere).
+        com.aksharlens.ui.dev.CrashNote.install(this)
         enableEdgeToEdge()
         val graph = (application as AksharApp).graph
         // Demo safe mode survives restarts (parent Settings / Developer mode).
