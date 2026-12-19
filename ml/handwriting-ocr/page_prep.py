@@ -152,7 +152,9 @@ def paper_mask_grow(grey):
                     mask[ny, nx] = 1
                     stack.append((ny, nx))
     frac = mask.mean()
-    if frac < 0.10 or frac > 0.97:
+    if frac > 0.97:
+        return "whole"  # the sheet fills the photo: nothing to cut away
+    if frac < 0.10:
         return None
     # fill holes (big blots of ink, a sticker) and smooth the edge
     m = (mask * 255).astype(np.uint8)
@@ -178,6 +180,8 @@ def crop_with_mask(grey, mask):
 
 def crop_to_paper2(grey):
     m = paper_mask_grow(grey)
+    if isinstance(m, str):
+        return None
     if m is None:
         return crop_to_paper(grey)
     return crop_with_mask(grey, m)

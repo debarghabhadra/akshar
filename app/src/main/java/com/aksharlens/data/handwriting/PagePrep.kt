@@ -72,10 +72,15 @@ object PagePrep {
         el.release(); small.release()
         val mask = Mat(); Imgproc.resize(maskSmall, mask, Size(w.toDouble(), h.toDouble()), 0.0, 0.0, Imgproc.INTER_NEAREST)
         maskSmall.release()
+        return try { cropWithMask(grey, mask) } finally { mask.release() }
+    }
+
+    /** [grey] cropped to [mask]'s box, with everything outside the mask painted the paper's median colour; null if the box is tiny. */
+    fun cropWithMask(grey: Mat, mask: Mat): Mat? {
+        val h = grey.rows(); val w = grey.cols()
         val px = ByteArray(w * h); grey.get(0, 0, px)
         val mk = ByteArray(w * h); mask.get(0, 0, mk)
         val box: Rect = Imgproc.boundingRect(mask)
-        mask.release()
         if (box.width < 16 || box.height < 16) return null
         val hist = LongArray(256)
         for (i in px.indices) if (mk[i].toInt() != 0) hist[px[i].toInt() and 0xFF]++
@@ -86,6 +91,94 @@ object PagePrep {
             crop[y * box.width + x] = if (mk[i].toInt() != 0) px[i] else paper.toByte()
         }
         return Mat(box.height, box.width, CvType.CV_8UC1).also { it.put(0, 0, crop) }
+    }
+
+    // ---- Second clean-up (19 Dec): a paper finder that follows the sheet through shadows ----
+    // The first clean-up finds the paper with one brightness cut-off, so a shadow across the
+    // page cuts the shadowed half away (and a sheet filling the photo gets half of it painted
+    // over). This one grows from the brightest part of the sheet across gentle changes only:
+    // a shadow fades slowly, the edge of the paper against the desk is a jump.
+    // HandwritingReader reads this page too, and keeps whichever reading is most confident.
+    const val GROW_SIDE = 400
+    const val GROW_STEP = 4
+    const val GROW_FLOOR = 0.45
+
+    /** Like [prepare], with the shadow-following paper finder. Always returns a new Mat. */
+    fun prepare2(grey: Mat): Mat {
+        val cropped = cropToPaper2(grey)
+        var out = flattenLight(cropped ?: grey)
+        cropped?.release()
+        val angle = skewAngle(out)
+        if (abs(angle) >= MIN_TURN) {
+            val turned = rotate(out, angle)
+            out.release()
+            out = turned
+        }
+        return out
+    }
+
+    /** The sheet cropped out with the grown mask; null when the sheet fills the photo; the first finder when growing finds nothing. */
+    fun cropToPaper2(grey: Mat): Mat? {
+        val h = grey.rows(); val w = grey.cols()
+        val s = GROW_SIDE.toDouble() / maxOf(h, w)
+        val sw = maxOf(1, (w * s).toInt()); val sh = maxOf(1, (h * s).toInt())
+        val small = Mat(); Imgproc.resize(grey, small, Size(sw.toDouble(), sh.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
+        val k = maxOf(3, (0.03 * maxOf(sw, sh)).toInt() or 1).toDouble()
+        val el = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(k, k))
+        Imgproc.morphologyEx(small, small, Imgproc.MORPH_CLOSE, el) // ink and rules filled in
+        el.release()
+        Imgproc.medianBlur(small, small, 5)
+        val blur = Mat(); Imgproc.GaussianBlur(small, blur, Size(0.0, 0.0), maxOf(sw, sh) / 20.0)
+        val seed = Core.minMaxLoc(blur).maxLoc
+        blur.release()
+        val px = ByteArray(sw * sh); small.get(0, 0, px)
+        small.release()
+        val v = IntArray(px.size) { px[it].toInt() and 0xFF }
+        val grown = grow(v, sw, sh, seed.y.toInt() * sw + seed.x.toInt(), GROW_STEP, GROW_FLOOR)
+        val frac = grown.count { it }.toDouble() / grown.size
+        if (frac > 0.97) return null // the sheet fills the photo: nothing to cut away
+        if (frac < 0.10) return cropToPaper(grey)
+        val m = Mat(sh, sw, CvType.CV_8UC1)
+        m.put(0, 0, ByteArray(grown.size) { if (grown[it]) 255.toByte() else 0 })
+        // fill holes (big ink blots, a sticker) with the outline of the largest piece
+        val contours = ArrayList<MatOfPoint>(); val hier = Mat()
+        Imgproc.findContours(m, contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+        hier.release()
+        val filled = Mat.zeros(m.size(), CvType.CV_8UC1)
+        m.release()
+        contours.maxByOrNull { Imgproc.contourArea(it) }?.let { Imgproc.drawContours(filled, listOf(it), -1, Scalar(255.0), -1) }
+        contours.forEach { it.release() }
+        val e = maxOf(3, (0.015 * minOf(sw, sh)).toInt()).toDouble()
+        val el2 = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(e, e))
+        Imgproc.erode(filled, filled, el2)
+        el2.release()
+        val mask = Mat(); Imgproc.resize(filled, mask, Size(w.toDouble(), h.toDouble()), 0.0, 0.0, Imgproc.INTER_NEAREST)
+        filled.release()
+        return try { cropWithMask(grey, mask) } finally { mask.release() }
+    }
+
+    /**
+     * Pixels joined to [seed] through neighbours (up, down, left, right) that differ by at most
+     * [step] and are at least [floorFrac] of the seed's brightness. Pure Kotlin, tested.
+     */
+    fun grow(v: IntArray, w: Int, h: Int, seed: Int, step: Int, floorFrac: Double): BooleanArray {
+        val inside = BooleanArray(v.size)
+        if (seed !in v.indices) return inside
+        val floor = floorFrac * v[seed]
+        val stack = IntArray(v.size); var top = 0
+        inside[seed] = true; stack[top++] = seed
+        while (top > 0) {
+            val i = stack[--top]
+            val c = v[i]; val x = i % w; val y = i / w
+            fun visit(n: Int) {
+                if (!inside[n] && kotlin.math.abs(v[n] - c) <= step && v[n] >= floor) { inside[n] = true; stack[top++] = n }
+            }
+            if (y > 0) visit(i - w)
+            if (y < h - 1) visit(i + w)
+            if (x > 0) visit(i - 1)
+            if (x < w - 1) visit(i + 1)
+        }
+        return inside
     }
 
     /** Divides the page by its own blurred brightness, so shadows and uneven light go flat. */

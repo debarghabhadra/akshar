@@ -63,6 +63,7 @@ def score_one(path):
             res["sure_ok"] += 1
     t, rr = list("".join(tw)), list("".join(rw))
     res["char_err"] = sum(op[0] != "same" for op in align(t, rr)); res["chars"] = len(t)
+    res["cands"] = {k: [[n, w["literal"], [l["p"] for l in w["letters"]]] for n, w in v] for k, v in r.cands.items()}
     res["how"] = r.how; res["read"] = " ".join(rw); res["meta"] = truth.get("meta", {})
     return os.path.basename(path), res
 

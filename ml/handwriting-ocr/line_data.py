@@ -178,3 +178,57 @@ def iam_lines(lines_tar, ascii_tar):
             img = cv2.imdecode(np.frombuffer(t.extractfile(m).read(), np.uint8), cv2.IMREAD_GRAYSCALE)
             if img is not None:
                 yield lid, img, texts[lid][1]
+
+
+class FontPool:
+    """Handwriting fonts for made-up training lines (font_line). Pass only the "dev" fonts
+    (testpack/make_pages.fonts_for(dir, "dev")): the "test" fonts are kept for scoring."""
+
+    def __init__(self, paths):
+        from PIL import ImageFont
+        self.paths = list(paths)
+        self._cache = {}
+        self._IF = ImageFont
+
+    def get(self, rng, size):
+        p = self.paths[int(rng.integers(len(self.paths)))]
+        k = (p, size)
+        if k not in self._cache:
+            self._cache[k] = self._IF.truetype(p, size)
+        return self._cache[k]
+
+
+def font_line(fonts, rng, H=64):
+    """A child-style line written in a handwriting font, letter by letter with wobble (the same
+    writer as testpack/make_pages.py), with misspellings; the text is the letters as drawn
+    (lowercase, as the reader reads)."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "testpack"))
+    from make_pages import write_line
+    n = int(rng.integers(2, 6))
+    words = [misspell(WORDS[rng.integers(len(WORDS))], rng) for _ in range(n)]
+    if rng.random() < 0.5:
+        words[0] = words[0][:1].upper() + words[0][1:]
+    size = int(rng.integers(40, 72))
+    ink = write_line(fonts.get(rng, size), size, words, rng, 0.0)
+    rows = np.nonzero(ink.max(1) > 0.2)[0]
+    if len(rows) == 0:
+        return None
+    ink = ink[max(0, rows[0] - 4): rows[-1] + 5]
+    ink = (np.clip(ink, 0, 1) * 255).astype(np.uint8)
+    s = H / ink.shape[0] * rng.uniform(0.8, 1.0)
+    ink = cv2.resize(ink, (max(8, int(ink.shape[1] * s)), max(8, int(ink.shape[0] * s))), interpolation=cv2.INTER_AREA)
+    pad = H + 24 - ink.shape[0]
+    ink = cv2.copyMakeBorder(ink, pad // 2, pad - pad // 2, 8, 8, cv2.BORDER_CONSTANT, value=0)
+    if rng.random() < 0.4:
+        ink = cv2.erode(ink, np.ones((2, 2), np.uint8))
+    elif rng.random() < 0.3:
+        ink = cv2.dilate(ink, np.ones((2, 2), np.uint8))
+    if rng.random() < RULE_THROUGH_P:
+        y = int(np.clip(ink.shape[0] * 0.72 + rng.normal(4, 4), 0, ink.shape[0] - 2))
+        cv2.line(ink, (0, y), (ink.shape[1] - 1, y), int(rng.uniform(90, 200)), int(rng.integers(1, 3)))
+    pg = paper(ink.shape[0], ink.shape[1], rng)
+    tone = rng.uniform(20, 120)
+    img = pg - (ink.astype(np.float32) / 255.0) * (pg - tone)
+    img = cv2.GaussianBlur(img, (3, 3), rng.uniform(0.3, 1.2)) + rng.normal(0, 4, img.shape)
+    return np.clip(img, 0, 255).astype(np.uint8), " ".join(words).lower()
