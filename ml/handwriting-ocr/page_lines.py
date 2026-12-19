@@ -56,6 +56,102 @@ def ink_mask(grey):
             if len(same) >= 3:
                 drop[i] = True
         b[drop[lab]] = 0
+    if PAGE_MARKS:
+        b = remove_page_marks(b)
+    return b
+
+
+PAGE_MARKS = os.environ.get("MARKS", "1") == "1"
+BIG_SHAPE = 3.5  # no handwritten letter is taller than this many letter heights
+DOT_CHAIN = 6.0  # dotted / dashed rules: small marks chained over at least this many letter heights
+
+
+def letter_height(st):
+    """Typical letter height from component stats, ignoring dots and dashes (they can outnumber letters)."""
+    if len(st) < 2:
+        return 10.0
+    area = st[1:, 4]
+    keep = area >= max(20, 0.05 * np.percentile(area, 99))
+    hs = st[1:, 3][keep]
+    return float(np.median(hs)) if len(hs) else 10.0
+
+
+def remove_page_marks(b):
+    """Takes out what the notebook printed: dotted and dashed rules (rows or columns of small marks)
+    and tick boxes (hollow squares stacked in a column). Letters are never part of these: only small
+    marks in long straight chains and squares repeated down the page go."""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(b, 8)
+    if n < 4:
+        return b
+    lh = letter_height(st)
+    drop = np.zeros(n, bool)
+    # small marks: dots and short dashes
+    small = np.zeros(n, bool)
+    for i in range(1, n):
+        x, y, w_, h_, a = st[i]
+        if max(w_, h_) <= 0.8 * lh and min(w_, h_) <= 0.3 * lh:
+            small[i] = True
+    idx = np.nonzero(small)[0]
+    if len(idx) >= 5:
+        cx = st[idx, 0] + st[idx, 2] / 2.0; cy = st[idx, 1] + st[idx, 3] / 2.0
+        gap = 3.0 * lh  # a rule can run under a word: hop over it
+        for horiz in (True, False):
+            parent = list(range(len(idx)))
+
+            def find(k):
+                while parent[k] != k:
+                    parent[k] = parent[parent[k]]; k = parent[k]
+                return k
+            for a in range(len(idx)):
+                dx = np.abs(cx - cx[a]); dy = np.abs(cy - cy[a])
+                along, across = (dx, dy) if horiz else (dy, dx)
+                near = np.nonzero((along <= gap) & (across <= 0.08 * along + 0.1 * lh))[0]
+                for c in near:
+                    if c != a:
+                        parent[find(c)] = find(a)
+            groups = {}
+            for k in range(len(idx)):
+                groups.setdefault(find(k), []).append(k)
+            for g in groups.values():
+                if len(g) < 5:
+                    continue
+                u, v = (cx[g], cy[g]) if horiz else (cy[g], cx[g])
+                if u.max() - u.min() < DOT_CHAIN * lh:
+                    continue
+                # a chain can pick up a stray speck or two: fit, keep the marks on the line, fit again
+                g = np.array(g)
+                for _ in range(3):
+                    fit = np.polyfit(u, v, 1)
+                    on = np.abs(np.polyval(fit, u) - v) <= 0.15 * lh
+                    if on.all() or on.sum() < 5:
+                        break
+                    g, u, v = g[on], u[on], v[on]
+                if (len(g) >= 5 and u.max() - u.min() >= DOT_CHAIN * lh and abs(fit[0]) <= 0.35
+                        and np.abs(np.polyval(fit, u) - v).max() <= 0.15 * lh):
+                    drop[idx[g]] = True
+    # paper edges, folds and shadows show up as very tall shapes; printed rules as long flat strokes
+    for i in range(1, n):
+        x, y, w_, h_, a = st[i]
+        if h_ > BIG_SHAPE * lh or (w_ >= 4 * lh and h_ <= 0.35 * lh):
+            drop[i] = True
+    # tick boxes: hollow, square, about a letter or two high, three or more in a column
+    boxes = []
+    for i in range(1, n):
+        x, y, w_, h_, a = st[i]
+        if 0.5 * lh <= h_ <= 2.5 * lh and 0.75 <= w_ / max(1, h_) <= 1.33 and a < 0.45 * w_ * h_:
+            m = (lab[y:y + h_, x:x + w_] == i).astype(np.uint8)
+            cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            hull = cv2.contourArea(cv2.convexHull(max(cs, key=cv2.contourArea))) if cs else 0
+            inner = m[h_ // 4: h_ - h_ // 4, w_ // 4: w_ - w_ // 4]
+            if hull >= 0.85 * w_ * h_ and inner.mean() < 0.05:
+                boxes.append(i)
+    for i in boxes:
+        cx = st[i][0] + st[i][2] / 2
+        col = [j for j in boxes if abs(st[j][0] + st[j][2] / 2 - cx) <= 0.6 * st[i][2]]
+        if len(col) >= 3:
+            drop[i] = True
+    b = b.copy()
+    b[drop[lab]] = 0
     return b
 
 

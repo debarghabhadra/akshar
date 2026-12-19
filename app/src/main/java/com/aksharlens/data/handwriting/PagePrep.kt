@@ -34,7 +34,12 @@ object PagePrep {
         val cropped = cropToPaper(grey)
         var out = flattenLight(cropped ?: grey)
         cropped?.release()
-        val angle = skewAngle(out)
+        // a shadow edge or the paper's edge left in the crop can pull the all-ink angle to itself:
+        // when the word-sized ink disagrees by more than SKEW_DISAGREE, the words win
+        var angle = skewAngle(out)
+        val (pts, size) = wordInk(out)
+        val words = bestAngle(pts.first, pts.second, size.first, size.second)
+        if (abs(words - angle) > SKEW_DISAGREE) angle = words
         if (abs(angle) >= MIN_TURN) {
             val turned = rotate(out, angle)
             out.release()
@@ -104,11 +109,18 @@ object PagePrep {
     const val GROW_FLOOR = 0.45
 
     /** Like [prepare], with the shadow-following paper finder. Always returns a new Mat. */
+    const val SKEW_DISAGREE = 5.0
+
     fun prepare2(grey: Mat): Mat {
         val cropped = cropToPaper2(grey)
         var out = flattenLight(cropped ?: grey)
         cropped?.release()
-        val angle = skewAngle(out)
+        // a shadow edge or the paper's edge left in the crop can pull the all-ink angle to itself:
+        // when the word-sized ink disagrees by more than SKEW_DISAGREE, the words win
+        var angle = skewAngle(out)
+        val (pts, size) = wordInk(out)
+        val words = bestAngle(pts.first, pts.second, size.first, size.second)
+        if (abs(words - angle) > SKEW_DISAGREE) angle = words
         if (abs(angle) >= MIN_TURN) {
             val turned = rotate(out, angle)
             out.release()
