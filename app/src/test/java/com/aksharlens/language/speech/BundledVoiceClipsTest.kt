@@ -46,4 +46,10 @@ class BundledVoiceClipsTest {
         val lines = ('a'..'z').map { it.toString() to Lang.ENGLISH }
         assertTrue(missing(lines).toString(), missing(lines).isEmpty())
     }
+
+    @Test fun teachOllieExampleSentencesAreRecorded() {
+        val lines = com.aksharlens.ui.teach.TeachWords.EXAMPLES.values
+            .map { it to if (com.aksharlens.ui.teach.TeachWords.isHindi(it)) Lang.HINDI else Lang.ENGLISH }
+        assertTrue(missing(lines).toString(), missing(lines).isEmpty())
+    }
 }
