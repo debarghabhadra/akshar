@@ -2,7 +2,7 @@
 """Lists every fixed line the app speaks that gets a recorded clip.
 
 Reads the Kotlin sources (guides, word lists, Quick Check) and prints TSV: lang, kind, text.
-Single letters and aksharas are left out on purpose: they stay on the built-in voice.
+Letters and syllables come from the alphabet bundle (assets/audio/alphabet), so they are not listed here.
 Usage: python3 tools/voice/lines.py > tools/voice/lines.tsv
 """
 import re, sys, pathlib
@@ -61,18 +61,7 @@ cw = src("data/progress/CommonWords.kt")
 for w in cw.split('"""')[1].split():
     if len(w) >= 2: add("en", "common", w)
 
-# 4. Letters and syllables: English letter names, Hindi vowels and consonants, and every consonant with each
-#    matra (barakhadi). Letter Trace, the letter and matra games, and the coloured parts of a word use these.
-for l in strings(section(cur, "val englishLetters", r"\n")) or [chr(c) for c in range(ord("a"), ord("z") + 1)]:
-    add("en", "letter", l)
-vowels = strings(section(cur, "val hindiVowels", r"\n"))
-consonants = strings(section(cur, "val hindiConsonants"))
-for l in vowels + ["अं", "अः"] + consonants + ["श्र"]:
-    add("hi", "letter", l)
-MATRAS = ["\u093e", "\u093f", "\u0940", "\u0941", "\u0942", "\u0947", "\u0948", "\u094b", "\u094c", "\u0902"]
-for c in consonants:
-    for m in MATRAS:
-        add("hi", "syllable", c + m)
+# 4. Letters and syllables come from the alphabet bundle (assets/audio/alphabet/manifest.json), not from here.
 
 # 5. Teach Ollie example sentences for the everyday words (TeachWords.EXAMPLES; the longer MORE list stays on the
 #    built-in voice to save credits).
