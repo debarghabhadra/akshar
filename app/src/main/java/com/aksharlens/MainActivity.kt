@@ -13,7 +13,7 @@ import com.aksharlens.ui.theme.AksharTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The manifest starts with the splash theme (Ollie on cream); the app itself uses the plain one.
+        // The manifest starts with the splash theme (plain cream); the app itself uses the plain one.
         setTheme(R.style.Theme_AksharLens)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -23,8 +23,16 @@ class MainActivity : ComponentActivity() {
         // Load the spelling list behind the splash, so lessons only ever show correct spellings.
         val app = applicationContext
         Thread { com.aksharlens.data.progress.PracticeWords.load(app) }.apply { isDaemon = true }.start()
+        // The family's letter style, set before the first frame so text never jumps.
+        com.aksharlens.ui.theme.applyAppFont(LocalSettings.get(this).appFont.value)
+        com.aksharlens.ui.theme.applyHindiFont(LocalSettings.get(this).hindiFont.value, LocalSettings.get(this).roomyHindi.value)
         setContent {
             val language by LocalSettings.get(this).appLanguage.collectAsState()
+            val font by LocalSettings.get(this).appFont.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(font) { com.aksharlens.ui.theme.applyAppFont(font) }
+            val hindiFont by LocalSettings.get(this).hindiFont.collectAsState()
+            val roomy by LocalSettings.get(this).roomyHindi.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(hindiFont, roomy) { com.aksharlens.ui.theme.applyHindiFont(hindiFont, roomy) }
             AksharTheme {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
                     com.aksharlens.ui.splash.WithSplash { AksharNavHost(graph = graph) }

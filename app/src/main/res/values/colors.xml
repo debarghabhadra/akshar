@@ -1,5 +1,5 @@
 <resources>
     <color name="warm_cream">#FAF7F0</color>
-    <!-- Launcher icon background: the cream around Ollie in ollie_owl.png. -->
-    <color name="ollie_icon_bg">#F8F2E7</color>
+    <!-- Launch screen while the app loads: the sky colour of the splash scene, so it carries straight on. -->
+    <color name="splash_cream">#FEF5E6</color>
 </resources>

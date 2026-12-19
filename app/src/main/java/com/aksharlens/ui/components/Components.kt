@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AirplanemodeActive
@@ -191,24 +190,52 @@ fun StepProgress(fraction: Float, modifier: Modifier = Modifier) {
     )
 }
 
-/** Ollie the owl, a reading buddy (peer, not a teacher). */
+/**
+ * Ollie's face for the moment. Only warm moods: no angry, crying or worried Ollie on child screens
+ * (docs/TEAM_RULES.md child-safe rules). Art: res/drawable-nodpi/ollie_<mood>.png, cut from Debargha's grid.
+ */
+enum class OllieMood(@androidx.annotation.DrawableRes val drawable: Int) {
+    /** Default: bright eyes, open smile. Greetings and plain instructions. */
+    Hello(R.drawable.ollie_hello),
+    /** Laughing, eyes shut. Right after the child gets something. */
+    Joyful(R.drawable.ollie_joyful),
+    /** Hearts. Thank-yous, goodbyes, "lovely". */
+    Love(R.drawable.ollie_love),
+    /** Wink and sparkle. "You've got this", gentle encouragement. */
+    Wink(R.drawable.ollie_wink),
+    /** Ears up, small "oh". Listening, and "let's listen and try again". */
+    Listening(R.drawable.ollie_listening),
+    /** Question mark. Asking the child something. */
+    Curious(R.drawable.ollie_curious),
+    /** Wing on chin, "…". Working something out, waiting. */
+    Thinking(R.drawable.ollie_thinking),
+    /** Light bulb. Tips and how-to guides. */
+    Idea(R.drawable.ollie_idea),
+    /** Calm smile with sparkles. Something finished. */
+    Proud(R.drawable.ollie_proud),
+    /** Behind a book. Reading time. */
+    Reading(R.drawable.ollie_reading),
+    /** Zzz. Resting, "see you tomorrow". */
+    Sleepy(R.drawable.ollie_sleepy),
+    /** Star eyes. Big wins, a whole lesson done. */
+    Amazed(R.drawable.ollie_amazed),
+}
+
+/** Ollie the owl, a reading buddy (peer, not a teacher). The art is its own rounded tile, so no clip. */
 @Composable
-fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier) {
+fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier, mood: OllieMood = OllieMood.Hello) {
     Image(
-        painter = painterResource(R.drawable.ollie_owl),
+        painter = painterResource(mood.drawable),
         contentDescription = "Ollie the owl",
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .border(2.dp, AksharColors.Surface, CircleShape),
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size),
     )
 }
 
 /** Ollie + white speech bubble with an English line and an optional simple Hindi line. */
 @Composable
-fun OllieSays(say: com.aksharlens.ui.copy.Say, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp) =
-    OllieSays(say.en, modifier, ollieSize, hindi = say.hi)
+fun OllieSays(say: com.aksharlens.ui.copy.Say, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp, mood: OllieMood = OllieMood.Hello) =
+    OllieSays(say.en, modifier, ollieSize, hindi = say.hi, mood = mood)
 
 /** The family's language choice; drives which line of bilingual copy is shown. */
 val LocalAppLanguage = androidx.compose.runtime.staticCompositionLocalOf { com.aksharlens.data.settings.AppLanguage.BOTH }
@@ -222,13 +249,13 @@ fun bilingualLines(en: String, hi: String?, lang: com.aksharlens.data.settings.A
 
 /** Ollie + white speech bubble (Find screen bottom bar, Home banner). */
 @Composable
-fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp, hindi: String? = null) {
+fun OllieSays(text: String, modifier: Modifier = Modifier, ollieSize: Dp = 64.dp, hindi: String? = null, mood: OllieMood = OllieMood.Hello) {
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap),
     ) {
-        Ollie(ollieSize)
+        Ollie(ollieSize, mood = mood)
         Box(
             Modifier
                 .weight(1f)
