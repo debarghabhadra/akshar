@@ -1,6 +1,9 @@
 package com.aksharlens.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -29,20 +32,52 @@ val NotoDevanagari = FontFamily(
     Font(R.font.noto_devanagari_700, FontWeight.Bold),
 )
 
+/** OpenDyslexic: heavy, weighted bottoms so letters don't flip. OFL, bundled. Regular and bold only. */
+val OpenDyslexic = FontFamily(
+    Font(R.font.opendyslexic_400, FontWeight.Normal),
+    Font(R.font.opendyslexic_400, FontWeight.Medium),
+    Font(R.font.opendyslexic_700, FontWeight.SemiBold),
+    Font(R.font.opendyslexic_700, FontWeight.Bold),
+)
+
+/** Andika (SIL): made for children learning to read; simple a and g, clear b/d/p/q. Regular and bold only. */
+val Andika = FontFamily(
+    Font(R.font.andika_400, FontWeight.Normal),
+    Font(R.font.andika_400, FontWeight.Medium),
+    Font(R.font.andika_700, FontWeight.SemiBold),
+    Font(R.font.andika_700, FontWeight.Bold),
+)
+
+/**
+ * The family's letter style (onboarding and parent Settings). Only English letters change: Hindi
+ * stays in Noto Sans Devanagari, as none of these has Devanagari. [scale] keeps wide fonts inside
+ * the same layouts (OpenDyslexic is much wider than Lexend).
+ */
+object AppFonts {
+    var latin: FontFamily by mutableStateOf(Lexend)
+        private set
+    var scale: Float by mutableStateOf(1f)
+        private set
+
+    fun use(family: FontFamily, sizeScale: Float) { latin = family; scale = sizeScale }
+}
+
+private fun s(size: Int) = (size * AppFonts.scale).sp
+
 private val Tracking = 0.04.em // design.md: 0.04em everywhere
 
 /** Named exactly like design_system_tokens.md so screens can be matched to the spec. */
 object AksharType {
     val DisplayReading = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 48.sp, letterSpacing = Tracking)
     val ReadingWord = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 42.sp, letterSpacing = Tracking)
-    val HeadlineLg = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 33.sp, letterSpacing = Tracking)
-    val HeadlineMd = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 30.sp, letterSpacing = Tracking)
-    val TitleMd = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 27.sp, letterSpacing = Tracking)
-    val TitleSm = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = Tracking)
-    val BodyMd = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 24.sp, letterSpacing = Tracking)
-    val LabelLg = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = Tracking)
-    val LabelMd = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = Tracking)
-    val LabelSm = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = Tracking)
+    val HeadlineLg: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.SemiBold, fontSize = s(22), lineHeight = s(33), letterSpacing = Tracking)
+    val HeadlineMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Bold, fontSize = s(20), lineHeight = s(30), letterSpacing = Tracking)
+    val TitleMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Bold, fontSize = s(18), lineHeight = s(27), letterSpacing = Tracking)
+    val TitleSm: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.SemiBold, fontSize = s(16), lineHeight = s(24), letterSpacing = Tracking)
+    val BodyMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Normal, fontSize = s(15), lineHeight = s(24), letterSpacing = Tracking)
+    val LabelLg: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Medium, fontSize = s(14), lineHeight = s(21), letterSpacing = Tracking)
+    val LabelMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Medium, fontSize = s(13), lineHeight = s(20), letterSpacing = Tracking)
+    val LabelSm: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Medium, fontSize = s(12), lineHeight = s(18), letterSpacing = Tracking)
 
     /** Hindi helper line under an English one (Ollie bubbles, buttons). Same size as BodyMd. */
     val BodyHindi = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 24.sp, letterSpacing = Tracking)
@@ -52,7 +87,8 @@ object AksharType {
     val TraceLetter = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Normal, fontSize = 140.sp, lineHeight = 160.sp)
 }
 
-val AksharMaterialTypography = Typography(
+/** Read in composition, so a font change in Settings restyles the app. */
+val AksharMaterialTypography: Typography get() = Typography(
     displaySmall = AksharType.DisplayReading,
     headlineLarge = AksharType.HeadlineLg,
     headlineMedium = AksharType.HeadlineMd,

@@ -15,6 +15,9 @@ enum class AppLanguage(val langs: Set<Lang>) {
     BOTH(setOf(Lang.HINDI, Lang.ENGLISH)),
 }
 
+/** The letter style for English text, picked on first launch and changeable in Settings. */
+enum class AppFont { LEXEND, OPEN_DYSLEXIC, ANDIKA }
+
 /**
  * Small grown-up settings kept on the phone (TASKS C9, C11). SharedPreferences, never synced
  * (allowBackup=false). One instance per process.
@@ -37,6 +40,12 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     /** null until chosen on first launch. */
     private val _appLanguage = MutableStateFlow(AppLanguage.entries.firstOrNull { it.name == prefs.getString(KEY_APP_LANG, null) })
     val appLanguage: StateFlow<AppLanguage?> = _appLanguage.asStateFlow()
+
+    /** null until chosen on first launch (the app then uses Lexend). */
+    private val _appFont = MutableStateFlow(AppFont.entries.firstOrNull { it.name == prefs.getString(KEY_FONT, null) })
+    val appFont: StateFlow<AppFont?> = _appFont.asStateFlow()
+
+    fun setAppFont(f: AppFont) { _appFont.value = f; prefs.edit { putString(KEY_FONT, f.name) } }
 
     fun setAppLanguage(l: AppLanguage) {
         _appLanguage.value = l
@@ -81,6 +90,7 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         prefs.edit { clear() }
         _demoSafeMode.value = false; _developerMode.value = false; _defaultLang.value = Lang.HINDI
         _appLanguage.value = null
+        _appFont.value = null
     }
 
     companion object {
@@ -89,6 +99,7 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_CLEAN_PHOTO = "clean_writing_photo"
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"
+        private const val KEY_FONT = "app_font"
         private const val KEY_PW_SALT = "parent_pw_salt"
         private const val KEY_PW_HASH = "parent_pw_hash"
         private const val KEY_CODE_SALT = "parent_code_salt"
