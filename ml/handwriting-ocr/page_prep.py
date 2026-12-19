@@ -191,7 +191,70 @@ def crop_to_paper2(grey):
         return None
     if m is None:
         return crop_to_paper(grey)
+    if PERSPECTIVE:
+        q = paper_quad(m)
+        if q is not None:
+            return flatten_quad(grey, q)
     return crop_with_mask(grey, m)
+
+
+# ---- v4 (20 Dec): a flat page photographed at a slant (the far edge looks shorter) ----
+# When the grown paper is clearly four-sided with all four corners inside the photo, the page is
+# stretched back into a rectangle. Anything less certain (a corner hidden, a torn or bent edge,
+# a page that is already square on) keeps the plain crop.
+PERSPECTIVE = os.environ.get("PERSP", "1") == "1"
+QUAD_FILL = 0.92     # the four corners must hold this much of the paper's outline
+QUAD_EDGE = 0.01     # a corner this close to the photo's edge (fraction of side) may be the photo's corner
+QUAD_SLANT = 3.0     # degrees off square (or 4% side difference) before it is worth stretching
+
+
+def order_corners(pts):
+    """tl, tr, br, bl."""
+    pts = np.asarray(pts, np.float64).reshape(4, 2)
+    s = pts.sum(1); d = pts[:, 1] - pts[:, 0]
+    return np.array([pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]])
+
+
+def paper_quad(mask):
+    """The paper's four corners (tl, tr, br, bl) when it is a clean slanted quadrilateral, else None."""
+    h, w = mask.shape
+    cs, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cs:
+        return None
+    c = max(cs, key=cv2.contourArea)
+    area = cv2.contourArea(c)
+    if area < 0.15 * h * w:
+        return None
+    hull = cv2.convexHull(c)
+    q = cv2.approxPolyDP(hull, 0.02 * cv2.arcLength(hull, True), True)
+    if len(q) != 4 or not cv2.isContourConvex(q):
+        return None
+    if area < QUAD_FILL * cv2.contourArea(q):
+        return None  # torn, bent or partly hidden: not a clean four-sided page
+    q = order_corners(q)
+    mx, my = QUAD_EDGE * w, QUAD_EDGE * h
+    for x, y in q:
+        if x <= mx or x >= w - 1 - mx or y <= my or y >= h - 1 - my:
+            return None  # the page runs off the photo there: that corner is not the page's
+    def ang(a, b, c_):
+        v1, v2 = a - b, c_ - b
+        return math.degrees(math.acos(np.clip(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-9), -1, 1)))
+    off = max(abs(90 - ang(q[k - 1], q[k], q[(k + 1) % 4])) for k in range(4))
+    side = [np.linalg.norm(q[(k + 1) % 4] - q[k]) for k in range(4)]
+    ratio = min(side[0], side[2]) / max(side[0], side[2]), min(side[1], side[3]) / max(side[1], side[3])
+    if off < QUAD_SLANT and min(ratio) > 0.96:
+        return None  # already square on: the crop and turn handle it
+    return q
+
+
+def flatten_quad(grey, q):
+    """The page inside corners q (tl, tr, br, bl) stretched to a rectangle as long as its longer sides."""
+    tl, tr, br, bl = q
+    W = int(round(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl))))
+    H = int(round(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr))))
+    dst = np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], np.float32)
+    M = cv2.getPerspectiveTransform(q.astype(np.float32), dst)
+    return cv2.warpPerspective(grey, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
 def prepare2(grey):

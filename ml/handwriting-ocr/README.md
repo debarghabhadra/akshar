@@ -384,3 +384,12 @@ rules, tick boxes, paper edges and long flat rule pieces before lines are found.
 | Prabhat's 12 real sheets | 68.5% | 70.5% |
 | 48 practice pages, unseen fonts | 88.5% | 89.2% |
 | Zoo photo | 7/10 | 7/10 |
+
+## Update 20 Dec: flat-page perspective
+
+`page_prep.paper_quad` / `flatten_quad` (env `PERSP=1`, Kotlin `PagePrep.paperQuad`): when the grown
+paper is a clean quadrilateral (fills ≥92% of its 4-corner shape, no corner within 1% of the photo
+edge, ≥3° off square or ≥4% side difference) the page is warped to a rectangle. Practice pages
+89.2% → 90.4% (hard 84.6% → 86.7%). Nandini 54.8% and Prabhat 70.5% unchanged: their photos never
+show all four corners. `page_lines.level_line` (env `LINELEVEL=1`, off) shears each line level on
+its own; it lost 1-2 points on the real sheets, so it stays off.
