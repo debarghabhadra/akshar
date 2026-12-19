@@ -16,6 +16,18 @@ class PagePrepTest {
         return xs.toIntArray() to ys.toIntArray()
     }
 
+    /** Two written lines on an 800 x 800 page, the whole page turned so the lines slope [deg] degrees. */
+    private fun turnedPage(deg: Double): Pair<IntArray, IntArray> {
+        val r = Math.toRadians(deg); val c = kotlin.math.cos(r); val sn = kotlin.math.sin(r)
+        val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
+        for (line in listOf(330, 460)) for (x in 150 until 650) for (dy in 0 until 30 step 3) {
+            if ((x / 25) % 4 == 3) continue
+            val px = x - 400.0; val py = line + dy - 400.0
+            xs += (400 + px * c - py * sn).toInt(); ys += (400 + px * sn + py * c).toInt()
+        }
+        return xs.toIntArray() to ys.toIntArray()
+    }
+
     @Test fun findsTheSlopeOfTheLines() {
         for (deg in listOf(10.0, -7.5, 15.0)) {
             val (xs, ys) = page(deg)
@@ -69,5 +81,18 @@ class PagePrepTest {
         val inside = PagePrep.grow(v, 40, 10, 5, PagePrep.GROW_STEP, PagePrep.GROW_FLOOR)
         assertEquals(200, inside.count { it })
         assertEquals(0, PagePrep.grow(v, 40, 10, -1, 4, 0.45).count { it })
+    }
+
+    @Test fun findsLinesWhicheverWayRoundThePageWasPhotographed() {
+        // sideways (about 90°) and steep (35°, -60°) pages; the wide search covers every angle
+        for (deg in listOf(88.0, -35.0, -60.0, 35.0)) {
+            val (xs, ys) = turnedPage(deg)
+            val a = PagePrep.bestAngleWide(xs, ys, 800, 800)
+            val d = ((a - deg) % 180 + 540) % 180 // same line direction, either way up
+            assertTrue("slope $deg read as $a", d <= 1.0 || d >= 179.0)
+        }
+        val (xs, ys) = turnedPage(0.0)
+        assertEquals(0.0, PagePrep.bestAngleWide(xs, ys, 800, 800), 0.0)
+        assertEquals(0.0, PagePrep.bestAngleWide(IntArray(0), IntArray(0), 800, 600), 0.0)
     }
 }
