@@ -1,35 +1,32 @@
 package com.aksharlens.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.aksharlens.R
 
-// Fonts are bundled (res/font) so the app never fetches anything at runtime.
-@OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, weight: Int) =
-    Font(res, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+// Fonts are bundled (res/font) so the app never fetches anything at runtime. One fixed-weight file per
+// weight, cut from the variable fonts with fontTools (varLib.instancer). A single variable file with
+// FontVariation settings rendered every weight as Regular on Debargha's phone, so bold text looked thin.
 
 /** Lexend: open-aperture, dyslexia-friendly Latin. */
 val Lexend = FontFamily(
-    variable(R.font.lexend, 400),
-    variable(R.font.lexend, 500),
-    variable(R.font.lexend, 600),
-    variable(R.font.lexend, 700),
+    Font(R.font.lexend_400, FontWeight.Normal),
+    Font(R.font.lexend_500, FontWeight.Medium),
+    Font(R.font.lexend_600, FontWeight.SemiBold),
+    Font(R.font.lexend_700, FontWeight.Bold),
 )
 
 /** Noto Sans Devanagari: clean matra separation. */
 val NotoDevanagari = FontFamily(
-    variable(R.font.noto_sans_devanagari, 400),
-    variable(R.font.noto_sans_devanagari, 500),
-    variable(R.font.noto_sans_devanagari, 600),
-    variable(R.font.noto_sans_devanagari, 700),
+    Font(R.font.noto_devanagari_400, FontWeight.Normal),
+    Font(R.font.noto_devanagari_500, FontWeight.Medium),
+    Font(R.font.noto_devanagari_600, FontWeight.SemiBold),
+    Font(R.font.noto_devanagari_700, FontWeight.Bold),
 )
 
 private val Tracking = 0.04.em // design.md: 0.04em everywhere
