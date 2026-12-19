@@ -137,13 +137,25 @@ class RecordedVoiceSpeaker(
         private const val TAG = "language"
         const val MANIFEST = "voice/clips.tsv"
 
-        /** Reads the bundled clip list; an app built without clips just gets an empty list. */
-        fun loadClips(context: Context): VoiceClips = try {
-            context.assets.open(MANIFEST).bufferedReader(Charsets.UTF_8).use { VoiceClips.parse(it.readText()) }
-                .also { DevLog.i(TAG, "recorded voice clips: ${it.size}") }
-        } catch (e: Exception) {
-            DevLog.w(TAG, "no recorded voice clips (${e.javaClass.simpleName})")
-            VoiceClips.EMPTY
+        /**
+         * Reads the recorded clips: words, guides and sentences from `voice/clips.tsv`, then letters and syllables
+         * from the alphabet bundle (`audio/alphabet/manifest.json`), which wins where both have a line. An app built
+         * without either just gets fewer clips.
+         */
+        fun loadClips(context: Context): VoiceClips {
+            val lines = try {
+                context.assets.open(MANIFEST).bufferedReader(Charsets.UTF_8).use { VoiceClips.parseEntries(it.readText()) }
+            } catch (e: Exception) {
+                DevLog.w(TAG, "no recorded voice clips (${e.javaClass.simpleName})"); emptyList()
+            }
+            val alphabet = try {
+                context.assets.open(AlphabetAudio.MANIFEST).bufferedReader(Charsets.UTF_8).use { AlphabetAudio.parse(it.readText()) }
+                    .also { DevLog.i(TAG, "alphabet audio: ${it.entries.size} keys, ${it.skipped.size} left to the built-in voice (${it.licenseStatus})") }
+                    .entries
+            } catch (e: Exception) {
+                DevLog.w(TAG, "no alphabet audio (${e.javaClass.simpleName})"); emptyList()
+            }
+            return VoiceClips(lines + alphabet).also { DevLog.i(TAG, "recorded voice clips: ${it.size}") }
         }
     }
 }
