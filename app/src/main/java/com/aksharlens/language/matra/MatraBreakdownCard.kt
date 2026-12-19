@@ -52,7 +52,6 @@ import com.aksharlens.core.contracts.Lang
 import com.aksharlens.core.contracts.MatraSpec
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
-import com.aksharlens.ui.theme.NotoDevanagari
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -199,7 +198,7 @@ private fun GlyphBlock(glyph: Glyph, lang: Lang, onClick: () -> Unit, modifier: 
     Box(base, contentAlignment = Alignment.Center) {
         Text(
             MatraMotion.blockText(glyph),
-            style = if (isLatin) AksharType.HeadlineMd else AksharType.HeadlineMd.copy(fontFamily = NotoDevanagari),
+            style = if (isLatin) AksharType.HeadlineMd else AksharType.HeadlineMd.copy(fontFamily = com.aksharlens.ui.theme.AppFonts.hindi),
             color = fg,
         )
     }
@@ -235,7 +234,7 @@ private fun LeftMatraCaption(total: Int, reduceMotion: Boolean) {
         Box(
             Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(AksharColors.SoftCoral),
             contentAlignment = Alignment.Center,
-        ) { Text("◌ि", style = AksharType.LabelMd.copy(fontFamily = NotoDevanagari), color = AksharColors.TextPrimary) }
+        ) { Text("◌ि", style = AksharType.LabelMd.copy(fontFamily = com.aksharlens.ui.theme.AppFonts.hindi), color = AksharColors.TextPrimary) }
         Text(MatraMotion.LEFT_MATRA_CAPTION, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
     }
 }

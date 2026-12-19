@@ -67,7 +67,7 @@ class GlyphRender(private val letter: String, private val typeface: Typeface) {
     companion object {
         fun typefaceFor(context: Context, lang: Lang): Typeface =
             runCatching {
-                ResourcesCompat.getFont(context, if (lang == Lang.HINDI) R.font.noto_sans_devanagari else R.font.lexend)
+                ResourcesCompat.getFont(context, if (lang == Lang.HINDI) R.font.noto_devanagari_400 else R.font.lexend_400)
             }.getOrNull() ?: Typeface.DEFAULT
     }
 }

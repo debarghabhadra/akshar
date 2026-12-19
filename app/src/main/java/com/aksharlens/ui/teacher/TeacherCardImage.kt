@@ -32,9 +32,10 @@ object TeacherCardImage {
     private const val PAD = 64f
 
     fun render(context: Context, title: String, heading: String, tips: List<String>, strengths: List<String>, qrText: String, footer: String): Bitmap {
-        val lexend = runCatching { ResourcesCompat.getFont(context, R.font.lexend) }.getOrNull() ?: Typeface.DEFAULT
+        val lexend = runCatching { ResourcesCompat.getFont(context, R.font.lexend_400) }.getOrNull() ?: Typeface.DEFAULT
+        val lexendBold = runCatching { ResourcesCompat.getFont(context, R.font.lexend_700) }.getOrNull() ?: Typeface.create(lexend, Typeface.BOLD)
         fun paint(sizePx: Float, color: Int, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = sizePx; this.color = color; typeface = Typeface.create(lexend, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            textSize = sizePx; this.color = color; typeface = if (bold) lexendBold else lexend
         }
         val textW = (W - 2 * PAD).toInt()
         fun layout(text: String, p: TextPaint) = StaticLayout.Builder.obtain(text, 0, text.length, p, textW)

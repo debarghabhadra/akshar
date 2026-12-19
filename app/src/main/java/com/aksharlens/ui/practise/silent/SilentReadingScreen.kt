@@ -68,6 +68,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import com.aksharlens.ui.components.OllieMood
 
 private enum class Phase { INTRO, LOOK, READING, DONE, GATE, SUMMARY }
 
@@ -303,13 +304,13 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             PillBadge("The camera picture is never saved", icon = Icons.Filled.Lock)
             when (status) {
                 GazeStatus.TRACKING -> PillBadge("Eyes tracked comfortably", icon = Icons.Filled.CheckCircle, container = AksharColors.PrimarySoft, content = AksharColors.SageGreen)
-                GazeStatus.NO_FACE -> OllieSays("Hold the phone a little further away so I can see your eyes.", ollieSize = 40.dp)
-                GazeStatus.UNAVAILABLE -> OllieSays("The front camera isn't free right now. You can still read with me!", ollieSize = 40.dp)
+                GazeStatus.NO_FACE -> OllieSays("Hold the phone a little further away so I can see your eyes.", ollieSize = 40.dp, mood = OllieMood.Curious)
+                GazeStatus.UNAVAILABLE -> OllieSays("The front camera isn't free right now. You can still read with me!", ollieSize = 40.dp, mood = OllieMood.Reading)
                 GazeStatus.STARTING -> Unit
             }
             when (phase) {
                 Phase.INTRO -> {
-                    OllieSays("Read these lines with your eyes, quietly. No need to speak!")
+                    OllieSays("Read these lines with your eyes, quietly. No need to speak!", mood = OllieMood.Reading)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChoiceChip("हिंदी", hindi, { if (!hindi) { hindi = true; passageIdx = pickPassage(true) } })
                         ChoiceChip("English", !hindi, { if (hindi) { hindi = false; passageIdx = pickPassage(false) } })
@@ -319,7 +320,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         style = AksharType.BodyMd, color = AksharColors.TextSecondary,
                     )
                 }
-                Phase.DONE -> OllieSays("Lovely quiet reading!")
+                Phase.DONE -> OllieSays("Lovely quiet reading!", mood = OllieMood.Proud)
                 Phase.SUMMARY -> ParentSummary(rhythm, expectedLines, pages.size)
                 else -> Unit
             }
@@ -407,7 +408,7 @@ private fun ReadingStage(
                 val half = 24.dp
                 val x = padH + (maxWidth - padH * 2) * ollieAt.x - half
                 val y = rowH / 2 + (rowH * (SILENT_ROWS - 1)) * ollieAt.y - half
-                Box(Modifier.offset(x = x, y = y)) { Ollie(48.dp) }
+                Box(Modifier.offset(x = x, y = y)) { Ollie(48.dp, mood = OllieMood.Reading) }
             }
         }
     }

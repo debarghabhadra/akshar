@@ -50,6 +50,7 @@ import com.aksharlens.ui.practise.trace.TraceLesson
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * "Today with Ollie": a short lesson built from the child's skill memory (weak items first,
@@ -121,7 +122,7 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
 @Composable
 private fun ColumnScope.Intro(onStart: () -> Unit) {
     Spacer(Modifier.height(24.dp))
-    Ollie(120.dp)
+    Ollie(120.dp, mood = OllieMood.Reading)
     Text("Today's practice", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
     Text(
         "A few short games, picked just for you: letters, sounds and words. Take your time!",
@@ -135,7 +136,7 @@ private fun ColumnScope.Intro(onStart: () -> Unit) {
 @Composable
 private fun ColumnScope.Finished(count: Int, onAgain: () -> Unit, onBack: () -> Unit) {
     Spacer(Modifier.height(24.dp))
-    Ollie(120.dp)
+    Ollie(120.dp, mood = OllieMood.Amazed)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(3) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary, modifier = Modifier.size(40.dp)) }
     }

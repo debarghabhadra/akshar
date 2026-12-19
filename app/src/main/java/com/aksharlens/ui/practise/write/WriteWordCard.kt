@@ -67,6 +67,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.theme.Spacing
+import com.aksharlens.ui.components.OllieMood
 
 /** What one Write-what-you-hear word gave: how it went and the skill signals to remember. */
 data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals: List<Signal>)
@@ -207,13 +208,13 @@ fun WriteWordCard(
                 }
             }
             if (hindiMiss) {
-                OllieSays("That's okay! Look at how Ollie writes $word, then let's try once more.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+                OllieSays("That's okay! Look at how Ollie writes $word, then let's try once more.", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Wink)
                 val notQuite = WriteResult(Outcome.HELPED, null, emptyList())
                 Spacer(Modifier.weight(1f))
                 AksharButton("Try again", { tryAgain(notQuite) }, Modifier.fillMaxWidth())
                 AksharButton("Next word", { onDone(tries.next(notQuite)) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             } else {
-                OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+                OllieSays("This is how Ollie writes $word. Does yours look the same?", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Curious)
                 Spacer(Modifier.weight(1f))
                 AksharButton("Yes, it matches", {
                     val check = WordCheck(word, word, WordCheck.Status.SAME)
@@ -263,7 +264,7 @@ fun WriteWordCard(
                     firstDiff != null -> "So close! Look at the ${units[firstDiff]} in $word."
                     else -> "So close! This is how Ollie writes $word."
                 } + if (retryUntilRight && !same) " Let's try once more!" else "",
-                Modifier.fillMaxWidth(), ollieSize = 44.dp,
+                Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = if (same) OllieMood.Joyful else OllieMood.Wink,
             )
             val outcome = when {
                 same && replays == 0 && !easier -> Outcome.EASY

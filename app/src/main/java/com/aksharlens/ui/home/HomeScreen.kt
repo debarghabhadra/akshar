@@ -128,7 +128,7 @@ private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, on
     val (main, second) = bilingualLines(hello.en, hello.hi, appLang)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(main, style = if (main == hello.hi) AksharType.HeadlineLg.copy(fontFamily = com.aksharlens.ui.theme.NotoDevanagari) else AksharType.HeadlineLg, color = AksharColors.TextPrimary)
+            Text(main, style = if (main == hello.hi) AksharType.HeadlineLg.copy(fontFamily = com.aksharlens.ui.theme.AppFonts.hindi) else AksharType.HeadlineLg, color = AksharColors.TextPrimary)
             if (second != null) Text(second, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
         }
         RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie say hello", AksharColors.Primary, onHear)
