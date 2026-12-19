@@ -272,10 +272,40 @@ class CtcPageReader:
             if best == "en:" + l["letter"] and best not in NO_MIRROR:
                 l["reversed"] = float(f[1])
 
-    def read(self, bgr_or_grey):
+    def read(self, bgr_or_grey, gate=True):
         grey = bgr_or_grey if bgr_or_grey.ndim == 2 else cv2.cvtColor(bgr_or_grey, cv2.COLOR_BGR2GRAY)
         self.lines = find_lines(grey)
-        return [self.read_line(L["image"], L["box"], L["letter_h"]) for L in self.lines]
+        res = [self.read_line(L["image"], L["box"], L["letter_h"]) for L in self.lines]
+        return noise_gate(self.lines, res) if gate else res
+
+
+# Lines that are not writing (NoiseGate.kt in the app does the same). Tuned on rae's real pages and
+# harder copies of them (shadow, blur, crooked on a dark desk): invented words 10 -> 1 on the zoo
+# photo's copies, and no real page lost a word.
+GATE_FAINT = 0.5  # a line whose ink is lighter than ink + FAINT x (paper - ink) is a shadow or an edge
+GATE_MIN_CONTRAST = 40  # pages with less contrast than this are left alone
+GATE_LONE_MAX = 2  # a line holding one unsure word of at most this many letters is a stray mark
+
+
+def noise_gate(lines, res):
+    """Drops lines that are shadows, paper edges or stray marks rather than writing."""
+    if not lines:
+        return res
+    st = []
+    for L in lines:
+        b = cv2.GaussianBlur(L["image"], (3, 3), 0)
+        st.append((float(np.percentile(b, 1)), float(np.median(b))))
+    writing = [s[0] for s, r in zip(st, res) if len(r) >= 2] or [s[0] for s in st]
+    ink = float(np.median(writing)); paper = float(np.median([s[1] for s in st]))
+    out = []
+    for r, (d, _) in zip(res, st):
+        if paper - ink > GATE_MIN_CONTRAST and d > ink + GATE_FAINT * (paper - ink):
+            out.append([])
+        elif len(r) == 1 and not r[0]["sure"] and sum(c.isalpha() for c in r[0]["literal"]) <= GATE_LONE_MAX:
+            out.append([])
+        else:
+            out.append(r)
+    return out
 
 
 if __name__ == "__main__":
