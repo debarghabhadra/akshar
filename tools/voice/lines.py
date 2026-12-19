@@ -2,7 +2,7 @@
 """Lists every fixed line the app speaks that gets a recorded clip.
 
 Reads the Kotlin sources (guides, word lists, Quick Check) and prints TSV: lang, kind, text.
-Single letters and aksharas are left out on purpose: they stay on the built-in voice.
+Letters and syllables come from the alphabet bundle (assets/audio/alphabet), so they are not listed here.
 Usage: python3 tools/voice/lines.py > tools/voice/lines.tsv
 """
 import re, sys, pathlib
@@ -60,5 +60,14 @@ for w in words:
 cw = src("data/progress/CommonWords.kt")
 for w in cw.split('"""')[1].split():
     if len(w) >= 2: add("en", "common", w)
+
+# 4. Letters and syllables come from the alphabet bundle (assets/audio/alphabet/manifest.json), not from here.
+
+# 5. Teach Ollie example sentences for the everyday words (TeachWords.EXAMPLES; the longer MORE list stays on the
+#    built-in voice to save credits).
+teach = src("ui/teach/TeachOllieScreen.kt")
+block = teach[teach.index("val EXAMPLES"):teach.index("/** Small, common")]
+for w, sentence in re.findall(r'"((?:[^"\\]|\\.)*)" to "((?:[^"\\]|\\.)*)"', block):
+    add(lang_of(sentence), "sentence", sentence)
 
 for r in rows: print("\t".join(r))

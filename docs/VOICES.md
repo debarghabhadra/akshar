@@ -56,7 +56,16 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
 - **What is recorded:** every child guide step (English and Hindi), Quick Check words and options, lesson words
   (starter words, sound words, grade words, rhymes) and about 270 everyday English words (CommonWords).
   538 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
-- **What stays on the built-in voice:** single letters and aksharas, syllables (`speakParts`), Live Lens words from
+- **Letters and syllables: the alphabet bundle (20 Dec).** `assets/audio/alphabet/` (1,039 clips, 5.3 MB, -18 LUFS)
+  from `akshar_audio_bundle_v1`: English a–z and Hindi base letters + juktakhor in the Devi voices, matras and 922
+  consonant/cluster + matra combos in "Alice". `manifest.json` is the only lookup (`char_to_asset`, NFC keys; the
+  `assets/` prefix is dropped for AssetManager), read by `AlphabetAudio` and layered over `voice/clips.tsv`, so the
+  bundle wins for any glyph it has. The 3 `needs_regen` clips (र्मि, र्मा, ष्ट्) are left out and use the built-in
+  voice; 10 `watch_listen` clips (ठ and 9 juktakhor) still play. Licence: `EVALUATION_ONLY_FREE_PLAN` (non-commercial,
+  credit "elevenlabs.io", shown on the grown-up Settings page); regenerate on a paid plan before any commercial
+  release. The bundle's `metadata/` and notes are not in the APK. Tapping coloured parts plays the recorded parts one
+  after another when every part has a clip; otherwise the whole word's parts use the built-in voice.
+- **What stays on the built-in voice:** English syllables, joined letters inside book words, Live Lens words from
   the book, Teach Ollie, the grown-up screens and any line with the child's name. A line with no clip simply falls
   through to the Piper voice, so nothing breaks when the copy changes; it just sounds like the built-in voice until
   it is recorded again.
@@ -79,6 +88,8 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
    and `batches.json` in a work folder. The first raw batches are backed up in project files `voice-samples/raw/`.
 3. `python3 tools/voice/slice.py <work folder>` cuts the clips (peak -1 dBFS, short fades, mono 64 kbps mp3) and
    rewrites `clips.tsv`. Then run the unit tests.
+   Add a changed line as a new batch at the end; `slice.py` skips any take whose text is no longer in `lines.tsv`
+   and deletes its old clip (19 Dec: four Hindi guide lines re-recorded in feminine forms to match Devi, batch 16).
 
 ## Changing a voice
 

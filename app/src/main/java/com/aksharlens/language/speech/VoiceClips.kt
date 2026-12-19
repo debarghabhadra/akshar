@@ -14,6 +14,7 @@ import java.util.Locale
 class VoiceClips(entries: List<Entry>) {
     data class Entry(val lang: Lang, val text: String, val asset: String)
 
+    /** Later entries win, so a list can be layered (recorded lines, then the alphabet bundle on top). */
     private val byKey: Map<String, String> = entries.associate { "${it.lang.bcp47}|${key(it.text)}" to it.asset }
     private val langs: Set<Lang> = entries.map { it.lang }.toSet()
 
@@ -27,10 +28,25 @@ class VoiceClips(entries: List<Entry>) {
 
     fun has(lang: Lang): Boolean = lang in langs
 
+    /** Like [find], but a lone matra or half letter is looked up as the sound the voice says (ि -> इ, त् -> त). */
+    fun findSayable(text: String, lang: Lang): String? = find(text, lang) ?: find(SpeakableText.forTts(text, lang), lang)
+
+    /**
+     * The clips for a word's coloured parts, as (part, asset) pairs, blank parts dropped; null when any part has no
+     * clip, so the whole word then goes to the built-in voice (never two voices in one word).
+     */
+    fun forParts(parts: List<String>, lang: Lang): List<Pair<String, String>>? {
+        val sayable = parts.filter { key(SpeakableText.forTts(it, lang)).isNotEmpty() }
+        if (sayable.isEmpty()) return null
+        return sayable.map { p -> p to (findSayable(p, lang) ?: return null) }
+    }
+
     companion object {
         val EMPTY = VoiceClips(emptyList())
 
-        fun parse(tsv: String): VoiceClips = VoiceClips(
+        fun parse(tsv: String): VoiceClips = VoiceClips(parseEntries(tsv))
+
+        fun parseEntries(tsv: String): List<Entry> =
             tsv.lineSequence()
                 .filter { it.isNotBlank() && !it.startsWith("#") }
                 .mapNotNull { line ->
@@ -39,8 +55,7 @@ class VoiceClips(entries: List<Entry>) {
                     if (lang == null || cols.size < 3 || cols[1].isBlank() || cols[2].isBlank()) null
                     else Entry(lang, cols[1], cols[2].trim())
                 }
-                .toList(),
-        )
+                .toList()
 
         /** Lowercase letters, digits and Devanagari signs, single-spaced; everything else dropped. */
         fun key(text: String): String {

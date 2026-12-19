@@ -3,17 +3,17 @@ hi	guide	किताब फ़ोन के नीचे रखो। चलो
 en	guide	Point just under a word with one finger.
 hi	guide	एक उंगली से शब्द के ठीक नीचे इशारा करो।
 en	guide	Keep your finger still for a moment. I'll show the word in colours and say it.
-hi	guide	उंगली थोड़ी देर रुकी रहे। मैं शब्द रंगों में दिखाऊँगा और बोलूँगा।
+hi	guide	उंगली थोड़ी देर रुकी रहे। मैं शब्द रंगों में दिखाऊँगी और बोलूँगी।
 en	guide	Tap a coloured part to hear it on its own.
 hi	guide	रंगीन हिस्सा छुओ, वह अलग से सुनाई देगा।
 en	guide	This is a listening game. I'll say a sound, and you tap the one you hear.
-hi	guide	यह सुनने वाला खेल है। मैं आवाज़ बोलूँगा, तुम सुनकर छूना।
+hi	guide	यह सुनने वाला खेल है। मैं आवाज़ बोलूँगी, तुम सुनकर छूना।
 en	guide	Take your time. You can hear it again any time.
 hi	guide	आराम से करो। दोबारा भी सुन सकते हो।
 en	guide	Tap here when you're ready.
 hi	guide	तैयार हो तो यहाँ छुओ।
 en	guide	Every day I pick a few short games, just for you.
-hi	guide	हर दिन मैं तुम्हारे लिए कुछ छोटे खेल चुनता हूँ।
+hi	guide	हर दिन मैं तुम्हारे लिए कुछ छोटे खेल चुनती हूँ।
 en	guide	Tap here to begin. You can stop whenever you like.
 hi	guide	शुरू करने के लिए यहाँ छुओ। जब चाहो रुक सकते हो।
 en	guide	Tap Show me and watch how the letter is written.
@@ -29,7 +29,7 @@ hi	guide	सामने का कैमरा देखता है तुम
 en	guide	Tap here to begin.
 hi	guide	शुरू करने के लिए यहाँ छुओ।
 en	guide	I'll say a word. You write it with your finger.
-hi	guide	मैं एक शब्द बोलूँगा। तुम उसे उंगली से लिखना।
+hi	guide	मैं एक शब्द बोलूँगी। तुम उसे उंगली से लिखना।
 en	guide	Tap here to hear the first word.
 hi	guide	पहला शब्द सुनने के लिए यहाँ छुओ।
 en	guide	I don't know this word yet. Can you teach me?
@@ -536,3 +536,47 @@ en	common	park
 en	common	river
 en	common	village
 en	common	family
+hi	sentence	मेरी किताब नई है।
+hi	sentence	हम पानी पीते हैं।
+hi	sentence	मछली पानी में तैरती है।
+hi	sentence	मेरा घर बड़ा है।
+hi	sentence	तालाब में कमल खिला है।
+hi	sentence	आसमान में काले बादल हैं।
+hi	sentence	बंदर केला खाता है।
+hi	sentence	मोर नाच रहा है।
+hi	sentence	गाय दूध देती है।
+hi	sentence	बिल्ली दूध पीती है।
+hi	sentence	तितली फूल पर बैठी है।
+hi	sentence	मेरी पतंग ऊँची उड़ी।
+hi	sentence	सूरज सुबह निकलता है।
+hi	sentence	माँ रोटी बनाती है।
+hi	sentence	हाथी बहुत बड़ा होता है।
+hi	sentence	बंदर पेड़ पर है।
+hi	sentence	बगीचे में लाल फूल है।
+hi	sentence	राजू गेंद से खेलता है।
+hi	sentence	नदी में नाव चलती है।
+hi	sentence	तोता हरा होता है।
+hi	sentence	घोड़ा तेज़ दौड़ता है।
+hi	sentence	दादी कुर्सी पर बैठी हैं।
+en	sentence	I read my book.
+en	sentence	I drink water.
+en	sentence	The fish can swim.
+en	sentence	This is my house.
+en	sentence	The cat is on the mat.
+en	sentence	The dog can run.
+en	sentence	The sun is hot.
+en	sentence	The bird is in the tree.
+en	sentence	I kick the ball.
+en	sentence	We ate a big cake.
+en	sentence	The bird can fly.
+en	sentence	I drink milk.
+en	sentence	The moon is round.
+en	sentence	I see a star.
+en	sentence	The boat is on the river.
+en	sentence	The rain is cold.
+en	sentence	The duck says quack.
+en	sentence	My kite is red.
+en	sentence	I eat an apple.
+en	sentence	The flower is pink.
+en	sentence	I go to school.
+en	sentence	My mother is kind.
