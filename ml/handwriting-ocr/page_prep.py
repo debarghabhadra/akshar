@@ -1,0 +1,192 @@
+"""Python twin of the app's PagePrep.kt (Prabhat's page clean-up, PR 30), line for line, so the
+offline scores measure what the phone does:
+  1. find the paper (largest bright shape), paint everything outside it paper colour, crop to it,
+  2. flatten the light (divide by the page's own blurred brightness),
+  3. turn the page so its lines are level (the angle where rows of ink are tightest).
+The app reads both the photo as taken and this cleaned page and keeps the more confident reading
+(app_reader.read_page does the same).
+"""
+import math
+import numpy as np
+import cv2
+
+MAX_ANGLE, STEP, TURN_GAIN, MIN_TURN = 20.0, 0.5, 1.05, 1.0
+
+
+def prepare(grey):
+    cropped = crop_to_paper(grey)
+    out = flatten_light(cropped if cropped is not None else grey)
+    angle = skew_angle(out)
+    if abs(angle) >= MIN_TURN:
+        out = rotate(out, angle)
+    return out
+
+
+def crop_to_paper(grey):
+    h, w = grey.shape
+    s = min(1.0, 1000.0 / max(h, w))
+    small = cv2.resize(grey, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
+    blur = cv2.GaussianBlur(small, (5, 5), 0)
+    _, b = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    cs, _ = cv2.findContours(b, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cs:
+        return None
+    best = max(cs, key=cv2.contourArea)
+    frac = cv2.contourArea(best) / float(small.shape[0] * small.shape[1])
+    if frac < 0.10 or frac > 0.97:
+        return None
+    m = np.zeros(small.shape, np.uint8)
+    cv2.drawContours(m, [best], -1, 255, -1)
+    k = max(3, int(0.015 * min(small.shape)))
+    m = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
+    mask = cv2.resize(m, (w, h), interpolation=cv2.INTER_NEAREST)
+    x, y, bw, bh = cv2.boundingRect(mask)
+    if bw < 16 or bh < 16:
+        return None
+    vals = grey[mask != 0]
+    hist = np.bincount(vals, minlength=256)
+    paper = int(np.searchsorted(np.cumsum(hist) * 2, hist.sum()))
+    crop = grey[y:y + bh, x:x + bw].copy()
+    crop[mask[y:y + bh, x:x + bw] == 0] = paper
+    return crop
+
+
+def flatten_light(grey):
+    k = max(15, (int(0.04 * max(grey.shape)) // 2) * 2 + 1)
+    el = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    bg = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, el)
+    bg = cv2.GaussianBlur(bg, (0, 0), k / 4).astype(np.float32)
+    bg = np.maximum(bg, 1.0)
+    f = grey.astype(np.float32) * 235.0 / bg
+    return np.clip(np.round(f), 0, 255).astype(np.uint8)
+
+
+def skew_angle(grey):
+    h, w = grey.shape
+    s = min(1.0, 800.0 / max(h, w))
+    small = cv2.resize(grey, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (3, 3), 0)
+    _, ink = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    ys, xs = np.nonzero(ink)
+    return best_angle(xs, ys, ink.shape[1], ink.shape[0])
+
+
+def best_angle(xs, ys, w, h):
+    if len(xs) == 0:
+        return 0.0
+    cx, cy = w / 2.0, h / 2.0
+    span = (w + h) * 2 + 4
+    xs = np.asarray(xs, np.float64); ys = np.asarray(ys, np.float64)
+
+    def score(deg):
+        r = math.radians(deg)
+        y = -(xs - cx) * math.sin(r) + (ys - cy) * math.cos(r) + cy
+        k = np.clip(np.floor(y + 0.5).astype(np.int64) + span // 4, 0, span - 1)
+        rows = np.bincount(k, minlength=span).astype(np.float64)
+        return float((rows * rows).sum())
+
+    flat = score(0.0)
+    best, best_s = 0.0, flat
+    a = -MAX_ANGLE
+    while a <= MAX_ANGLE + 1e-9:
+        sc = score(a)
+        if sc > best_s:
+            best_s, best = sc, a
+        a += STEP
+    return best if abs(best) >= MIN_TURN and best_s > TURN_GAIN * flat else 0.0
+
+
+def rotate(grey, deg):
+    h, w = grey.shape
+    paper = int(np.percentile(grey, 90))
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), deg, 1.0)
+    r = math.radians(deg)
+    nw = int(h * abs(math.sin(r)) + w * abs(math.cos(r)))
+    nh = int(h * abs(math.cos(r)) + w * abs(math.sin(r)))
+    m[0, 2] += nw / 2.0 - w / 2.0
+    m[1, 2] += nh / 2.0 - h / 2.0
+    return cv2.warpAffine(grey, m, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
+
+
+def score(words):
+    """How good a page reading is (PagePrep.score): sure letters +1, very unsure -0.5."""
+    s = 0.0
+    for w in words:
+        for l in w["letters"]:
+            s += 1.0 if l["p"] >= 0.9 else (-0.5 if l["p"] < 0.5 else 0.0)
+    return s
+
+
+# ---- v2 paper finder (19 Dec): follows the paper through soft shadows ----
+GROW_SIDE = 400      # the photo is shrunk to this many pixels on its long side to find the paper
+GROW_STEP = 4        # neighbouring paper pixels differ by at most this much (a shadow fades slowly; the paper's edge is a jump)
+GROW_FLOOR = 0.45    # and are at least this share of the brightest paper (a dark desk never joins)
+
+
+def paper_mask_grow(grey):
+    """Mask (full size, 0/255) of the sheet found by growing from its brightest part across
+    smooth changes only, so a shadow across the page stays paper and the desk does not join;
+    None when no clear sheet is found."""
+    h, w = grey.shape
+    s = GROW_SIDE / max(h, w)
+    sw, sh = max(1, int(w * s)), max(1, int(h * s))
+    small = cv2.resize(grey, (sw, sh), interpolation=cv2.INTER_AREA)
+    k = max(3, int(0.03 * max(sw, sh)) | 1)
+    small = cv2.morphologyEx(small, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))  # ink and rules filled in
+    small = cv2.medianBlur(small, 5)
+    blur = cv2.GaussianBlur(small, (0, 0), max(sw, sh) / 20)
+    sy, sx = np.unravel_index(int(np.argmax(blur)), blur.shape)
+    seed_v = int(small[sy, sx])
+    floor = GROW_FLOOR * seed_v
+    v = small.astype(np.int32)
+    mask = np.zeros((sh, sw), np.uint8)
+    mask[sy, sx] = 1
+    stack = [(sy, sx)]
+    while stack:
+        y, x = stack.pop()
+        c = v[y, x]
+        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= ny < sh and 0 <= nx < sw and not mask[ny, nx]:
+                n = v[ny, nx]
+                if abs(n - c) <= GROW_STEP and n >= floor:
+                    mask[ny, nx] = 1
+                    stack.append((ny, nx))
+    frac = mask.mean()
+    if frac < 0.10 or frac > 0.97:
+        return None
+    # fill holes (big blots of ink, a sticker) and smooth the edge
+    m = (mask * 255).astype(np.uint8)
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    m = np.zeros_like(m)
+    cv2.drawContours(m, [max(cs, key=cv2.contourArea)], -1, 255, -1)
+    e = max(3, int(0.015 * min(sw, sh)))
+    m = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_RECT, (e, e)))
+    return cv2.resize(m, (w, h), interpolation=cv2.INTER_NEAREST)
+
+
+def crop_with_mask(grey, mask):
+    x, y, bw, bh = cv2.boundingRect(mask)
+    if bw < 16 or bh < 16:
+        return None
+    vals = grey[mask != 0]
+    hist = np.bincount(vals, minlength=256)
+    paper = int(np.searchsorted(np.cumsum(hist) * 2, hist.sum()))
+    crop = grey[y:y + bh, x:x + bw].copy()
+    crop[mask[y:y + bh, x:x + bw] == 0] = paper
+    return crop
+
+
+def crop_to_paper2(grey):
+    m = paper_mask_grow(grey)
+    if m is None:
+        return crop_to_paper(grey)
+    return crop_with_mask(grey, m)
+
+
+def prepare2(grey):
+    cropped = crop_to_paper2(grey)
+    out = flatten_light(cropped if cropped is not None else grey)
+    angle = skew_angle(out)
+    if abs(angle) >= MIN_TURN:
+        out = rotate(out, angle)
+    return out
