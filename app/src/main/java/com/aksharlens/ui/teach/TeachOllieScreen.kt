@@ -69,7 +69,7 @@ object TeachWords {
     /** Everyday Class 1 to 3 words, each with a short example sentence that uses it. */
     val EXAMPLES: Map<String, String> = linkedMapOf(
         "किताब" to "मेरी किताब नई है।",
-        "पानी" to "मैं पानी पीता हूँ।",
+        "पानी" to "हम पानी पीते हैं।",
         "मछली" to "मछली पानी में तैरती है।",
         "घर" to "मेरा घर बड़ा है।",
         "कमल" to "तालाब में कमल खिला है।",
@@ -139,8 +139,8 @@ object TeachWords {
         "water" to "I drink water.", "pen" to "I write with a pen.", "bag" to "My bag is red.",
         "red" to "The apple is red.", "blue" to "The sky is blue.", "green" to "The leaf is green.",
         "बस" to "हम बस से स्कूल जाते हैं।", "माँ" to "माँ खाना बनाती है।", "पापा" to "पापा दफ़्तर जाते हैं।",
-        "दादी" to "दादी कहानी सुनाती हैं।", "दोस्त" to "मेरा दोस्त अच्छा है।", "स्कूल" to "मैं स्कूल जाता हूँ।",
-        "खाना" to "हम साथ में खाना खाते हैं।", "दूध" to "मैं दूध पीता हूँ।", "आम" to "आम मीठा है।",
+        "दादी" to "दादी कहानी सुनाती हैं।", "दोस्त" to "मेरा दोस्त अच्छा है।", "स्कूल" to "हम स्कूल जाते हैं।",
+        "खाना" to "हम साथ में खाना खाते हैं।", "दूध" to "हम दूध पीते हैं।", "आम" to "आम मीठा है।",
         "पेड़" to "पेड़ पर चिड़िया है।", "चिड़िया" to "चिड़िया गाना गाती है।", "कुत्ता" to "कुत्ता भौंकता है।",
         "बच्चे" to "बच्चे खेल रहे हैं।", "खेल" to "हम खेल खेलते हैं।", "रंग" to "मुझे लाल रंग पसंद है।",
         "चाँद" to "रात को चाँद निकलता है।", "तारा" to "आसमान में तारा चमकता है।", "बारिश" to "बारिश में हम भीगे।",
@@ -149,7 +149,7 @@ object TeachWords {
         "उल्लू" to "उल्लू रात में जागता है।", "ऊन" to "माँ ऊन से स्वेटर बुनती है।", "एड़ी" to "मेरी एड़ी में चोट लगी।",
         "ऐनक" to "दादा जी ऐनक पहनते हैं।", "ओखली" to "ओखली में मसाला कूटते हैं।", "औरत" to "औरत बाज़ार गई।",
         "कक्षा" to "हमारी कक्षा बड़ी है।", "अध्यापक" to "अध्यापक पढ़ाते हैं।", "छात्र" to "छात्र पढ़ रहे हैं।",
-        "पढ़ना" to "मुझे पढ़ना अच्छा लगता है।", "लिखना" to "मैं नाम लिखना सीखता हूँ।", "शब्द" to "यह एक नया शब्द है।",
+        "पढ़ना" to "मुझे पढ़ना अच्छा लगता है।", "लिखना" to "हम नाम लिखना सीखते हैं।", "शब्द" to "यह एक नया शब्द है।",
     )
 
     private val ALL_EXAMPLES: Map<String, String> by lazy { MORE + EXAMPLES }
@@ -173,6 +173,34 @@ object TeachWords {
      */
     fun example(word: String): String =
         ALL_EXAMPLES[word] ?: ALL_EXAMPLES[word.lowercase()] ?: if (isHindi(word)) "हम \u201C$word\u201D पढ़ते हैं।" else "We can read the word \u201C$word\u201D."
+
+    /**
+     * Where [word] sits in [sentence] (case ignored for English), so the screen can colour it; null when the
+     * sentence uses another form of the word. Whole words only: "cat" is not found inside "catch".
+     */
+    fun highlight(sentence: String, word: String): IntRange? {
+        if (word.isBlank()) return null
+        val hay = sentence.lowercase()
+        val needle = word.lowercase()
+        var from = 0
+        while (true) {
+            val at = hay.indexOf(needle, from)
+            if (at < 0) return null
+            val end = at + needle.length
+            val before = hay.getOrNull(at - 1)
+            val after = hay.getOrNull(end)
+            fun joins(c: Char?) = c != null && (c.isLetterOrDigit() || c in '\u0900'..'\u0963' || c in '\u0971'..'\u097F')
+            if (!joins(before) && !joins(after)) return at until end
+            from = at + 1
+        }
+    }
+
+    /**
+     * Hear hint: Ollie says the word slowly, one part at a time, then the whole word ("कि… ता… ब… किताब"),
+     * so it does a different job from the speaker button beside the word.
+     */
+    fun hintParts(syllables: List<String>, word: String): List<String> =
+        syllables.filter { it.isNotBlank() }.let { if (it.size > 1) it + word else listOf(word) }
 
     /**
      * Child-safe mapping. MATCHED and CLOSE (one sound off, e.g. a young voice) both count as
@@ -251,6 +279,12 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     }
     // Leaving the screen (Back, or the app closing it) stops a listen at once: the mic is released.
     DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
+    // Any sound the child asks for stops the mic first, so Ollie never "hears" his own voice.
+    fun stopListening() {
+        if (!listening) return
+        graph.readAloudChecker.cancel(); listenGen++; listening = false
+    }
+    fun say(text: String) { stopListening(); graph.speaker.speak(text, word.lang) }
     fun nextWord() { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
@@ -299,11 +333,17 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 androidx.compose.material3.Text(TeachWords.label(ChildCopy.teachExample, appLang), style = if (appLang == com.aksharlens.data.settings.AppLanguage.HINDI) AksharType.BodyHindi else AksharType.LabelLg, color = AksharColors.TextSecondary)
-                                androidx.compose.material3.Text(sentence, style = if (word.lang == Lang.HINDI) AksharType.BodyHindi.copy(fontSize = AksharType.BodyHindi.fontSize * 1.3f, lineHeight = AksharType.BodyHindi.lineHeight * 1.3f) else AksharType.BodyMd.copy(fontSize = AksharType.BodyMd.fontSize * 1.3f, lineHeight = AksharType.BodyMd.lineHeight * 1.3f), color = AksharColors.TextPrimary)
+                                val marked = androidx.compose.ui.text.buildAnnotatedString {
+                                    append(sentence)
+                                    TeachWords.highlight(sentence, word.original)?.let { r ->
+                                        addStyle(androidx.compose.ui.text.SpanStyle(color = AksharColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, background = AksharColors.PrimarySoft), r.first, r.last + 1)
+                                    }
+                                }
+                                androidx.compose.material3.Text(marked, style = if (word.lang == Lang.HINDI) AksharType.BodyHindi.copy(fontSize = AksharType.BodyHindi.fontSize * 1.3f, lineHeight = AksharType.BodyHindi.lineHeight * 1.3f) else AksharType.BodyMd.copy(fontSize = AksharType.BodyMd.fontSize * 1.3f, lineHeight = AksharType.BodyMd.lineHeight * 1.3f), color = AksharColors.TextPrimary)
                             }
                             Box(
                                 Modifier.size(Spacing.TouchTarget).clip(CircleShape)
-                                    .clickable(role = Role.Button) { graph.speaker.speak(sentence, word.lang) }
+                                    .clickable(role = Role.Button) { say(sentence) }
                                     .semantics { contentDescription = "Hear the example" },
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary) }
@@ -312,14 +352,17 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
                 MatraBreakdownCard(
                     word = word,
-                    onSpeakWord = { graph.speaker.speak(word.original, word.lang) },
-                    onSpeakGlyph = { graph.speaker.speak(it.text, word.lang) },
+                    onSpeakWord = { say(word.original) },
+                    onSpeakGlyph = { say(it.text) },
                 )
             }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 // The guide's spotlight finds this button by its English name in every language.
-                AksharButton(TeachWords.label(ChildCopy.teachHearHint, appLang), { graph.speaker.speak(word.original, word.lang) }, Modifier.weight(1f).guideTarget("Hear Hint"), ButtonStyle.Outlined, Icons.AutoMirrored.Filled.VolumeUp)
+                AksharButton(TeachWords.label(ChildCopy.teachHearHint, appLang), {
+                    stopListening()
+                    graph.speaker.speakParts(TeachWords.hintParts(word.syllables.map { it.text }, word.original), word.lang, gapMs = 450)
+                }, Modifier.weight(1f).guideTarget("Hear Hint"), ButtonStyle.Outlined, Icons.AutoMirrored.Filled.VolumeUp)
                 if (micReady) {
                     MicButton(enabled = !listening) {
                         val has = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
