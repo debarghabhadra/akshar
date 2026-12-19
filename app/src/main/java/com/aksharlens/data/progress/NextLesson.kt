@@ -16,7 +16,8 @@ object NextLesson {
         langs: Set<Lang>,
         bookWords: List<String>,
         nowMs: Long,
-    ): List<String> = lines(LessonPlanner.plan(skills, langs, nowMs, LessonPlanner.seedFor(skills, nowMs), model = model, bookWords = bookWords))
+        check: (String, Lang) -> String? = { word, _ -> word },
+    ): List<String> = lines(LessonPlanner.plan(skills, langs, nowMs, LessonPlanner.seedFor(skills, nowMs), model = model, bookWords = bookWords, check = check))
 
     /** One line per item, most useful reasons first. */
     fun lines(steps: List<LessonStep>): List<String> =

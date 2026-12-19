@@ -19,11 +19,14 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
 
     /** A normalised template: points in the unit box plus its width / height. */
     /** [length] = ink length in unit-box widths (NaN = unknown, e.g. a font skeleton). */
-    data class Template(val points: List<Pt>, val aspect: Float, val personal: Boolean = false, val length: Float = Float.NaN) {
+    /** [dots] = separate dots (i, j, nukta…); -1 = unknown, e.g. a font skeleton. */
+    data class Template(val points: List<Pt>, val aspect: Float, val personal: Boolean = false, val length: Float = Float.NaN, val dots: Int = -1) {
         companion object {
             fun fromStrokes(strokes: List<List<Pt>>, personal: Boolean = false): Template {
-                val (pts, aspect) = Ink.normalise(Ink.resample(strokes))
-                return Template(pts, aspect, personal, Ink.normalisedLength(strokes))
+                // A dot is a dot however it was drawn (tap, dash, little circle): see Ink.dotsToPoints.
+                val dotted = Ink.dotsToPoints(strokes)
+                val (pts, aspect) = Ink.normalise(Ink.resample(dotted))
+                return Template(pts, aspect, personal, Ink.normalisedLength(dotted), dots = Ink.dotCount(strokes))
             }
             /**
              * The shape plus copies leaning right and left, as children's letters often do.
@@ -57,6 +60,7 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         // The meant letter wins a near tie only when it is itself a good match. Above this a near
         // tie is "not sure", so a wavy line or zigzag no longer passes as the meant letter.
         val doubtMax: Float = 0.10f,
+        val dotWeight: Float = 0.06f,
     )
 
     var config = Config()
@@ -65,7 +69,9 @@ class HandwritingRecognizer(private val templates: Map<String, List<Template>>) 
         val chamfer = 0.5f * (Ink.meanNearest(input.points, t.points) + Ink.meanNearest(t.points, input.points))
         val aspect = abs(ln(input.aspect.coerceIn(0.05f, 20f) / t.aspect.coerceIn(0.05f, 20f)))
         val length = if (input.length.isNaN() || t.length.isNaN()) 0f else abs(ln(input.length.coerceAtLeast(0.1f) / t.length.coerceAtLeast(0.1f)))
-        val s = chamfer + config.aspectWeight * aspect + config.lengthWeight * length
+        // A dot is easy to see and tells i from l, j from a hook: a missing or extra dot costs.
+        val dots = if (input.dots < 0 || t.dots < 0) 0f else kotlin.math.abs(input.dots - t.dots).toFloat()
+        val s = chamfer + config.aspectWeight * aspect + config.lengthWeight * length + config.dotWeight * dots
         return if (t.personal) s * config.personalBonus else s
     }
 
