@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +75,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Motion
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.rememberReducedMotion
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * Where the guide's targets are on screen (window coordinates), filled by the controls themselves
@@ -279,7 +280,7 @@ private fun BoxScope.GuideCard(
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OllieSays(say, ollieSize = 56.dp)
+        OllieSays(say, ollieSize = 56.dp, mood = OllieMood.Idea)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Step dots: progress through steps, never time.
             repeat(count) { i ->
@@ -295,20 +296,19 @@ private fun BoxScope.GuideCard(
                 modifier = Modifier.semantics { contentDescription = "Step ${step + 1} of $count" },
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap), verticalAlignment = Alignment.CenterVertically) {
-            AksharButton("Skip", onSkip, Modifier.weight(1f), ButtonStyle.Outlined)
-            if (onBack != null) AksharButton("Back", onBack, Modifier.weight(1f), ButtonStyle.Outlined)
-            AksharButton(
-                when {
-                    !last -> "Next"
-                    feature == GuideFeature.LIVE_LENS -> "Try my book"
-                    else -> "Got it"
-                },
-                onNext,
-                Modifier.weight(1f),
-                ButtonStyle.Teal,
-            )
-        }
+        // One button under the other, full width, the main one first.
+        AksharButton(
+            when {
+                !last -> "Next"
+                feature == GuideFeature.LIVE_LENS -> "Try my book"
+                else -> "Got it"
+            },
+            onNext,
+            Modifier.fillMaxWidth(),
+            ButtonStyle.Teal,
+        )
+        if (onBack != null) AksharButton("Back", onBack, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+        AksharButton("Skip", onSkip, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
     }
 }
 

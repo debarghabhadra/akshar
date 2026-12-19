@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +66,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * Stitch "find_screening_check" (TASKS C4). Language choice -> 3 rounds x 3 items -> done.
@@ -98,7 +99,7 @@ private fun LanguageChoice(onBack: () -> Unit, onStart: (Lang) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
             ) {
-                Ollie(112.dp)
+                Ollie(112.dp, mood = OllieMood.Curious)
                 BilingualText(ChildCopy.quickCheckHello, align = Alignment.CenterHorizontally, style = AksharType.TitleMd)
                 Spacer(Modifier.height(4.dp))
                 BilingualText(ChildCopy.chooseLanguage, align = Alignment.CenterHorizontally, style = AksharType.TitleSm, color = AksharColors.TextSecondary)
@@ -236,7 +237,7 @@ private fun RoundIntro(
             Text(title, style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
             BilingualText(say, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
             Spacer(Modifier.height(12.dp))
-            OllieSays(if (roundNumber == 1) ChildCopy.takeYourTime else ChildCopy.niceListening)
+            OllieSays(if (roundNumber == 1) ChildCopy.takeYourTime else ChildCopy.niceListening, mood = OllieMood.Listening)
         }
         AksharButton("Let's go", onGo, Modifier.fillMaxWidth())
     }
@@ -265,7 +266,8 @@ private fun ItemView(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.prompt, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                ChildCopy.promptHindi[item.round.name]?.let {
+                // In the Hindi version the prompt above is already Hindi, so no second line.
+                ChildCopy.promptHindi[item.round.name]?.takeIf { com.aksharlens.ui.components.LocalAppLanguage.current != com.aksharlens.data.settings.AppLanguage.HINDI }?.let {
                     Text(it, style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                 }
             }
@@ -293,6 +295,7 @@ private fun ItemView(
                 selected != null || tried.isNotEmpty() -> ChildCopy.tryAgain
                 else -> ChildCopy.takeYourTime
             },
+            mood = if (selected != null && selectedMatches) OllieMood.Joyful else OllieMood.Listening,
         )
     }
 }

@@ -1,6 +1,6 @@
 # Design changes vs design.md / Stitch
 
-design.md (`docs/design/design.md`), the token file (`docs/design/design_system_tokens.md`) and the Stitch screens (`docs/design/stitch/*.html`, images stripped; mascot extracted to `res/drawable-nodpi/ollie_owl.png`) are the source of truth. This file lists every place we deliberately differ.
+design.md (`docs/design/design.md`), the token file (`docs/design/design_system_tokens.md`) and the Stitch screens (`docs/design/stitch/*.html`, images stripped; mascot art in `res/drawable-nodpi/ollie_<mood>.png`) are the source of truth. This file lists every place we deliberately differ.
 
 ## Kept as-is
 - **All colour tokens** (Warm Cream background, Teal primary, Amber CTA/progress, Soft Coral for matras/support, Sage for strengths/privacy, Charcoal/Slate text) → `ui/theme/Color.kt`.

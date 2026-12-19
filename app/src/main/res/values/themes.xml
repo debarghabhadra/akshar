@@ -5,8 +5,9 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Launch theme: Ollie on cream while the app starts. MainActivity switches to Theme.AksharLens. -->
+    <!-- Launch theme: plain cream while the app starts (the in-app splash is the only splash).
+         MainActivity switches to Theme.AksharLens. -->
     <style name="Theme.AksharLens.Starting">
-        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:windowBackground">@color/splash_cream</item>
     </style>
 </resources>

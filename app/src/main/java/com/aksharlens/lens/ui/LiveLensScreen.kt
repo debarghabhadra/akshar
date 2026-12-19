@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -103,7 +103,6 @@ import com.aksharlens.ui.components.Ollie
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Motion
-import com.aksharlens.ui.theme.NotoDevanagari
 import com.aksharlens.ui.theme.Shapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -375,7 +374,7 @@ private fun PaperPage(state: LensState, mapper: ImageToViewMapper) {
                 val fontSize = with(density) { (r.height * 0.62f).toSp() }
                 Text(
                     word.text,
-                    fontFamily = NotoDevanagari,
+                    fontFamily = com.aksharlens.ui.theme.AppFonts.hindi,
                     fontSize = if (fontSize.value > 4f) fontSize else 20.sp,
                     color = AksharColors.TextPrimary,
                     maxLines = 1,

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ splash icon: Ollie inside the round safe zone (icon is 288dp, the circle 192dp). -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ollie_owl"
-    android:inset="72dp" />
+<!-- Android 12+ system splash icon: deliberately empty, so the launch screen is plain cream and
+     the in-app splash is the only one the child sees. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <size android:width="1dp" android:height="1dp" />
+</shape>
