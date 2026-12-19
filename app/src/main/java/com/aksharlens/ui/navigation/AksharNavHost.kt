@@ -122,7 +122,8 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.PARENT_SETTINGS) {
             ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
         }
-        composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back) }
+        composable(Routes.DEVELOPER) { DeveloperScreen(graph, onBack = back, onWritingCheck = { nav.navigate(Routes.WRITING_CHECK) }) }
+        composable(Routes.WRITING_CHECK) { com.aksharlens.ui.dev.WritingCheckScreen(onBack = back) }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
         composable(Routes.TEACH_OLLIE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) } }
         composable(Routes.LETTER_TRACE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) } }

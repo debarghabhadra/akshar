@@ -64,7 +64,7 @@ object DevLogView {
  * no share sheet, nothing leaves the phone.
  */
 @Composable
-fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
+fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onWritingCheck: () -> Unit = {}) {
     val context = LocalContext.current
     val entries by DevLog.entries.collectAsState()
     val metrics by DevLog.metrics.collectAsState()
@@ -88,6 +88,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
                     SwitchRow("Clean up writing photos", "Show Ollie my writing: crop to the paper and level the lines", cleanPhoto) {
                         LocalSettings.get(context).setCleanWritingPhoto(it)
                     }
+                    AksharButton("Writing reader check (dictation sheets)", onWritingCheck, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     AksharButton(exportNote ?: "Save demo page to Downloads", {
                         exportNote = when (val n = DemoExport.toDownloads(context)) {
                             null -> "No recorded page yet (hold Ollie 2 s in Live Lens)"

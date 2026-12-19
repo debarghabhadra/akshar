@@ -11,6 +11,8 @@ import cv2
 # across gaps of up to CHAIN_GAP letter heights, and line pieces at the same height join across
 # up to JOIN_GAP.
 CHAIN_GAP, JOIN_GAP = 3.5, 8.0
+import os
+VERTICAL_RULES = os.environ.get("VRULES", "1") == "1"
 
 
 def ink_mask(grey):
@@ -27,6 +29,14 @@ def ink_mask(grey):
         for x1, y1, x2, y2 in np.asarray(segs).reshape(-1, 4):
             if abs(y2 - y1) <= 0.12 * abs(x2 - x1):
                 cv2.line(b, (int(x1), int(y1)), (int(x2), int(y2)), 0, 3)
+    # margin rules that lean a little once the page is turned level: long, nearly upright lines
+    # (a quarter of the page high; no letter is that tall)
+    if VERTICAL_RULES:
+        segs = cv2.HoughLinesP(b, 1, np.pi / 360, threshold=max(40, h // 8), minLineLength=h // 4, maxLineGap=max(4, h // 150))
+        if segs is not None:
+            for x1, y1, x2, y2 in np.asarray(segs).reshape(-1, 4):
+                if abs(x2 - x1) <= 0.12 * abs(y2 - y1):
+                    cv2.line(b, (int(x1), int(y1)), (int(x2), int(y2)), 0, 3)
     # what is left of the rules after letters cut them: thin dashes along a row or column.
     # A piece is dropped when it is much thinner than the letters and at least 3 times as long.
     n, lab, st, _ = cv2.connectedComponentsWithStats(b, 8)
