@@ -14,6 +14,7 @@ import java.util.Locale
 class VoiceClips(entries: List<Entry>) {
     data class Entry(val lang: Lang, val text: String, val asset: String)
 
+    /** Later entries win, so a list can be layered (recorded lines, then the alphabet bundle on top). */
     private val byKey: Map<String, String> = entries.associate { "${it.lang.bcp47}|${key(it.text)}" to it.asset }
     private val langs: Set<Lang> = entries.map { it.lang }.toSet()
 
@@ -43,7 +44,9 @@ class VoiceClips(entries: List<Entry>) {
     companion object {
         val EMPTY = VoiceClips(emptyList())
 
-        fun parse(tsv: String): VoiceClips = VoiceClips(
+        fun parse(tsv: String): VoiceClips = VoiceClips(parseEntries(tsv))
+
+        fun parseEntries(tsv: String): List<Entry> =
             tsv.lineSequence()
                 .filter { it.isNotBlank() && !it.startsWith("#") }
                 .mapNotNull { line ->
@@ -52,8 +55,7 @@ class VoiceClips(entries: List<Entry>) {
                     if (lang == null || cols.size < 3 || cols[1].isBlank() || cols[2].isBlank()) null
                     else Entry(lang, cols[1], cols[2].trim())
                 }
-                .toList(),
-        )
+                .toList()
 
         /** Lowercase letters, digits and Devanagari signs, single-spaced; everything else dropped. */
         fun key(text: String): String {

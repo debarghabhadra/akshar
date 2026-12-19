@@ -228,6 +228,8 @@ android {
     androidResources {
         // MediaPipe .task and ML Kit models must stay uncompressed so they can be memory-mapped.
         noCompress += listOf("task", "tflite", "onnx")
+        // Voice clips and the alphabet bundle are played straight from the APK with openFd().
+        noCompress += "mp3"
     }
     testOptions { unitTests.isReturnDefaultValues = true }
     packaging {
