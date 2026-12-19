@@ -19,6 +19,11 @@ object AksharColors {
     val SoftCoral = Color(0xFFE87A5D)       // matra + gentle support tags, never "error red"
     val OnSoftCoral = Color(0xFF3C0800)
     val SageGreen = Color(0xFF4A9E6B)       // strengths, privacy
+    // Parent report charts only (checked for colour-blind separation; always shown with a text label).
+    val BandSupport = Color(0xFFD9684B)       // "May need some support" (a warm clay, never alarm red)
+    val BandGettingThere = Color(0xFFE9A92E)  // "Getting there"
+    val BandComfortable = Color(0xFF3E9466)   // "Comfortable"
+    val ChartTrack = Color(0xFFEFEAE0)        // empty part of a bar, grid lines
     val OnSageGreen = Color(0xFF00210F)
     val TextPrimary = Color(0xFF1F2933)
     val TextSecondary = Color(0xFF52606D)

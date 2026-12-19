@@ -4,6 +4,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.aksharlens.core.contracts.Lang
+import com.aksharlens.data.progress.ProgressChartsBuilder
+import com.aksharlens.data.progress.SkillRules
+import com.aksharlens.ui.components.ChoiceChip
+import com.aksharlens.ui.components.Ollie
+import com.aksharlens.ui.components.OllieMood
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -69,6 +82,7 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
     val memory = remember { SkillMemory.get(context) }
     val skills by memory.skills.collectAsState()
     val days by memory.days.collectAsState()
+    val log by memory.log.collectAsState()
     val model by memory.model.collectAsState()
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
@@ -76,6 +90,8 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
     val report = remember(skills, days, profile, model) {
         ParentReportBuilder.build(skills, days, profile?.trickyWords.orEmpty(), System.currentTimeMillis(), model.weights)
     }
+    val charts = remember(skills, days, log, model) { ProgressChartsBuilder.build(skills, days, log, System.currentTimeMillis(), model.weights) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     // The last page checked with "Show Ollie my writing", word by word.
     val lastPage = remember(skills) { WritingPageStore.get(context).read()?.takeIf { it.words.isNotEmpty() } }
     val check by com.aksharlens.ui.practise.rememberPracticeCheck()
@@ -92,93 +108,160 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
         ) {
             TopBar("Progress and support", onBack)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { OfflineBadge() }
-            Section("This week") {
-                Text(
-                    when (report.daysThisWeek) {
-                        0 -> "No practice yet this week."
-                        1 -> "Practised on 1 day, about ${report.minutesThisWeek} min in all."
-                        else -> "Practised on ${report.daysThisWeek} days, about ${report.minutesThisWeek} min in all."
-                    },
-                    style = AksharType.BodyMd, color = AksharColors.TextPrimary,
-                )
-                Text("Short, regular practice (5 to 10 minutes a day) helps more than long sessions.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-            }
-
-            if (!report.hasData) {
-                Section("Getting started") {
-                    Text(
-                        "This page fills in as $name plays Today with Ollie, Letter Trace, Quick Check or reads with the lens. Come back after a few days of practice.",
-                        style = AksharType.BodyMd, color = AksharColors.TextPrimary,
-                    )
-                }
-            }
-
-            if (report.hasData && next.isNotEmpty()) {
-                Section("Next lesson") {
-                    Text("What Ollie picked for $name's next Today with Ollie, and why:", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-                    next.forEach { line ->
-                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Lightbulb, null, tint = AksharColors.Primary, modifier = Modifier.size(18.dp))
-                            Text(line, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+            ReportTabs(listOf("Overview", "Skills", "Reading"), tab, { tab = it })
+            when (tab) {
+                0 -> {
+                    AksharCard(Modifier.fillMaxWidth(), background = AksharColors.PrimarySoft) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Ollie(64.dp, mood = OllieMood.Proud)
+                            Text(ProgressChartsBuilder.summary(charts, report, name), style = AksharType.BodyMd, color = AksharColors.OnPrimarySoft, modifier = Modifier.weight(1f))
                         }
                     }
-                }
-            }
-
-            if (report.support.isNotEmpty()) {
-                Section("Where $name needs more support right now") {
-                    report.support.forEach { SupportItem(it) }
-                }
-            }
-
-            report.writing?.let { w ->
-                Section("From writing") {
-                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(w.lastMs))
-                    Text("Last checked $date \u2022 ${w.wordsChecked} words looked at", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
-                    if (w.patterns.isEmpty()) {
-                        Text("No repeating patterns yet. Words came out as meant.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        StatTile("${charts.days.thisWeek}", "days practised", "was ${charts.days.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
+                        StatTile("${charts.minutes.thisWeek}", "minutes", "was ${charts.minutes.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
+                        StatTile(
+                            charts.smooth.thisWeek?.let { "$it%" } ?: "–", "done without help",
+                            charts.smooth.lastWeek?.let { "was $it% last week" }, Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
-                    w.patterns.forEach { SupportItem(it) }
-                }
-            }
-
-            lastPage?.let { page -> LastPageSection(page, name) }
-
-            if (report.easier.isNotEmpty()) {
-                Section("What is getting easier") {
-                    report.easier.forEach { line ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.CheckCircle, null, tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
-                            Text(line, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                    Section("Practice days") {
+                        Text("The last 4 weeks. Darker means more minutes that day.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        PracticeCalendar(charts.calendar, Modifier.fillMaxWidth())
+                        Text("Short, regular practice (5 to 10 minutes a day) helps more than long sessions.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                    }
+                    if (charts.features.isNotEmpty()) {
+                        Section("What $name did this week") {
+                            Text("Number of tries in each activity.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            FeatureBars(charts.features, Modifier.fillMaxWidth())
                         }
                     }
+                if (!report.hasData) {
+                    Section("Getting started") {
+                        Text(
+                            "This page fills in as $name plays Today with Ollie, Letter Trace, Quick Check or reads with the lens. Come back after a few days of practice.",
+                            style = AksharType.BodyMd, color = AksharColors.TextPrimary,
+                        )
+                    }
                 }
-            }
 
-            if (report.areas.isNotEmpty()) {
-                Section("Area by area") {
-                    Text("Bars show the last 7 days; taller means it went more smoothly.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-                    report.areas.forEach { AreaLine(it) }
-                }
-            }
-
-            if (report.wordGroups.isNotEmpty()) {
-                Section("Tricky words, and why") {
-                    Text("Tap a word to hear it.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-                    report.wordGroups.forEach { g ->
-                        Text(g.reason, style = AksharType.LabelLg, color = AksharColors.TextPrimary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            g.words.forEach { w ->
-                                Box(
-                                    Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.Background)
-                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { graph.speaker.speak(w, Lookalikes.langOf(w)) }
-                                        .semantics { contentDescription = "Hear $w" }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(w, style = if (Lookalikes.langOf(w) == com.aksharlens.core.contracts.Lang.HINDI) AksharType.BodyHindi else AksharType.BodyMd, color = AksharColors.TextPrimary) }
+                if (report.hasData && next.isNotEmpty()) {
+                    Section("Next lesson") {
+                        Text("What Ollie picked for $name's next Today with Ollie, and why:", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        next.forEach { line ->
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.Lightbulb, null, tint = AksharColors.Primary, modifier = Modifier.size(18.dp))
+                                Text(line, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
                             }
                         }
                     }
+                }
+
+                }
+                1 -> {
+                    if (charts.areas.isNotEmpty()) {
+                        Section("How each area is going") {
+                            if (charts.thenDaysAgo > 0) {
+                                Text("Dashed ring: ${charts.thenDaysAgo} days ago. Dot: now.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            } else {
+                                Text("Where each area is now. In a week or two, this also shows how far it has moved.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            }
+                            charts.areas.forEach { AreaMeter(it) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("May need some support", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+                                Text("Getting there", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+                                Text("Comfortable", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
+                            }
+                        }
+                    }
+                    val langs = remember(child) { child?.languages?.ifEmpty { null } ?: setOf(Lang.ENGLISH, Lang.HINDI) }
+                    var letterLang by rememberSaveable { mutableStateOf(if (Lang.ENGLISH in langs) Lang.ENGLISH else Lang.HINDI) }
+                    Section("Letters at a glance") {
+                        if (langs.size > 1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChoiceChip("English", letterLang == Lang.ENGLISH, { letterLang = Lang.ENGLISH })
+                                ChoiceChip("हिंदी", letterLang == Lang.HINDI, { letterLang = Lang.HINDI })
+                            }
+                        }
+                        Text("Letters $name has practised. Pale letters are not practised yet.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        LetterGrid(charts.letters[letterLang].orEmpty(), letterLang, Modifier.fillMaxWidth())
+                        BandKey()
+                    }
+                if (report.support.isNotEmpty()) {
+                    Section("Where $name needs more support right now") {
+                        report.support.forEach { SupportItem(it) }
+                    }
+                }
+
+                if (report.easier.isNotEmpty()) {
+                    Section("What is getting easier") {
+                        report.easier.forEach { line ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.CheckCircle, null, tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
+                                Text(line, style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                            }
+                        }
+                    }
+                }
+
+                report.writing?.let { w ->
+                    Section("From writing") {
+                        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(w.lastMs))
+                        Text("Last checked $date \u2022 ${w.wordsChecked} words looked at", style = AksharType.LabelLg, color = AksharColors.TextSecondary)
+                        if (w.patterns.isEmpty()) {
+                            Text("No repeating patterns yet. Words came out as meant.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                        }
+                        w.patterns.forEach { SupportItem(it) }
+                    }
+                }
+
+                    lastPage?.let { page -> LastPageSection(page, name) }
+                }
+                else -> {
+                    if (charts.weeklySmooth.any { it != null }) {
+                        Section("Done without help") {
+                            Text("Share of tries each week that went smoothly, with no hint or replay.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            val fmt = remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()) }
+                            SmoothLine(charts.weeklySmooth, charts.weekStarts.map { fmt.format(java.util.Date(it * SkillRules.DAY_MS)) })
+                        }
+                    }
+                    if (charts.words.isNotEmpty()) {
+                        Section("Book words Ollie helped with") {
+                            Text("Each block is one try, oldest first. Filled means $name asked Ollie; empty means read alone. Tap a word to hear it.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            charts.words.forEach { w -> WordTrailRow(w, { graph.speaker.speak(w.word, w.lang) }) }
+                        }
+                    }
+                    if (charts.silent.isNotEmpty()) {
+                        Section("Silent Reading") {
+                            Text("Lines $name kept their place on, out of each page's lines.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            SilentBars(charts.silent)
+                            Text("Looking back at an earlier line is normal. Fewer over time means reading is flowing.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        }
+                    }
+                    if (charts.words.isEmpty() && charts.silent.isEmpty() && charts.weeklySmooth.all { it == null }) {
+                        Section("Reading") {
+                            Text("This fills in as $name reads with Live Lens, Today with Ollie and Silent Reading.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+                        }
+                    }
+                if (report.wordGroups.isNotEmpty()) {
+                    Section("Tricky words, and why") {
+                        Text("Tap a word to hear it.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                        report.wordGroups.forEach { g ->
+                            Text(g.reason, style = AksharType.LabelLg, color = AksharColors.TextPrimary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                g.words.forEach { w ->
+                                    Box(
+                                        Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.Background)
+                                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { graph.speaker.speak(w, Lookalikes.langOf(w)) }
+                                            .semantics { contentDescription = "Hear $w" }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) { Text(w, style = if (Lookalikes.langOf(w) == com.aksharlens.core.contracts.Lang.HINDI) AksharType.BodyHindi else AksharType.BodyMd, color = AksharColors.TextPrimary) }
+                                }
+                            }
+                        }
+                    }
+                }
                 }
             }
 

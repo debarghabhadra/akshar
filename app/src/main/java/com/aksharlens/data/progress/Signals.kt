@@ -164,6 +164,6 @@ object Signals {
             reReads <= expectedLines * 2 -> Outcome.HELPED
             else -> Outcome.STRUGGLED
         }
-        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "looked back $reReads, long pauses $longPauses", Evidence(reReads = reReads)))
+        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "followed $linesFollowed of $expectedLines lines, looked back $reReads, long pauses $longPauses", Evidence(reReads = reReads)))
     }
 }
