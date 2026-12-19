@@ -314,17 +314,20 @@ fun WordTrailRow(w: WordTrail, onHear: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** Silent Reading pages: lines kept in place out of each page's lines. */
+/** Silent Reading readings: words a minute as bars, with reading time and looking away under each. */
 @Composable
 fun SilentBars(pages: List<SilentPage>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
+    val top = (pages.mapNotNull { it.wordsPerMinute }.maxOrNull() ?: 0).coerceAtLeast(1)
+    Row(modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
         pages.forEachIndexed { i, p ->
-            Column(Modifier.width(38.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${p.followed}/${p.lines}", style = AksharType.LabelSm, color = AksharColors.TextPrimary)
+            Column(Modifier.width(44.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.wordsPerMinute?.toString() ?: "–", style = AksharType.LabelSm, color = AksharColors.TextPrimary)
                 Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(AksharColors.ChartTrack), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().fillMaxHeight(p.followed.toFloat() / p.lines).clip(RoundedCornerShape(4.dp)).background(AksharColors.Primary))
+                    val f = (p.wordsPerMinute ?: 0).toFloat() / top
+                    if (f > 0f) Box(Modifier.fillMaxWidth().fillMaxHeight(f).clip(RoundedCornerShape(4.dp)).background(AksharColors.Primary))
                 }
-                Text("Page ${i + 1}", style = AksharType.LabelSm, color = AksharColors.TextSecondary, maxLines = 1)
+                Text("${p.seconds} sec", style = AksharType.LabelSm, color = AksharColors.TextSecondary, maxLines = 1)
+                Text(if (p.lookAways == 0) "on page" else "away ${p.lookAways}", style = AksharType.LabelSm, color = AksharColors.TextSecondary, maxLines = 1)
             }
         }
     }
