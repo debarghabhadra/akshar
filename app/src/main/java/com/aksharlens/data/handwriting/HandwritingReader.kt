@@ -98,18 +98,34 @@ class HandwritingReader private constructor(
         return out
     }
 
-    /** Every word on [grey] with its line number. */
+    /**
+     * Every word on [grey] with its line number. Lines that are shadows, paper edges or stray
+     * marks rather than writing are dropped ([NoiseGate]), so they never come back as words.
+     */
     private fun readPage(grey: Mat): List<Pair<Int, ReadWord>> {
         val lines = LineFinder.find(grey)
-        val out = ArrayList<Pair<Int, ReadWord>>()
-        lines.forEachIndexed { n, line ->
+        val read = ArrayList<NoiseGate.Line>()
+        for (line in lines) {
             try {
-                for (w in readLine(line.image, line.letterH)) out += n to w
+                val (ink, paper) = inkAndPaper(line.image)
+                read += NoiseGate.Line(ink, paper, readLine(line.image, line.letterH))
             } finally {
                 line.image.release()
             }
         }
+        val kept = NoiseGate.filter(read)
+        val dropped = read.sumOf { it.words.size } - kept.sumOf { it.size }
+        if (dropped > 0) DevLog.i("data", "handwriting: $dropped marks that are not writing left out")
+        val out = ArrayList<Pair<Int, ReadWord>>()
+        kept.forEachIndexed { n, words -> for (w in words) out += n to w }
         return out
+    }
+
+    private fun inkAndPaper(img: Mat): Pair<Double, Double> {
+        val b = Mat()
+        Imgproc.GaussianBlur(img, b, org.opencv.core.Size(3.0, 3.0), 0.0)
+        val px = ByteArray(b.rows() * b.cols()); b.get(0, 0, px); b.release()
+        return NoiseGate.inkAndPaper(px)
     }
 
     fun readLine(img: Mat, letterH: Double?): List<ReadWord> {
