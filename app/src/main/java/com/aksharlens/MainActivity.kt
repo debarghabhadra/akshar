@@ -20,8 +20,12 @@ class MainActivity : ComponentActivity() {
         val graph = (application as AksharApp).graph
         // Demo safe mode survives restarts (parent Settings / Developer mode).
         graph.demoSafeMode.value = LocalSettings.get(this).demoSafeMode.value
+        // The family's letter style, set before the first frame so text never jumps.
+        com.aksharlens.ui.theme.applyAppFont(LocalSettings.get(this).appFont.value)
         setContent {
             val language by LocalSettings.get(this).appLanguage.collectAsState()
+            val font by LocalSettings.get(this).appFont.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(font) { com.aksharlens.ui.theme.applyAppFont(font) }
             AksharTheme {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
                     com.aksharlens.ui.splash.WithSplash { AksharNavHost(graph = graph) }

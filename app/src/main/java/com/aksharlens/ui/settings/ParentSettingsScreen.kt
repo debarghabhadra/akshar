@@ -60,6 +60,7 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
     val dev by settings.developerMode.collectAsState()
     val lang by settings.defaultLang.collectAsState()
     val appLang by settings.appLanguage.collectAsState()
+    val appFont by settings.appFont.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun setApp(l: com.aksharlens.data.settings.AppLanguage) {
         settings.setAppLanguage(l)
@@ -133,6 +134,11 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                 ChoiceChip("English", appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH, { setApp(com.aksharlens.data.settings.AppLanguage.ENGLISH) }, Modifier.weight(1f))
                 ChoiceChip("हिंदी", appLang == com.aksharlens.data.settings.AppLanguage.HINDI, { setApp(com.aksharlens.data.settings.AppLanguage.HINDI) }, Modifier.weight(1f), AksharType.BodyHindi)
                 ChoiceChip("Both", appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null, { setApp(com.aksharlens.data.settings.AppLanguage.BOTH) }, Modifier.weight(1f))
+            }
+
+            SectionLabel("Letters")
+            com.aksharlens.data.settings.AppFont.entries.forEach { f ->
+                com.aksharlens.ui.onboarding.FontCard(f, selected = (appFont ?: com.aksharlens.data.settings.AppFont.LEXEND) == f, onClick = { settings.setAppFont(f) })
             }
 
             if (appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null) SectionLabel("Quick Check starts in")
