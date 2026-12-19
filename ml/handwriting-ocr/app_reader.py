@@ -8,7 +8,7 @@ env: PPOCR (dir with en_PP-OCRv5_mobile_rec_infer.onnx + ppocrv5_en_dict.txt), L
 import os
 import page_prep
 from page_lines import find_lines
-from page_ctc import CtcPageReader
+from page_ctc import CtcPageReader, noise_gate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEEP = 20.0  # degrees; PagePrep.MAX_ANGLE
@@ -35,9 +35,13 @@ class AppReader:
         self.preps = {"1": [page_prep.prepare], "2": [page_prep.prepare2], "12": [page_prep.prepare, page_prep.prepare2]}[mode]
 
     def read_page_raw(self, grey):
+        lines = self.finder(grey)
+        res = [self.r.read_line(L["image"], letter_h=L["letter_h"]) for L in lines]
+        if os.environ.get("GATE", "1") == "1":  # NoiseGate.kt: the app drops lines that are not writing
+            res = noise_gate(lines, res)
         out = []
-        for n, L in enumerate(self.finder(grey)):
-            for w in self.r.read_line(L["image"], letter_h=L["letter_h"]):
+        for n, ws in enumerate(res):
+            for w in ws:
                 out.append((n, w))
         return out
 
