@@ -35,6 +35,10 @@ def cut(src, start, end, dst, trim_silence):
                     "-map_metadata", "-1", str(dst)], check=True)
 
 batches = json.load(open(WORK / "batches.json", encoding="utf-8"))
+# Only lines the app still speaks (tools/voice/lines.tsv); a line re-recorded after a copy change lives in a later
+# batch, and its old take is skipped here.
+LINES = pathlib.Path(__file__).resolve().parent / "lines.tsv"
+wanted = {tuple(l.split("\t")[0:3:2]) for l in LINES.read_text(encoding="utf-8").splitlines() if l.strip()}
 breaks = json.load(open(WORK / "t/breaks.json"))
 rows = []
 for n, b in enumerate(batches):
@@ -57,9 +61,16 @@ for n, b in enumerate(batches):
             spans.append((max(lo, s[i] - LEAD), min(hi, e[i] + TAIL)))
         trim = False
     for text, (a, z) in zip(items, spans):
+        if (lang, text) not in wanted or any(r[1] == text and r[0] == lang for r in rows):
+            continue
         cid = clip_id(lang, text)
         cut(src, a, z, OUT / lang / f"{cid}.mp3", trim)
         rows.append((lang, text, f"voice/{lang}/{cid}.mp3"))
+
+keep = {OUT.parent / r[2] for r in rows}
+for old in OUT.glob("*/*.mp3"):
+    if old not in keep:
+        old.unlink()
 
 with open(OUT / "clips.tsv", "w", encoding="utf-8") as f:
     f.write("# lang\ttext\tasset  (made by tools/voice/slice.py; voices: Devi tutor EN, Devi encouraging HI, ElevenLabs)\n")

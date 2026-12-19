@@ -79,6 +79,8 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
    and `batches.json` in a work folder. The first raw batches are backed up in project files `voice-samples/raw/`.
 3. `python3 tools/voice/slice.py <work folder>` cuts the clips (peak -1 dBFS, short fades, mono 64 kbps mp3) and
    rewrites `clips.tsv`. Then run the unit tests.
+   Add a changed line as a new batch at the end; `slice.py` skips any take whose text is no longer in `lines.tsv`
+   and deletes its old clip (19 Dec: four Hindi guide lines re-recorded in feminine forms to match Devi, batch 16).
 
 ## Changing a voice
 
