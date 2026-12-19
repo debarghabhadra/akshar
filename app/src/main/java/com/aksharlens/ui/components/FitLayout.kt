@@ -20,23 +20,37 @@ import com.aksharlens.ui.theme.Spacing
 
 /**
  * A screen whose buttons are always on screen (Prabhat, 2026-12-15: "we don't have to scroll
- * down for the next"). [content] scrolls if it is long; [actions] stay pinned at the bottom.
+ * down for the next"); [actions] stay pinned at the bottom. Child screens never scroll
+ * (Debargha, 2026-12-19): [content] shrinks to fit a short phone instead. Only a list that can
+ * grow without limit (a page of words read from a photo) may pass [scrollable] = true.
  */
 @Composable
 fun PinnedActionsColumn(
     modifier: Modifier = Modifier,
     top: @Composable ColumnScope.() -> Unit = {},
+    scrollable: Boolean = false,
     actions: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
         top()
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            content = content,
-        )
+        if (scrollable) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content,
+            )
+        } else {
+            ShrinkToFit(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = content,
+                )
+            }
+        }
         Column(
             Modifier.fillMaxWidth().padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -99,5 +113,51 @@ fun ShrinkToFit(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
                 }
             }
         }
+    }
+}
+
+/**
+ * Answer options for a choosing game: one full-width option per row, as on most phones
+ * (Debargha, 2026-12-19). Only when the rows would get shorter than [OptionLayout.MIN_ROW] does
+ * it switch to two columns. Needs a bounded height.
+ */
+@Composable
+fun <T> AdaptiveOptions(
+    options: List<T>,
+    modifier: Modifier = Modifier,
+    gap: androidx.compose.ui.unit.Dp = 12.dp,
+    option: @Composable (item: T, height: androidx.compose.ui.unit.Dp, modifier: Modifier) -> Unit,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val plan = OptionLayout.plan(options.size, maxHeight.value, gap.value)
+        Column(verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically)) {
+            options.chunked(plan.columns).forEach { row ->
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { item -> option(item, plan.rowHeight.dp, Modifier.weight(1f)) }
+                    repeat(plan.columns - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** How [AdaptiveOptions] lays out options in a given height (pure, so it is unit-tested). */
+object OptionLayout {
+    /** Shortest comfortable row for one option per row; below this it goes to two columns. */
+    const val MIN_ROW = 64f
+    /** Rows never grow taller than this, however tall the phone. */
+    const val MAX_ROW = 96f
+    /** Never below this, even on the tiniest phone (touch target 48 dp plus breathing room). */
+    const val FLOOR_ROW = 56f
+
+    data class Plan(val columns: Int, val rowHeight: Float)
+
+    fun plan(count: Int, heightDp: Float, gapDp: Float = 12f): Plan {
+        if (count <= 0) return Plan(1, MIN_ROW)
+        fun rowFor(rows: Int) = (heightDp - gapDp * (rows - 1)) / rows
+        val single = rowFor(count)
+        if (single >= MIN_ROW || count == 1) return Plan(1, single.coerceIn(FLOOR_ROW, MAX_ROW))
+        val rows = (count + 1) / 2
+        return Plan(2, rowFor(rows).coerceIn(FLOOR_ROW, MAX_ROW))
     }
 }
