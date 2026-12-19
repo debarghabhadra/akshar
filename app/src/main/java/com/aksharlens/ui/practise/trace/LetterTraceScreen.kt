@@ -29,7 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +80,7 @@ import com.aksharlens.ui.guide.guideTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * Letter Trace, Duolingo style (English a–z). The letter is drawn from its strokes as a thick
@@ -488,8 +489,8 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
         // Ollie's line has a row of its own, always the same height, so nothing jumps when it changes.
         Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
             when {
-                done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp)
-                hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp)
+                done -> OllieSays("You traced it! Listen: ${card.sound}", Modifier.fillMaxWidth(), ollieSize = 48.dp, mood = OllieMood.Joyful)
+                hint != null -> OllieSays(hint!!, Modifier.fillMaxWidth(), ollieSize = 48.dp, mood = OllieMood.Idea)
                 card.lookalike != null && round == GUIDED -> LookalikeRow(card)
             }
         }

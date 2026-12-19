@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -15,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * What a finished step reports back: how it went, any extra skill to remember, and what the
@@ -80,6 +82,7 @@ fun PickOne(
     tip: String?,
     hear: String = target,
     prompt: String? = null,
+    modifier: Modifier = Modifier,
     onDone: (StepResult) -> Unit,
 ) {
     val view = LocalView.current
@@ -91,7 +94,7 @@ fun PickOne(
     fun hear() = graph.speaker.speak(hear, lang)
     LaunchedEffect(target, options) { if (hearFirst) hear() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
         // The word with a gap sits beside the speaker, so the no-scroll layout keeps its height.
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap), verticalAlignment = Alignment.CenterVertically) {
@@ -110,7 +113,7 @@ fun PickOne(
                 )
             }
         }
-        tip?.let { OllieSays(it, Modifier.fillMaxWidth(), ollieSize = 44.dp) }
+        tip?.let { OllieSays(it, Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Idea) }
 
         options.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap), modifier = Modifier.fillMaxWidth()) {
@@ -158,10 +161,12 @@ fun PickOne(
         }
 
         val fp = firstPick
+        // Ollie's words and the button sit at the bottom, near the thumb.
+        Spacer(Modifier.weight(1f))
         when {
-            found && fp == target -> OllieSays("Yes! That's $target. $say", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-            found -> OllieSays("There it is: $target. You found it!", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-            fp != null -> OllieSays("That one is $fp. Let's find $target together, look for the amber box.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            found && fp == target -> OllieSays("Yes! That's $target. $say", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
+            found -> OllieSays("There it is: $target. You found it!", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
+            fp != null -> OllieSays("That one is $fp. Let's find $target together, look for the amber box.", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Wink)
         }
         if (found) {
             AksharButton("Continue", {
@@ -185,7 +190,7 @@ fun PickOne(
  * order is just spoken; nothing turns red. Easier: the first piece is already placed.
  */
 @Composable
-fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone: (StepResult) -> Unit) {
+fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier, onDone: (StepResult) -> Unit) {
     val pieces = remember(word) {
         val split = if (lang == Lang.HINDI) graph.wordDecoder.decode(word).syllables.map { it.text } else word.map { it.toString() }
         split.filter { it.isNotBlank() }.ifEmpty { listOf(word) }
@@ -200,7 +205,7 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone
     }
     LaunchedEffect(done) { if (done) graph.speaker.speak(word, lang) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Build the word", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
         Box(
             Modifier.size(64.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
@@ -240,14 +245,15 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, onDone
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
         if (done) {
-            OllieSays("You built $word!", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            OllieSays("You built $word!", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
             AksharButton("Continue", {
                 val outcome = when { misses == 0 && !easier -> Outcome.EASY; misses <= 1 -> Outcome.OK; else -> Outcome.HELPED }
                 onDone(StepResult(outcome, if (misses > 0) "needed $misses extra taps" else null))
             }, Modifier.fillMaxWidth())
         } else if (misses > 0) {
-            OllieSays("Listen to the parts again, then tap the next one.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            OllieSays("Listen to the parts again, then tap the next one.", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Listening)
         }
         if (!done) AksharButton("Skip for now", { onDone(StepResult(Outcome.HELPED, "skipped")) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
     }

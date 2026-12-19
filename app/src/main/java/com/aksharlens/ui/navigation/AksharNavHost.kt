@@ -40,9 +40,11 @@ fun AksharNavHost(graph: AppGraph) {
     LaunchedEffect(Unit) {
         val child = graph.profileRepository.observeChild().first()
         hasChild = child != null
-        val chosen = com.aksharlens.data.settings.LocalSettings.get(graph.app).appLanguage.value != null
+        val settings = com.aksharlens.data.settings.LocalSettings.get(graph.app)
+        val chosen = settings.appLanguage.value != null
         start = when {
             !chosen -> Routes.LANGUAGE
+            settings.appFont.value == null -> Routes.FONT
             child == null -> Routes.ONBOARDING
             else -> Routes.HOME
         }
@@ -60,8 +62,13 @@ fun AksharNavHost(graph: AppGraph) {
     NavHost(navController = nav, startDestination = startDestination) {
         composable(Routes.LANGUAGE) {
             com.aksharlens.ui.onboarding.LanguageChoiceScreen(graph, onDone = {
+                nav.navigate(Routes.FONT) { popUpTo(Routes.LANGUAGE) { inclusive = true } }
+            })
+        }
+        composable(Routes.FONT) {
+            com.aksharlens.ui.onboarding.FontChoiceScreen(onDone = {
                 val next = if (hasChild) Routes.HOME else Routes.ONBOARDING
-                nav.navigate(next) { popUpTo(Routes.LANGUAGE) { inclusive = true } }
+                nav.navigate(next) { popUpTo(Routes.FONT) { inclusive = true } }
             })
         }
         composable(Routes.ONBOARDING) {

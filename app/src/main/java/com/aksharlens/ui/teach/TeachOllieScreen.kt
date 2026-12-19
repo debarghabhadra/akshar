@@ -62,6 +62,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.guide.guideTarget
+import com.aksharlens.ui.components.OllieMood
 
 /** Words Ollie asks about: the child's own tricky words in that language first, then friendly everyday ones. */
 object TeachWords {
@@ -153,7 +154,7 @@ object TeachWords {
 
     private val ALL_EXAMPLES: Map<String, String> by lazy { MORE + EXAMPLES }
 
-    private fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
+    fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
 
     val FALLBACK = EXAMPLES.keys.filter(::isHindi)
     val FALLBACK_ENGLISH = EXAMPLES.keys.filterNot(::isHindi)
@@ -214,7 +215,8 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val appLang = com.aksharlens.ui.components.LocalAppLanguage.current
     var lang by remember { mutableStateOf(if (appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH) Lang.ENGLISH else Lang.HINDI) }
-    val words = TeachWords.pick(profile?.trickyWords.orEmpty(), lang)
+    val check by com.aksharlens.ui.practise.rememberPracticeCheck()
+    val words = TeachWords.pick(profile?.trickyWords.orEmpty().mapNotNull { w -> check(w, if (TeachWords.isHindi(w)) Lang.HINDI else Lang.ENGLISH) }.distinct(), lang)
     var index by remember(lang) { mutableIntStateOf(0) }
     val wordText = words[index % words.size]
     val word = remember(wordText) { graph.wordDecoder.decode(wordText) }
@@ -274,7 +276,15 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OllieSays(if (listening) ChildCopy.teachListening else TeachWords.reply(outcome))
+                OllieSays(
+                    if (listening) ChildCopy.teachListening else TeachWords.reply(outcome),
+                    mood = when {
+                        listening -> OllieMood.Listening
+                        outcome == ReadAloudOutcome.MATCHED || outcome == ReadAloudOutcome.CLOSE -> OllieMood.Love
+                        outcome == null -> OllieMood.Curious
+                        else -> OllieMood.Listening
+                    },
+                )
                 // Once the child has read the word, a big "Next word" button sits right under Ollie's thanks.
                 if (!listening && TeachWords.learned(outcome)) {
                     AksharButton(TeachWords.label(ChildCopy.teachNextWord, appLang), ::nextWord, Modifier.fillMaxWidth(), ButtonStyle.Amber, Icons.Filled.SkipNext)

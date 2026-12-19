@@ -10,7 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +25,7 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Sizes
 import com.aksharlens.ui.theme.Spacing
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * The child only sees a celebration: the same three stars for everyone. The gentle flag
@@ -38,7 +39,7 @@ fun QuickCheckDoneScreen(onHome: () -> Unit, onGrownUps: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         ) {
-            Ollie(size = Sizes.OllieLg)
+            Ollie(size = Sizes.OllieLg, mood = OllieMood.Amazed)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
                 repeat(3) { Icon(Icons.Filled.Star, null, tint = AksharColors.Secondary, modifier = Modifier.size(40.dp)) }
             }
