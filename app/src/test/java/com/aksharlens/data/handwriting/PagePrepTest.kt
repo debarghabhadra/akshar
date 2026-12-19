@@ -95,4 +95,17 @@ class PagePrepTest {
         assertEquals(0.0, PagePrep.bestAngleWide(xs, ys, 800, 800), 0.0)
         assertEquals(0.0, PagePrep.bestAngleWide(IntArray(0), IntArray(0), 800, 600), 0.0)
     }
+
+    private fun pt(x: Double, y: Double) = doubleArrayOf(x, y)
+
+    @Test fun aSlantedPageIsFlattenedButASquarePageOrOneRunningOffThePhotoIsNot() {
+        // far edge shorter: photographed from below the page
+        val slanted = PagePrep.orderCorners(listOf(pt(900.0, 150.0), pt(200.0, 150.0), pt(80.0, 1100.0), pt(1020.0, 1100.0)))
+        assertEquals(200.0, slanted[0][0], 0.0); assertEquals(1020.0, slanted[2][0], 0.0)
+        assertTrue(PagePrep.worthFlattening(slanted, 1200, 1300))
+        val square = PagePrep.orderCorners(listOf(pt(100.0, 100.0), pt(1000.0, 102.0), pt(998.0, 1200.0), pt(102.0, 1198.0)))
+        assertTrue(!PagePrep.worthFlattening(square, 1200, 1300))
+        val offPhoto = PagePrep.orderCorners(listOf(pt(0.0, 150.0), pt(900.0, 150.0), pt(1020.0, 1100.0), pt(80.0, 1100.0)))
+        assertTrue(!PagePrep.worthFlattening(offPhoto, 1200, 1300))
+    }
 }

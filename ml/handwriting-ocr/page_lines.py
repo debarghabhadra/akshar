@@ -11,6 +11,7 @@ import cv2
 # across gaps of up to CHAIN_GAP letter heights, and line pieces at the same height join across
 # up to JOIN_GAP.
 CHAIN_GAP, JOIN_GAP = 3.5, 8.0
+import math
 import os
 VERTICAL_RULES = os.environ.get("VRULES", "1") == "1"
 
@@ -155,6 +156,31 @@ def remove_page_marks(b):
     return b
 
 
+LINE_LEVEL = os.environ.get("LINELEVEL", "0") == "1"
+LINE_MIN_DEG = 3.0   # lines sloping less than this are read as they are
+
+
+def level_line(crop, ids, st, mid, x0, y0, paper):
+    """Each line set level on its own: on a page photographed at a slant, or bowing a little,
+    lines lean by different amounts, so one turn for the whole page can't level them all.
+    The slope comes from the middles of the line's letters; the crop is sheared (letters stay
+    upright) rather than turned."""
+    if len(ids) < 3:
+        return crop
+    xs = np.array([st[i][0] + st[i][2] / 2.0 for i in ids]); ys = np.array([mid(i) for i in ids])
+    wts = np.array([float(st[i][4]) for i in ids])
+    if xs.max() - xs.min() < 1:
+        return crop
+    a = np.polyfit(xs, ys, 1, w=np.sqrt(wts))[0]
+    if abs(math.degrees(math.atan(a))) < LINE_MIN_DEG or abs(a) > 0.35:
+        return crop
+    h, w = crop.shape
+    lift = abs(a) * w
+    M = np.float32([[1, 0, 0], [-a, 1, lift if a > 0 else 0.0]])
+    return cv2.warpAffine(crop, M, (w, int(math.ceil(h + lift))), flags=cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=int(paper))
+
+
 def find_lines(grey, min_area_frac=0.00002):
     b = ink_mask(grey)
     H, W = b.shape
@@ -257,6 +283,8 @@ def find_lines(grey, min_area_frac=0.00002):
         paper = int(np.percentile(grey, 90))
         crop = np.full((y1 - y0, x1 - x0), paper, np.uint8)
         crop[mask] = grey[y0:y1, x0:x1][mask]
+        if LINE_LEVEL:
+            crop = level_line(crop, [i for i in ids if i in parent], st, mid, x0, y0, paper)
         pad = int(0.25 * lh)
         crop = cv2.copyMakeBorder(crop, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=paper)
         out.append({"box": (x0, y0, x1, y1), "image": crop, "letter_h": lh})

@@ -3,7 +3,10 @@ package com.aksharlens.data.handwriting
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.MatOfInt
 import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
+import org.opencv.core.Point
 import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.core.Size
@@ -166,7 +169,83 @@ object PagePrep {
         el2.release()
         val mask = Mat(); Imgproc.resize(filled, mask, Size(w.toDouble(), h.toDouble()), 0.0, 0.0, Imgproc.INTER_NEAREST)
         filled.release()
-        return try { cropWithMask(grey, mask) } finally { mask.release() }
+        return try {
+            val q = if (PERSPECTIVE) paperQuad(mask) else null
+            if (q != null) flattenQuad(grey, q) else cropWithMask(grey, mask)
+        } finally { mask.release() }
+    }
+
+    // ---- v4 (20 Dec): a flat page photographed at a slant (the far edge looks shorter) ----
+    // When the grown paper is clearly four-sided with all four corners inside the photo, the page
+    // is stretched back into a rectangle. Anything less certain (a corner hidden, a torn or bent
+    // edge, a page already square on) keeps the plain crop. Same as page_prep.paper_quad.
+    const val PERSPECTIVE = true
+    const val QUAD_FILL = 0.92   // the four corners must hold this much of the paper's outline
+    const val QUAD_EDGE = 0.01   // a corner this close to the photo's edge may be the photo's corner
+    const val QUAD_SLANT = 3.0   // degrees off square (or 4% side difference) before stretching
+
+    /** The paper's corners (tl, tr, br, bl) when it is a clean slanted quadrilateral, else null. */
+    fun paperQuad(mask: Mat): List<DoubleArray>? {
+        val h = mask.rows(); val w = mask.cols()
+        val contours = ArrayList<MatOfPoint>(); val hier = Mat()
+        Imgproc.findContours(mask, contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+        hier.release()
+        try {
+            val c = contours.maxByOrNull { Imgproc.contourArea(it) } ?: return null
+            val area = Imgproc.contourArea(c)
+            if (area < 0.15 * h * w) return null
+            val idx = MatOfInt(); Imgproc.convexHull(c, idx)
+            val all = c.toArray(); val hullPts = idx.toArray().map { all[it] }
+            idx.release()
+            val hull2f = MatOfPoint2f(*hullPts.toTypedArray())
+            val approx = MatOfPoint2f()
+            Imgproc.approxPolyDP(hull2f, approx, 0.02 * Imgproc.arcLength(hull2f, true), true)
+            val qp = approx.toArray()
+            hull2f.release(); approx.release()
+            if (qp.size != 4) return null
+            val qi = MatOfPoint(*qp.map { Point(it.x, it.y) }.toTypedArray())
+            val convex = Imgproc.isContourConvex(qi)
+            val qArea = Imgproc.contourArea(qi)
+            qi.release()
+            if (!convex || area < QUAD_FILL * qArea) return null // torn, bent or partly hidden
+            val q = orderCorners(qp.map { doubleArrayOf(it.x, it.y) })
+            return if (worthFlattening(q, w, h)) q else null
+        } finally { contours.forEach { it.release() } }
+    }
+
+    /** tl, tr, br, bl (smallest x+y, smallest y-x, largest x+y, largest y-x). Pure Kotlin. */
+    fun orderCorners(p: List<DoubleArray>): List<DoubleArray> = listOf(
+        p.minByOrNull { it[0] + it[1] }!!, p.minByOrNull { it[1] - it[0] }!!,
+        p.maxByOrNull { it[0] + it[1] }!!, p.maxByOrNull { it[1] - it[0] }!!)
+
+    /** All corners inside the photo and the page clearly off square. Pure Kotlin. */
+    fun worthFlattening(q: List<DoubleArray>, w: Int, h: Int): Boolean {
+        val mx = QUAD_EDGE * w; val my = QUAD_EDGE * h
+        for (p in q) if (p[0] <= mx || p[0] >= w - 1 - mx || p[1] <= my || p[1] >= h - 1 - my) return false
+        fun len(a: DoubleArray, b: DoubleArray) = Math.hypot(a[0] - b[0], a[1] - b[1])
+        fun ang(a: DoubleArray, b: DoubleArray, c: DoubleArray): Double {
+            val v1x = a[0] - b[0]; val v1y = a[1] - b[1]; val v2x = c[0] - b[0]; val v2y = c[1] - b[1]
+            val cosv = (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) + 1e-9)
+            return Math.toDegrees(Math.acos(cosv.coerceIn(-1.0, 1.0)))
+        }
+        val off = (0 until 4).maxOf { k -> abs(90 - ang(q[(k + 3) % 4], q[k], q[(k + 1) % 4])) }
+        val side = (0 until 4).map { len(q[it], q[(it + 1) % 4]) }
+        val r = minOf(minOf(side[0], side[2]) / maxOf(side[0], side[2]), minOf(side[1], side[3]) / maxOf(side[1], side[3]))
+        return !(off < QUAD_SLANT && r > 0.96)
+    }
+
+    /** The page inside corners [q] (tl, tr, br, bl) stretched to a rectangle as long as its longer sides. */
+    fun flattenQuad(grey: Mat, q: List<DoubleArray>): Mat {
+        val (tl, tr, br, bl) = q
+        fun len(a: DoubleArray, b: DoubleArray) = Math.hypot(a[0] - b[0], a[1] - b[1])
+        val W = maxOf(len(tr, tl), len(br, bl)).roundToInt(); val H = maxOf(len(bl, tl), len(br, tr)).roundToInt()
+        val src = MatOfPoint2f(*q.map { Point(it[0], it[1]) }.toTypedArray())
+        val dst = MatOfPoint2f(Point(0.0, 0.0), Point(W - 1.0, 0.0), Point(W - 1.0, H - 1.0), Point(0.0, H - 1.0))
+        val m = Imgproc.getPerspectiveTransform(src, dst)
+        val out = Mat()
+        Imgproc.warpPerspective(grey, out, m, Size(W.toDouble(), H.toDouble()), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
+        src.release(); dst.release(); m.release()
+        return out
     }
 
     /**
