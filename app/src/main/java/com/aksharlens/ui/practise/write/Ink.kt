@@ -16,7 +16,37 @@ data class Pt(val x: Float, val y: Float)
 object Ink {
     const val POINTS = 64
 
-    /** About [n] points spread evenly along all strokes (pen-up gaps are not counted). */
+    /** Points given to each dot (the dot of i and j, a nukta, an anusvara), however it was made. */
+    const val DOT_POINTS = 6
+
+    /** A stroke this small next to the whole letter is a dot. */
+    const val DOT_SIZE = 0.22f
+
+    /**
+     * Turns every dot into one point at its middle. A child's dot may be a tap, a dash or a
+     * little circle, and a printed dot is a ring; without this a ring weighs as much as the stem.
+     */
+    fun dotsToPoints(strokes: List<List<Pt>>): List<List<Pt>> {
+        val all = strokes.flatten()
+        if (all.size < 2) return strokes
+        val side = max(all.maxOf { it.x } - all.minOf { it.x }, all.maxOf { it.y } - all.minOf { it.y })
+        if (side <= 1e-6f) return strokes
+        return strokes.map { st ->
+            if (st.isEmpty() || strokes.size < 2) return@map st
+            val w = st.maxOf { it.x } - st.minOf { it.x }
+            val h = st.maxOf { it.y } - st.minOf { it.y }
+            if (max(w, h) < DOT_SIZE * side) listOf(Pt(st.map { it.x }.average().toFloat(), st.map { it.y }.average().toFloat())) else st
+        }
+    }
+
+    /** How many of the strokes are dots ([dotsToPoints]). */
+    fun dotCount(strokes: List<List<Pt>>): Int {
+        val before = strokes.filter { it.isNotEmpty() }
+        val after = dotsToPoints(before)
+        return before.indices.count { before[it].size > 0 && after[it].size == 1 && (before[it].size == 1 || before[it] != after[it]) }
+    }
+
+    /** About [n] points spread evenly along all strokes (pen-up gaps are not counted); a dot gets [DOT_POINTS]. */
     fun resample(strokes: List<List<Pt>>, n: Int = POINTS): List<Pt> {
         val segs = strokes.filter { it.isNotEmpty() }
         if (segs.isEmpty()) return emptyList()
@@ -25,7 +55,7 @@ object Ink {
         if (total <= 1e-6f) return List(n) { segs.first().first() }
         val out = ArrayList<Pt>(n + segs.size)
         segs.forEachIndexed { k, st ->
-            val count = max(1, Math.round(n * lens[k] / total))
+            val count = if (lens[k] <= 1e-6f) DOT_POINTS else max(1, Math.round(n * lens[k] / total))
             for (i in 0 until count) out += pointAt(st, if (count == 1) 0f else lens[k] * i / (count - 1))
         }
         return out
