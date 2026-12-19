@@ -49,4 +49,22 @@ class VoiceClipsTest {
         assertEquals("क्ष", VoiceClips.key("क्\u200Dष"))
         assertEquals("dont", VoiceClips.key("Don't"))
     }
+
+    private val letters = VoiceClips.parse(
+        "hi\tकि\tvoice/hi/ki.mp3\nhi\tता\tvoice/hi/taa.mp3\nhi\tब\tvoice/hi/b.mp3\nhi\tइ\tvoice/hi/i.mp3\nhi\tत\tvoice/hi/t.mp3",
+    )
+
+    @Test fun loneMatraAndHalfLetterUseTheSoundClip() {
+        assertEquals("voice/hi/i.mp3", letters.findSayable("ि", Lang.HINDI))
+        assertEquals("voice/hi/t.mp3", letters.findSayable("त्", Lang.HINDI))
+    }
+
+    @Test fun partsPlayOnlyWhenEveryPartIsRecorded() {
+        assertEquals(
+            listOf("कि" to "voice/hi/ki.mp3", "ता" to "voice/hi/taa.mp3", "ब" to "voice/hi/b.mp3"),
+            letters.forParts(listOf("कि", "ता", " ", "ब"), Lang.HINDI),
+        )
+        assertNull(letters.forParts(listOf("कि", "ता", "बों"), Lang.HINDI))
+        assertNull(letters.forParts(emptyList(), Lang.HINDI))
+    }
 }
