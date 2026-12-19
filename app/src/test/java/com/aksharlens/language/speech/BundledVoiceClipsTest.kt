@@ -41,4 +41,9 @@ class BundledVoiceClipsTest {
         val lines = Lang.entries.flatMap { lang -> GradeWords.words(lang).map { it to lang } }
         assertTrue(missing(lines).toString(), missing(lines).isEmpty())
     }
+
+    @Test fun englishLettersAreRecorded() {
+        val lines = ('a'..'z').map { it.toString() to Lang.ENGLISH }
+        assertTrue(missing(lines).toString(), missing(lines).isEmpty())
+    }
 }
