@@ -7,6 +7,7 @@ import org.opencv.android.Utils
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 import java.io.Closeable
+import kotlin.math.abs
 import java.io.FileInputStream
 import java.nio.channels.FileChannel
 
@@ -35,29 +36,51 @@ class HandwritingReader private constructor(
     private val paddle: PaddleLineModel?,
     val guesser: SpellGuesser,
 ) : Closeable {
+    /** Which page the last [read] kept ("as taken", "cleaned", "cleaned through shadows"), for Developer mode. */
+    @Volatile var lastHow: String = ""
+        private set
 
     /**
      * Reads every line of [page]; words in reading order. With [cleanPage], the page is also read
-     * cropped to the paper, with flat light and level lines ([PagePrep]), and the reading with more
-     * confident letters is kept, so a photo the reader already read well is never made worse.
+     * cropped to the paper, with flat light and level lines ([PagePrep.prepare], and
+     * [PagePrep.prepare2] which follows the sheet through shadows), and the reading with the most
+     * confident letters is kept.
      */
     fun read(page: Bitmap, guessMeant: Boolean = true, cleanPage: Boolean = true): List<HandwrittenWord> {
         val rgba = Mat(); Utils.bitmapToMat(page, rgba)
         val grey = Mat(); Imgproc.cvtColor(rgba, grey, Imgproc.COLOR_RGBA2GRAY)
         rgba.release()
         val t0 = System.currentTimeMillis()
-        var words = readPage(grey)
+        var words: List<Pair<Int, ReadWord>> = emptyList()
         var how = "as taken"
-        if (cleanPage) {
-            runCatching {
-                val clean = PagePrep.prepare(grey)
-                try { readPage(clean) } finally { clean.release() }
-            }.onFailure { DevLog.w("data", "handwriting: page clean-up stopped (${it.message})") }
-                .getOrNull()?.let { cleaned ->
-                    val a = PagePrep.score(words.map { it.second }); val b = PagePrep.score(cleaned.map { it.second })
-                    DevLog.i("data", "handwriting: photo as taken scores $a, cleaned page $b")
-                    if (b > a) { words = cleaned; how = "cleaned" }
+        var best = Double.NEGATIVE_INFINITY
+        fun consider(name: String, reading: List<Pair<Int, ReadWord>>) {
+            val sc = PagePrep.score(reading.map { it.second })
+            DevLog.i("data", "handwriting: $name page scores $sc")
+            if (sc > best) { words = reading; how = name; best = sc }
+        }
+        // A page photographed turned (sideways, or slanting more than 20°) is only read turned
+        // level, both ways round when sideways: the photo as taken can't be read then.
+        val turned = if (cleanPage) runCatching { PagePrep.turnedPages(grey) }
+            .onFailure { DevLog.w("data", "handwriting: turning the page stopped (${it.message})") }.getOrNull() else null
+        if (turned != null && abs(turned.first) > PagePrep.STEEP) {
+            DevLog.i("data", "handwriting: lines at ${turned.first}°, reading the page turned")
+            for ((name, m) in turned.second) consider(name, try { readPage(m) } finally { m.release() })
+        } else {
+            turned?.second?.forEach { it.second.release() }
+            consider("as taken", readPage(grey))
+            if (cleanPage) {
+                // Two clean-ups: the first finds the paper with one brightness cut-off, the second
+                // follows the sheet through shadows. Each is kept only if it beats the best so far.
+                val preps = listOf<Pair<String, (Mat) -> Mat>>("cleaned" to PagePrep::prepare, "cleaned through shadows" to PagePrep::prepare2)
+                for ((name, prep) in preps) {
+                    runCatching {
+                        val clean = prep(grey)
+                        try { readPage(clean) } finally { clean.release() }
+                    }.onFailure { DevLog.w("data", "handwriting: page clean-up ($name) stopped (${it.message})") }
+                        .getOrNull()?.let { consider(name, it) }
                 }
+            }
         }
         grey.release()
         val out = ArrayList<HandwrittenWord>()
@@ -70,6 +93,7 @@ class HandwritingReader private constructor(
             val alts = if (guessMeant) guesser.guess(written) else emptyList()
             out += HandwrittenWord(written, keep.indices.filter { keep[it].reversed }, w.sure, alts, n)
         }
+        lastHow = how
         DevLog.i("data", "handwriting: ${out.size} words ($how page) in ${System.currentTimeMillis() - t0} ms")
         return out
     }

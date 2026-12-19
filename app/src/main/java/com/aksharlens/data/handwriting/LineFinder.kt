@@ -43,6 +43,17 @@ object LineFinder {
             }
         }
         segs.release()
+        // margin rules that lean a little once the page is turned level: long, nearly upright
+        // lines (a quarter of the page high; no letter is that tall)
+        val vsegs = Mat()
+        Imgproc.HoughLinesP(b, vsegs, 1.0, Math.PI / 360, maxOf(40, h / 8), (h / 4).toDouble(), maxOf(4, h / 150).toDouble())
+        for (r in 0 until vsegs.rows()) {
+            val s = IntArray(4); vsegs.get(r, 0, s)
+            if (Math.abs(s[2] - s[0]) <= 0.12 * Math.abs(s[3] - s[1])) {
+                Imgproc.line(b, Point(s[0].toDouble(), s[1].toDouble()), Point(s[2].toDouble(), s[3].toDouble()), Scalar(0.0), 3)
+            }
+        }
+        vsegs.release()
         // what is left of the rules after letters cut them: thin dashes along a row or column
         val cc = Components.of(b)
         if (cc.n > 2) {
@@ -67,6 +78,14 @@ object LineFinder {
                 for (k in px.indices) if (drop[cc.labels[k]]) px[k] = 0
                 b.put(0, 0, px)
             }
+        }
+        // what the notebook printed: dotted rules, tick boxes, paper edges (PageMarks)
+        val pm = Components.of(b)
+        val gone = PageMarks.drop(pm, w)
+        if (gone.any { it }) {
+            val px = ByteArray(w * h); b.get(0, 0, px)
+            for (k in px.indices) if (gone[pm.labels[k]]) px[k] = 0
+            b.put(0, 0, px)
         }
         return b
     }
