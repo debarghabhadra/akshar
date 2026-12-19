@@ -50,6 +50,8 @@ class TextPathReader(private val config: Config = Config()) {
         val reliableNoise: Float = 0.6f,
         /** Samples just after a blink, skipped while the eyes settle (ms). */
         val blinkSettleMs: Long = 100,
+        /** A gap without a usable face this long counts as looking away (a blink is far shorter). */
+        val lookAwayMs: Long = 1_200,
     )
 
     /** One look-back: at [tMs] the eyes went from word [from] to the earlier word [to]. */
@@ -73,6 +75,8 @@ class TextPathReader(private val config: Config = Config()) {
         /** True when the noise was small enough, next to the word gap, to trust the look-backs. */
         val reliable: Boolean,
         val durationMs: Long,
+        /** Times the face or eyes were out of sight for [Config.lookAwayMs] or longer. */
+        val lookAways: Int = 0,
     ) {
         fun wordAt(t: Long): Int {
             if (times.isEmpty()) return -1
@@ -108,8 +112,9 @@ class TextPathReader(private val config: Config = Config()) {
         }
         val duration = if (samples.size < 2) 0L else samples.last().tMs - samples.first().tMs
         val tracked = if (samples.isEmpty()) 0f else usable.toFloat() / samples.size
+        val lookAways = lookAways(samples)
         if (n == 0 || ts.size < 3) {
-            return Result(ts, List(ts.size) { -1 }, emptyList(), if (ts.isEmpty()) 0 else 1, emptyList(), 1f, 1f, tracked, false, duration)
+            return Result(ts, List(ts.size) { -1 }, emptyList(), if (ts.isEmpty()) 0 else 1, emptyList(), 1f, 1f, tracked, false, duration, lookAways)
         }
         val useY = gy.any { !it.isNaN() } && page.lineCount > 1
 
@@ -146,7 +151,7 @@ class TextPathReader(private val config: Config = Config()) {
         // calibration's own steadiness must also be small next to the word gap.
         val calNoise = if (cal.noise > 0f) cal.noise else 0f
         val reliable = tracked >= 0.6f && sx <= config.reliableNoise * page.minGap && calNoise <= config.reliableNoise * page.minGap
-        return Result(ts, path.toList(), looks, lines, pauses, sx, if (useY) sy else Float.NaN, tracked, reliable, duration)
+        return Result(ts, path.toList(), looks, lines, pauses, sx, if (useY) sy else Float.NaN, tracked, reliable, duration, lookAways)
     }
 
     private fun lookBacks(page: ReadingPage, ts: List<Long>, path: IntArray): List<LookBack> {
@@ -309,15 +314,38 @@ class TextPathReader(private val config: Config = Config()) {
         return if (withTime) floatArrayOf(x[0].toFloat(), x[1].toFloat(), x[2].toFloat()) else floatArrayOf(x[0].toFloat(), x[1].toFloat(), 0f)
     }
 
-    /** The same counts the parent summary already shows, from this page's result. */
+    /** Runs of samples without a usable face or open eyes that last [Config.lookAwayMs] or more. */
+    fun lookAways(samples: List<GazeSample>): Int {
+        var count = 0
+        var awayFrom = -1L
+        for (s in samples) {
+            if (!s.usable) {
+                if (awayFrom < 0) awayFrom = s.tMs
+            } else {
+                if (awayFrom >= 0 && s.tMs - awayFrom >= config.lookAwayMs) count++
+                awayFrom = -1
+            }
+        }
+        if (awayFrom >= 0 && samples.isNotEmpty() && samples.last().tMs - awayFrom >= config.lookAwayMs) count++
+        return count
+    }
+
+    /**
+     * The parent summary for one page, at line level. Phone traces (2026-12-20) showed the front
+     * camera sees the eyes move only about a whole line width clearly, five times more than a word,
+     * so look-backs and pause words are not claimed: reading time, words and looking away are.
+     */
     fun rhythm(r: Result, page: ReadingPage): ReadingRhythm = ReadingRhythm(
-        linesFollowed = r.linesReached,
-        reReads = if (r.reliable) r.lookBacks.size else 0,
-        longPauses = r.pauses.size,
+        // The matched line was less right than simply assuming steady reading on the phone
+        // traces, so a page the child finished counts all its lines.
+        linesFollowed = page.lineCount,
+        reReads = 0,
+        longPauses = 0,
         durationMs = r.durationMs,
-        trackedFraction = if (r.reliable) r.tracked else minOf(r.tracked, 0.59f),
-        pauseWords = if (r.reliable) r.pauses.map { page.words[it].text.trim(',', '.', '!', '?', '।') } else emptyList(),
-        reReadWords = if (r.reliable) r.lookBacks.map { page.words[it.to].text.trim(',', '.', '!', '?', '।') } else emptyList(),
+        trackedFraction = r.tracked,
+        lookAways = r.lookAways,
+        wordsRead = page.words.size,
+        lineLevel = true,
     )
 }
 
