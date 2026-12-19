@@ -185,10 +185,11 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
         val r = runCatching { reader.read(samples, c, pg) }
             .onFailure { DevLog.e("ui", "silent reading: text matcher stopped on page ${page + 1}", it) }
             .getOrNull() ?: return old
-        DevLog.i("ui", "silent reading page ${page + 1}: matched look-backs ${r.lookBacks.size} (${r.lookBacks.joinToString(" ") { lb -> (if (lb.upLine) "up" else "${lb.wordsBack}") }.ifEmpty { "none" }}), lines ${r.linesReached}, noise x %.3f (word gap %.2f), reliable ${r.reliable}; old count ${old?.reReads}".format(r.sigmaX, pg.minGap))
+        DevLog.i("ui", "silent reading page ${page + 1}: matched look-backs ${r.lookBacks.size} (${r.lookBacks.joinToString(" ") { lb -> (if (lb.upLine) "up" else "${lb.wordsBack}") }.ifEmpty { "none" }}), lines ${r.linesReached}, noise x ${f3(r.sigmaX)} (word gap ${f2(pg.minGap)}), reliable ${r.reliable}; old count ${old?.reReads}")
         script?.let { sc ->
             val res = ReadingScore.score(r, sc, pg, pageStart)
-            val line = "Page ${page + 1}: ${res.line()}, noise %.3f, old detector ${old?.reReads}".format(r.sigmaX)
+            // No String.format here: the score line has "%" signs of its own.
+            val line = "Page ${page + 1}: ${res.line()}, noise ${f3(r.sigmaX)}, old detector ${old?.reReads}"
             DevLog.i("ui", "gaze dot check $line")
             dotReport = dotReport + line
         }
@@ -617,3 +618,7 @@ private fun DotTestSummary(lines: List<String>) {
         }
     }
 }
+
+/** Numbers for the developer log, formatted alone so the text around them can hold any character. */
+private fun f2(v: Float) = String.format(java.util.Locale.US, "%.2f", v)
+private fun f3(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
