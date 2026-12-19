@@ -28,7 +28,8 @@ class AppReader:
                                ppocr_dir=ppocr_dir or os.environ.get("PPOCR"),
                                mirror_model=mirror or os.environ.get("MIRROR", os.path.join(HERE, "model/lines_mirror.tflite")))
         self.finder = finder or find_lines
-        self.prep = page_prep.prepare2 if os.environ.get("PREP") == "2" else page_prep.prepare
+        mode = os.environ.get("PREP", "1")
+        self.preps = {"1": [page_prep.prepare], "2": [page_prep.prepare2], "12": [page_prep.prepare, page_prep.prepare2]}[mode]
 
     def read_page_raw(self, grey):
         out = []
@@ -39,13 +40,18 @@ class AppReader:
 
     def read(self, grey, clean=True):
         words = self.read_page_raw(grey); how = "as taken"
+        self.cands = {"as taken": words}
         if clean:
-            try:
-                cleaned = self.read_page_raw(self.prep(grey))
-                if page_prep.score([w for _, w in cleaned]) > page_prep.score([w for _, w in words]):
-                    words, how = cleaned, "cleaned"
-            except Exception as e:  # the app logs and carries on with the photo as taken
-                print("page clean-up stopped:", e)
+            best = page_prep.score([w for _, w in words])
+            for k, prep in enumerate(self.preps):
+                try:
+                    cleaned = self.read_page_raw(prep(grey))
+                except Exception as e:  # the app logs and carries on with the photo as taken
+                    print("page clean-up stopped:", e); continue
+                self.cands["cleaned%d" % (k + 1)] = cleaned
+                sc = page_prep.score([w for _, w in cleaned])
+                if sc > best:
+                    words, how, best = cleaned, "cleaned%d" % (k + 1), sc
         out = []
         for n, w in words:
             letters = fix_digits(w["letters"])

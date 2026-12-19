@@ -47,4 +47,27 @@ class PagePrepTest {
         assertEquals("2024", fixed("2024"))
         assertEquals("dog", fixed("dog"))
     }
+
+    /** A 100 x 80 photo: dark desk (40) round a sheet (x 20..79, y 10..69) whose right half fades into a soft shadow. */
+    private fun shadowedSheet(): IntArray = IntArray(100 * 80) { i ->
+        val x = i % 100; val y = i / 100
+        if (x in 20..79 && y in 10..69) (230 - maxOf(0, x - 50) * 3).coerceAtLeast(140) else 40
+    }
+
+    @Test fun paperGrowsThroughAShadowButNotOntoTheDesk() {
+        val v = shadowedSheet()
+        val inside = PagePrep.grow(v, 100, 80, 30 * 100 + 30, PagePrep.GROW_STEP, PagePrep.GROW_FLOOR)
+        assertTrue("shadowed corner of the sheet is paper", inside[60 * 100 + 78])
+        assertTrue("bright part is paper", inside[15 * 100 + 25])
+        assertTrue("desk is not paper", !inside[5 * 100 + 5] && !inside[40 * 100 + 90])
+        assertEquals(60 * 60, inside.count { it })
+    }
+
+    @Test fun aSharpStepStopsTheGrowing() {
+        // two bright halves split by a jump of 30: only the seed's half grows
+        val v = IntArray(40 * 10) { if (it % 40 < 20) 220 else 190 }
+        val inside = PagePrep.grow(v, 40, 10, 5, PagePrep.GROW_STEP, PagePrep.GROW_FLOOR)
+        assertEquals(200, inside.count { it })
+        assertEquals(0, PagePrep.grow(v, 40, 10, -1, 4, 0.45).count { it })
+    }
 }

@@ -1,5 +1,6 @@
 """Trains the English line reader on IAM lines and child-style lines.
-usage: python train_lines.py letters.npz OUT_DIR [IAM_LINES_TAR IAM_ASCII_TAR SPLIT_ZIP] [--epochs N] [--child N]"""
+usage: python train_lines.py letters.npz OUT_DIR [IAM_LINES_TAR IAM_ASCII_TAR SPLIT_ZIP] [--epochs N] [--child N]
+       [--fonts FONT_DIR --font-lines N]   adds lines in handwriting fonts (dev fonts only; see colab/README.md)"""
 import argparse, json, os, time, zipfile
 import numpy as np
 import cv2
@@ -55,11 +56,23 @@ def main():
     ap.add_argument("letters"); ap.add_argument("out"); ap.add_argument("iam", nargs="*")
     ap.add_argument("--epochs", type=int, default=10); ap.add_argument("--child", type=int, default=20000)
     ap.add_argument("--resume"); ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--fonts", help="handwriting font folder: adds font_line() lines (dev fonts only)")
+    ap.add_argument("--font-lines", type=int, default=8000)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     pool = LetterPool(a.letters)
     child = [child_line(pool, rng) for _ in range(a.child)]
     child_val = [child_line(pool, rng) for _ in range(400)]
+    fonts = None
+    if a.fonts:
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "testpack"))
+        from make_pages import fonts_for
+        from line_data import FontPool, font_line
+        fonts = FontPool(fonts_for(a.fonts, "dev"))
+        make_font = lambda k: [x for x in (font_line(fonts, rng) for _ in range(k)) if x is not None]
+        font_val = make_font(400)
+        print("font lines from", len(fonts.paths), "dev fonts", flush=True)
     iam_tr, iam_va = [], []
     if a.iam:
         lines_tar, ascii_tar, split_zip = a.iam
@@ -102,7 +115,7 @@ def main():
         opt.learning_rate.assign(a.lr if e < a.epochs * 0.6 else a.lr * 0.3 if e < a.epochs * 0.85 else a.lr * 0.1)
         if e > 0:  # fresh child lines every epoch
             child = [child_line(pool, rng) for _ in range(a.child)]
-        items = child + iam_tr
+        items = child + iam_tr + (make_font(a.font_lines) if fonts else [])
         losses = []
         for X, Y, W in batches(items, 32, True):
             L = max(len(y) for y in Y)
@@ -115,6 +128,8 @@ def main():
              "secs": int(time.time() - t0)}
         if iam_va:
             r["iam_cer"] = round(cer(model, iam_va), 4)
+        if fonts:
+            r["font_cer"] = round(cer(model, font_val), 4)
         print(json.dumps(r), flush=True); hist.append(r)
         model.save(os.path.join(a.out, "lines.keras"))
     json.dump(hist, open(os.path.join(a.out, "history.json"), "w"), indent=1)
