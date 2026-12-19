@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +66,7 @@ import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.theme.motionMs
 import com.aksharlens.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
+import com.aksharlens.ui.components.OllieMood
 
 /** Pure form rules for step 2, unit-tested. */
 object OnboardingForm {
@@ -105,14 +106,14 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
                     else -> StandTip()
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                if (step > 0) AksharButton("Back", { step-- }, Modifier.weight(1f), ButtonStyle.Outlined)
+            // One button under the other, full width: the main one first, Back below it.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 when (step) {
-                    0 -> AksharButton("Let's start", { step = 1 }, Modifier.weight(2f))
+                    0 -> AksharButton("Let's start", { step = 1 }, Modifier.fillMaxWidth())
                     1 -> AksharButton(
                         "Next",
                         { if (OnboardingForm.canContinue(name, age)) step = 2 },
-                        Modifier.weight(2f),
+                        Modifier.fillMaxWidth(),
                         if (OnboardingForm.canContinue(name, age)) ButtonStyle.Amber else ButtonStyle.Outlined,
                     )
                     else -> AksharButton("Start reading", {
@@ -121,8 +122,9 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
                             graph.profileRepository.saveChild(ChildProfile(firstName = name.trim(), age = a, classLabel = classLabel, languages = (com.aksharlens.data.settings.LocalSettings.get(graph.app).appLanguage.value ?: com.aksharlens.data.settings.AppLanguage.BOTH).langs))
                             onDone()
                         }
-                    }, Modifier.weight(2f))
+                    }, Modifier.fillMaxWidth())
                 }
+                if (step > 0) AksharButton("Back", { step-- }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             }
         }
     }
@@ -150,7 +152,7 @@ private fun NameAndAge(
     classLabel: String?, onClass: (String?) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-        OllieSays(ChildCopy.askName)
+        OllieSays(ChildCopy.askName, mood = OllieMood.Curious)
         Text("A grown-up can fill this in.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
         SectionLabel("Child's first name")
         OutlinedTextField(
@@ -188,7 +190,7 @@ private fun StandTip() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.StackGap, Alignment.CenterVertically),
     ) {
-        OllieSays(ChildCopy.standTip)
+        OllieSays(ChildCopy.standTip, mood = OllieMood.Idea)
         AksharCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
                 TipRow(Icons.Filled.PhoneAndroid, "Put the phone on a stand, about one ruler (30 cm) above the book.")

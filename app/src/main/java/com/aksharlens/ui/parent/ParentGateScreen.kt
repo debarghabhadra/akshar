@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -124,6 +124,13 @@ class CodePad(private val hasCode: Boolean) {
  */
 @Composable
 fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
+    // The code is asked once per visit: after it is typed, the grown-up area stays open until
+    // the app is left (ParentSession.lock in MainActivity.onStop).
+    if (ParentSession.isOpen) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onUnlocked() }
+        return
+    }
+    val unlock = { ParentSession.open(); onUnlocked() }
     val settings = LocalSettings.get(LocalContext.current)
     val pad = remember { CodePad(hasCode = settings.parentCode() != null) }
     var typed by remember { mutableStateOf("") }
@@ -137,11 +144,11 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
             is CodePad.Result.Save -> {
                 settings.setParentCode(ParentPassword.create(r.code))
                 DevLog.i("ui", "parent code set")
-                onUnlocked()
+                unlock()
             }
             is CodePad.Result.Check -> {
                 val stored = settings.parentCode()
-                if (stored != null && ParentPassword.matches(r.code, stored)) onUnlocked()
+                if (stored != null && ParentPassword.matches(r.code, stored)) unlock()
                 else { DevLog.i("ui", "parent code did not match"); note = ParentCopy.CODE_TRY_AGAIN }
             }
             CodePad.Result.NotSame -> note = ParentCopy.CODE_NOT_SAME
@@ -245,4 +252,12 @@ private fun GateNote(text: String) {
             .border(1.5.dp, AksharColors.Secondary, Shapes.Md).padding(horizontal = 14.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) { Text(text, style = AksharType.LabelLg, color = AksharColors.OnSecondarySoft, textAlign = TextAlign.Center) }
+}
+
+/** Whether the grown-up code was typed since the app was last left. In memory only. */
+object ParentSession {
+    @Volatile var isOpen: Boolean = false
+        private set
+    fun open() { isOpen = true }
+    fun lock() { isOpen = false }
 }

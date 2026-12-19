@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No monochrome layer: Ollie is a full-colour picture, so themed icons keep the colour one. -->
+<!-- Ollie app icon from Debargha's extended (full-bleed) art. The 72dp area every launcher mask
+     shows is cropped to match the first icon picture; the outer 18dp is the same art, so masks and
+     launcher animations never show an edge or a gap.
+     No monochrome layer: Ollie is a full-colour picture, so themed icons keep the colour one. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MonochromeLauncherIcon">
-    <background android:drawable="@color/ollie_icon_bg" />
+    <background android:drawable="@color/warm_cream" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
