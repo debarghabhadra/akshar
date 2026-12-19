@@ -113,10 +113,16 @@ object LessonPlanner {
         size: Int = SIZE,
         model: LearnerModel = LearnerModel.DEFAULT,
         bookWords: List<String> = emptyList(),
+        check: (String, Lang) -> String? = { word, _ -> word },
     ): List<LessonStep> {
         val rnd = Random(seed)
         val w = model.weights
-        val usable = skills.values.filter { it.id.lang in langs && it.id.kind in TEACHABLE }
+        // Only correct spellings are taught: a word skill read from a child's own writing
+        // ("liek") is left out, and the word it was meant to be ("like") comes in as new.
+        fun spelledRight(id: SkillId) = id.kind != SkillKind.WORD || check(id.key, id.lang) == id.key
+        val usable = skills.values.filter { it.id.lang in langs && it.id.kind in TEACHABLE && spelledRight(it.id) }
+        val meant = skills.keys.filter { it.lang in langs && it.kind == SkillKind.WORD && !spelledRight(it) }
+            .mapNotNull { id -> check(id.key, id.lang)?.let { SkillId(SkillKind.WORD, it, id.lang) } }
         val eff = usable.associateWith { SkillRules.effective(it, nowMs, w) }
 
         // Due = weak now, or predicted recall has dropped to the review point. Weak vs review is
@@ -137,7 +143,7 @@ object LessonPlanner {
             doingWell -> 1
             else -> 0
         }
-        val fresh = langs.flatMap { Curriculum.newItems(it) }.filter { it !in skills.keys }
+        val fresh = (meant + langs.flatMap { Curriculum.newItems(it) }).distinct().filter { it !in skills.keys }
         // The language with fewer items so far goes first, so one new item a day takes turns
         // between Hindi and English instead of always coming from the same one.
         val langOrder = langs.sortedWith(compareBy<Lang> { l -> usable.count { it.id.lang == l } }.thenBy { it.ordinal })
@@ -147,7 +153,7 @@ object LessonPlanner {
         usable.sortedBy { it.lastMs }.forEach { if (picked.size < size) pick(it.id, reviewReason(it, nowMs)) }
         if (picked.size < size) interleaveByLang(fresh, langOrder).forEach { if (picked.size < size) pick(it, PickReason.NEW) }
 
-        val words = WordSource(skills, bookWords)
+        val words = WordSource(skills, bookWords, check)
         val steps = picked.entries.take(size).map { (id, reason) ->
             val s = skills[id]
             val r = if (id.kind == SkillKind.WORD && (s?.lens ?: 0) > 0 && reason != PickReason.NEW) PickReason.FROM_BOOK else reason
@@ -331,12 +337,17 @@ object LessonPlanner {
  * Words for the lesson templates, the child's own first: words they asked about in the lens and
  * their tricky words, then the bundled Class 1 to 3 list.
  */
-class WordSource(skills: Map<SkillId, SkillState>, bookWords: List<String>) {
+class WordSource(
+    skills: Map<SkillId, SkillState>,
+    bookWords: List<String>,
+    check: (String, Lang) -> String? = { word, _ -> word },
+) {
     private val own: Map<Lang, List<String>> = Lang.entries.associateWith { lang ->
         (skills.values.filter { it.id.kind == SkillKind.WORD && it.id.lang == lang }.sortedByDescending { it.lens * 2 + it.hard + it.helped }.map { it.id.key } +
             bookWords.filter { Lookalikes.langOf(it) == lang })
             .map { if (lang == Lang.ENGLISH) it.lowercase() else it }
             .filter { w -> w.isNotBlank() && w.none { it.isWhitespace() || it.isDigit() || it in ".,;:!?'\"()-" } }
+            .mapNotNull { check(it, lang) }
             .distinct()
     }
 

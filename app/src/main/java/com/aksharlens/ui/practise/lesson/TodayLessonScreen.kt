@@ -15,7 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +63,7 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val langs = child?.languages?.ifEmpty { null } ?: setOf(Lang.HINDI, Lang.ENGLISH)
     var started by remember { mutableStateOf(false) }
+    val check by com.aksharlens.ui.practise.rememberPracticeCheck()
     val session = remember(started) {
         if (!started) null else {
             // Same inputs and seed as the parent's "Next lesson" card, so the card shows this lesson.
@@ -71,7 +72,7 @@ fun TodayLessonScreen(graph: AppGraph, onBack: () -> Unit) {
             LessonSession(
                 LessonPlanner.plan(
                     skills, langs, now, seed = LessonPlanner.seedFor(skills, now),
-                    model = memory.model.value, bookWords = profile?.trickyWords.orEmpty(),
+                    model = memory.model.value, bookWords = profile?.trickyWords.orEmpty(), check = check,
                 ),
             ).also { s -> DevLog.i("ui", "today lesson: ${s.total} steps") }
         }
@@ -156,34 +157,34 @@ private fun ColumnScope.StepView(graph: AppGraph, step: LessonStep, key: Int, on
             }
             is LessonStep.Spot -> if (step.word == null) PickOne(
                 graph, "Find ${step.target}", say = "", target = step.target, options = step.options, lang = step.skill.lang,
-                hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, onDone = onDone,
+                hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, modifier = Modifier.weight(1f), onDone = onDone,
             ) else PickOne(
                 graph, "Which letter fits?", say = "That's ${step.word}.", target = step.target, options = step.options, lang = step.skill.lang,
-                hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, hear = step.word, prompt = step.prompt, onDone = onDone,
+                hearFirst = true, tip = if (step.easier) lookTip(step.target) else null, hear = step.word, prompt = step.prompt, modifier = Modifier.weight(1f), onDone = onDone,
             )
             is LessonStep.HearFind -> PickOne(
                 graph, "Listen, then find the letter", say = "", target = step.target, options = step.options, lang = step.skill.lang,
-                hearFirst = true, tip = if (step.easier) "Tap the speaker to hear it again." else null, onDone = onDone,
+                hearFirst = true, tip = if (step.easier) "Tap the speaker to hear it again." else null, modifier = Modifier.weight(1f), onDone = onDone,
             )
             is LessonStep.Matra -> if (step.word == null) PickOne(
                 graph, "Which one do you hear?", say = "Listen to the long and short sound.", target = step.target, options = step.options,
-                lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) matraTip(step.skill.key) else null, onDone = onDone,
+                lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) matraTip(step.skill.key) else null, modifier = Modifier.weight(1f), onDone = onDone,
             ) else PickOne(
                 graph, "Which one fits the word?", say = "That's ${step.word}.", target = step.target, options = step.options,
                 lang = Lang.HINDI, hearFirst = true, tip = if (step.easier) matraTip(step.skill.key) else null,
-                hear = step.word, prompt = step.prompt, onDone = onDone,
+                hear = step.word, prompt = step.prompt, modifier = Modifier.weight(1f), onDone = onDone,
             )
             is LessonStep.FirstSound -> PickOne(
                 graph, "Which letter does it start with?", say = "${step.word} starts with ${step.target}.", target = step.target, options = step.options,
                 lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Say the word slowly. Listen to the very first sound." else null,
-                hear = step.word, onDone = onDone,
+                hear = step.word, modifier = Modifier.weight(1f), onDone = onDone,
             )
             is LessonStep.Rhyme -> PickOne(
                 graph, "Which one sounds like ${step.word}?", say = "${step.word} and ${step.target} rhyme.", target = step.target, options = step.options,
                 lang = step.skill.lang, hearFirst = true, tip = if (step.easier) "Listen to the end of the word. Tap the speaker to hear it again." else null,
-                hear = step.word, onDone = onDone,
+                hear = step.word, modifier = Modifier.weight(1f), onDone = onDone,
             )
-            is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, onDone)
+            is LessonStep.BuildWord -> BuildWord(graph, step.word, step.skill.lang, step.easier, Modifier.weight(1f), onDone)
             is LessonStep.WriteWord -> com.aksharlens.ui.practise.write.WriteWordCard(graph, step.word, step.skill.lang, step.easier, Modifier.weight(1f)) { r ->
                 onDone(StepResult(r.outcome, r.check?.takeIf { it.status == com.aksharlens.data.progress.WordCheck.Status.DIFFERENT }?.let { "wrote ${it.example}" },
                     r.signals.filter { it.id != step.skill }.map { it.id to it.outcome }))

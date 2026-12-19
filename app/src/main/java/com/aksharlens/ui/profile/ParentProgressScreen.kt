@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,10 +78,11 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
     }
     // The last page checked with "Show Ollie my writing", word by word.
     val lastPage = remember(skills) { WritingPageStore.get(context).read()?.takeIf { it.words.isNotEmpty() } }
-    val next = remember(skills, model, profile, child) {
+    val check by com.aksharlens.ui.practise.rememberPracticeCheck()
+    val next = remember(skills, model, profile, child, check) {
         // The same languages and words Today with Ollie uses, so the card shows that lesson.
         val langs = child?.languages?.ifEmpty { null } ?: setOf(com.aksharlens.core.contracts.Lang.HINDI, com.aksharlens.core.contracts.Lang.ENGLISH)
-        NextLesson.preview(skills, model, langs, profile?.trickyWords.orEmpty(), System.currentTimeMillis())
+        NextLesson.preview(skills, model, langs, profile?.trickyWords.orEmpty(), System.currentTimeMillis(), check)
     }
 
     AksharScreen {
