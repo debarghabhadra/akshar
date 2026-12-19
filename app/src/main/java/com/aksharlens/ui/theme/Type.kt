@@ -48,6 +48,22 @@ val Andika = FontFamily(
     Font(R.font.andika_700, FontWeight.Bold),
 )
 
+/** Baloo 2: round and heavy Devanagari, friendly like the English choices. OFL, bundled. */
+val Baloo2 = FontFamily(
+    Font(R.font.baloo2_400, FontWeight.Normal),
+    Font(R.font.baloo2_500, FontWeight.Medium),
+    Font(R.font.baloo2_600, FontWeight.SemiBold),
+    Font(R.font.baloo2_700, FontWeight.Bold),
+)
+
+/** Mukta: open, simple Devanagari with well-separated matras. OFL, bundled. */
+val Mukta = FontFamily(
+    Font(R.font.mukta_400, FontWeight.Normal),
+    Font(R.font.mukta_500, FontWeight.Medium),
+    Font(R.font.mukta_600, FontWeight.SemiBold),
+    Font(R.font.mukta_700, FontWeight.Bold),
+)
+
 /**
  * The family's letter style (onboarding and parent Settings). Only English letters change: Hindi
  * stays in Noto Sans Devanagari, as none of these has Devanagari. [scale] keeps wide fonts inside
@@ -58,18 +74,31 @@ object AppFonts {
         private set
     var scale: Float by mutableStateOf(1f)
         private set
+    /** Hindi letters: Noto Sans Devanagari, Baloo 2 or Mukta. */
+    var hindi: FontFamily by mutableStateOf(NotoDevanagari)
+        private set
+    /** "Bigger, roomier Hindi": larger letters and more space between lines. */
+    var hindiScale: Float by mutableStateOf(1f)
+        private set
+    var hindiLineScale: Float by mutableStateOf(1f)
+        private set
 
     fun use(family: FontFamily, sizeScale: Float) { latin = family; scale = sizeScale }
+    fun useHindi(family: FontFamily, roomy: Boolean) {
+        hindi = family; hindiScale = if (roomy) 1.15f else 1f; hindiLineScale = if (roomy) 1.3f else 1f
+    }
 }
 
 private fun s(size: Int) = (size * AppFonts.scale).sp
+private fun hs(size: Int) = (size * AppFonts.hindiScale).sp
+private fun hl(size: Int) = (size * AppFonts.hindiScale * AppFonts.hindiLineScale).sp
 
 private val Tracking = 0.04.em // design.md: 0.04em everywhere
 
 /** Named exactly like design_system_tokens.md so screens can be matched to the spec. */
 object AksharType {
-    val DisplayReading = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 48.sp, letterSpacing = Tracking)
-    val ReadingWord = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 42.sp, letterSpacing = Tracking)
+    val DisplayReading: TextStyle get() = TextStyle(fontFamily = AppFonts.hindi, fontWeight = FontWeight.Bold, fontSize = hs(32), lineHeight = hl(48), letterSpacing = Tracking)
+    val ReadingWord: TextStyle get() = TextStyle(fontFamily = AppFonts.hindi, fontWeight = FontWeight.Bold, fontSize = hs(28), lineHeight = hl(42), letterSpacing = Tracking)
     val HeadlineLg: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.SemiBold, fontSize = s(22), lineHeight = s(33), letterSpacing = Tracking)
     val HeadlineMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Bold, fontSize = s(20), lineHeight = s(30), letterSpacing = Tracking)
     val TitleMd: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Bold, fontSize = s(18), lineHeight = s(27), letterSpacing = Tracking)
@@ -80,9 +109,9 @@ object AksharType {
     val LabelSm: TextStyle get() = TextStyle(fontFamily = AppFonts.latin, fontWeight = FontWeight.Medium, fontSize = s(12), lineHeight = s(18), letterSpacing = Tracking)
 
     /** Hindi helper line under an English one (Ollie bubbles, buttons). Same size as BodyMd. */
-    val BodyHindi = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 24.sp, letterSpacing = Tracking)
+    val BodyHindi: TextStyle get() = TextStyle(fontFamily = AppFonts.hindi, fontWeight = FontWeight.Medium, fontSize = hs(15), lineHeight = hl(24), letterSpacing = Tracking)
     /** Small Hindi caption under a label. */
-    val LabelHindi = TextStyle(fontFamily = NotoDevanagari, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = Tracking)
+    val LabelHindi: TextStyle get() = TextStyle(fontFamily = AppFonts.hindi, fontWeight = FontWeight.Medium, fontSize = hs(13), lineHeight = hl(20), letterSpacing = Tracking)
     /** Giant letter for Letter Trace (pitch screen). */
     val TraceLetter = TextStyle(fontFamily = Lexend, fontWeight = FontWeight.Normal, fontSize = 140.sp, lineHeight = 160.sp)
 }
