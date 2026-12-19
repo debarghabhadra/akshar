@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,14 +105,14 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
                     else -> StandTip()
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
-                if (step > 0) AksharButton("Back", { step-- }, Modifier.weight(1f), ButtonStyle.Outlined)
+            // One button under the other, full width: the main one first, Back below it.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 when (step) {
-                    0 -> AksharButton("Let's start", { step = 1 }, Modifier.weight(2f))
+                    0 -> AksharButton("Let's start", { step = 1 }, Modifier.fillMaxWidth())
                     1 -> AksharButton(
                         "Next",
                         { if (OnboardingForm.canContinue(name, age)) step = 2 },
-                        Modifier.weight(2f),
+                        Modifier.fillMaxWidth(),
                         if (OnboardingForm.canContinue(name, age)) ButtonStyle.Amber else ButtonStyle.Outlined,
                     )
                     else -> AksharButton("Start reading", {
@@ -121,8 +121,9 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
                             graph.profileRepository.saveChild(ChildProfile(firstName = name.trim(), age = a, classLabel = classLabel, languages = (com.aksharlens.data.settings.LocalSettings.get(graph.app).appLanguage.value ?: com.aksharlens.data.settings.AppLanguage.BOTH).langs))
                             onDone()
                         }
-                    }, Modifier.weight(2f))
+                    }, Modifier.fillMaxWidth())
                 }
+                if (step > 0) AksharButton("Back", { step-- }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
             }
         }
     }
