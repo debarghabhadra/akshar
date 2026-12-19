@@ -36,6 +36,7 @@ import com.aksharlens.ui.practise.CountPracticeTime
 import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Spacing
+import com.aksharlens.ui.components.OllieMood
 
 /** Write what you hear (plan W7): five words, picked from what the child is practising. */
 @Composable
@@ -64,7 +65,7 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
                 !started -> {
                     // Ollie and the words in the middle, the button at the bottom.
                     CentreBlock(Modifier.weight(1f)) {
-                        Ollie(140.dp)
+                        Ollie(140.dp, mood = OllieMood.Listening)
                         Text("Listen and write", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
                         Text(
                             "Ollie says a word. Write it with your finger, one letter in each box. Tap the speaker to hear it again.",
@@ -75,7 +76,7 @@ fun WriteWhatYouHearScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
                 index >= words.size -> {
                     CentreBlock(Modifier.weight(1f)) {
-                        Ollie(140.dp)
+                        Ollie(140.dp, mood = OllieMood.Proud)
                         Text("Lovely writing!", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary)
                         Text("Ollie is learning how you write, and will pick the next words for you.", style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                     }

@@ -50,6 +50,7 @@ import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
+import com.aksharlens.ui.components.OllieMood
 
 /**
  * What a finished step reports back: how it went, any extra skill to remember, and what the
@@ -112,7 +113,7 @@ fun PickOne(
                 )
             }
         }
-        tip?.let { OllieSays(it, Modifier.fillMaxWidth(), ollieSize = 44.dp) }
+        tip?.let { OllieSays(it, Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Idea) }
 
         options.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.GridGap), modifier = Modifier.fillMaxWidth()) {
@@ -163,9 +164,9 @@ fun PickOne(
         // Ollie's words and the button sit at the bottom, near the thumb.
         Spacer(Modifier.weight(1f))
         when {
-            found && fp == target -> OllieSays("Yes! That's $target. $say", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-            found -> OllieSays("There it is: $target. You found it!", Modifier.fillMaxWidth(), ollieSize = 44.dp)
-            fp != null -> OllieSays("That one is $fp. Let's find $target together, look for the amber box.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            found && fp == target -> OllieSays("Yes! That's $target. $say", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
+            found -> OllieSays("There it is: $target. You found it!", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
+            fp != null -> OllieSays("That one is $fp. Let's find $target together, look for the amber box.", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Wink)
         }
         if (found) {
             AksharButton("Continue", {
@@ -246,13 +247,13 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifi
         }
         Spacer(Modifier.weight(1f))
         if (done) {
-            OllieSays("You built $word!", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            OllieSays("You built $word!", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Joyful)
             AksharButton("Continue", {
                 val outcome = when { misses == 0 && !easier -> Outcome.EASY; misses <= 1 -> Outcome.OK; else -> Outcome.HELPED }
                 onDone(StepResult(outcome, if (misses > 0) "needed $misses extra taps" else null))
             }, Modifier.fillMaxWidth())
         } else if (misses > 0) {
-            OllieSays("Listen to the parts again, then tap the next one.", Modifier.fillMaxWidth(), ollieSize = 44.dp)
+            OllieSays("Listen to the parts again, then tap the next one.", Modifier.fillMaxWidth(), ollieSize = 44.dp, mood = OllieMood.Listening)
         }
         if (!done) AksharButton("Skip for now", { onDone(StepResult(Outcome.HELPED, "skipped")) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
     }

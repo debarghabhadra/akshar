@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Ollie inside the adaptive icon's safe zone, so launchers can crop it to any shape. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ollie_owl"
-    android:inset="20%" />
