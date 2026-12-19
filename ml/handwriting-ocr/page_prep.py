@@ -194,3 +194,86 @@ def prepare2(grey):
     if abs(angle) >= MIN_TURN:
         out = rotate(out, angle)
     return out
+
+
+# ---- v3 (19 Dec night): pages photographed turned (sideways, or at 30-60°) ----
+# The team's first real sheets were often shot with the page turned a quarter or at a steep
+# slant; the level-lines search only looked 20° each way. Here the search covers every angle
+# (lines are lines whichever way round), and a sideways page is read both ways round.
+WIDE_STEP = 1.0
+
+
+def best_angle_wide(xs, ys, w, h):
+    """Angle in [-90, 90) whose turn packs the ink into the tightest rows (coarse 1°, then 0.25°)."""
+    if len(xs) == 0:
+        return 0.0
+    cx, cy = w / 2.0, h / 2.0
+    span = (w + h) * 2 + 4
+    xs = np.asarray(xs, np.float64); ys = np.asarray(ys, np.float64)
+
+    def score(deg):
+        r = math.radians(deg)
+        y = -(xs - cx) * math.sin(r) + (ys - cy) * math.cos(r) + cy
+        k = np.clip(np.floor(y + 0.5).astype(np.int64) + span // 4, 0, span - 1)
+        rows = np.bincount(k, minlength=span).astype(np.float64)
+        return float((rows * rows).sum())
+
+    flat = score(0.0)
+    best, best_s = 0.0, flat
+    a = -90.0
+    while a < 90.0 - 1e-9:
+        sc = score(a)
+        if sc > best_s:
+            best_s, best = sc, a
+        a += WIDE_STEP
+    c = best
+    for k in range(-4, 5):
+        a = c + k * 0.25
+        sc = score(a)
+        if sc > best_s:
+            best_s, best = sc, a
+    if best >= 90.0:
+        best -= 180.0
+    return best if abs(best) >= MIN_TURN and best_s > TURN_GAIN * flat else 0.0
+
+
+def ink_points(grey):
+    h, w = grey.shape
+    s = min(1.0, 800.0 / max(h, w))
+    small = cv2.resize(grey, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (3, 3), 0)
+    _, ink = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    # only word-sized ink: the paper's edge, the desk, rules and margins are long straight shapes
+    # that would pull the angle to themselves (a page edge down one side reads as "sideways")
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, 8)
+    big = max(ink.shape)
+    keep = np.zeros(n, bool)
+    for i in range(1, n):
+        if max(st[i][2], st[i][3]) < BIG_SHAPE * big:
+            keep[i] = True
+    ys, xs = np.nonzero(keep[lab])
+    return xs, ys, ink.shape[1], ink.shape[0]
+
+
+BIG_SHAPE = 0.25  # an ink shape longer than this share of the page is not a word
+
+
+def flat_page(grey):
+    """The sheet cropped out (shadow-following finder) with flat light, not yet turned."""
+    cropped = crop_to_paper2(grey)
+    return flatten_light(cropped if cropped is not None else grey)
+
+
+def turned_pages(grey):
+    """[(name, page)] to read for a photo whose lines are steep: the page turned level, and for a
+    sideways page also the other way round (which way up it was is not known from the lines)."""
+    flat = flat_page(grey)
+    a = best_angle_wide(*ink_points(flat))
+    def level(deg):
+        page = rotate(flat, deg) if abs(deg) >= MIN_TURN else flat
+        fine = skew_angle(page)  # the small-turn search on all the ink settles the last degree
+        return rotate(page, fine) if abs(fine) >= MIN_TURN else page
+    out = [("turned", level(a))]
+    if abs(a) > 45:
+        out.append(("turned other way", level(a + 180.0 if a < 0 else a - 180.0)))
+    return a, out

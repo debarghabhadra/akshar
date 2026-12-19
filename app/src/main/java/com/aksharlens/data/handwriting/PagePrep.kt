@@ -221,31 +221,115 @@ object PagePrep {
      */
     fun bestAngle(xs: IntArray, ys: IntArray, w: Int, h: Int): Double {
         if (xs.isEmpty()) return 0.0
-        val cx = w / 2.0; val cy = h / 2.0
-        val span = (w + h) * 2 + 4
-        fun score(deg: Double): Double {
-            val r = Math.toRadians(deg)
-            val c = cos(r); val sn = sin(r)
-            val rows = DoubleArray(span)
-            for (i in xs.indices) {
-                // y after turning the page by deg about its centre (OpenCV's direction)
-                val y = -(xs[i] - cx) * sn + (ys[i] - cy) * c + cy
-                val k = (y.roundToInt() + span / 4).coerceIn(0, span - 1)
-                rows[k] += 1.0
-            }
-            var sum = 0.0
-            for (v in rows) sum += v * v
-            return sum
-        }
-        val flat = score(0.0)
+        val flat = rowScore(xs, ys, w, h, 0.0)
         var best = 0.0; var bestScore = flat
         var a = -MAX_ANGLE
         while (a <= MAX_ANGLE + 1e-9) {
-            val sc = score(a)
+            val sc = rowScore(xs, ys, w, h, a)
             if (sc > bestScore) { bestScore = sc; best = a }
             a += STEP
         }
         return if (abs(best) >= MIN_TURN && bestScore > TURN_GAIN * flat) best else 0.0
+    }
+
+    /** Sum of squared ink counts per row after turning the points by [deg] about the page centre (OpenCV's direction). */
+    private fun rowScore(xs: IntArray, ys: IntArray, w: Int, h: Int, deg: Double): Double {
+        val cx = w / 2.0; val cy = h / 2.0
+        val span = (w + h) * 2 + 4
+        val r = Math.toRadians(deg)
+        val c = cos(r); val sn = sin(r)
+        val rows = DoubleArray(span)
+        for (i in xs.indices) {
+            val y = -(xs[i] - cx) * sn + (ys[i] - cy) * c + cy
+            val k = (y.roundToInt() + span / 4).coerceIn(0, span - 1)
+            rows[k] += 1.0
+        }
+        var sum = 0.0
+        for (v in rows) sum += v * v
+        return sum
+    }
+
+    // ---- Pages photographed turned (19 Dec night) ----
+    // The team's first real sheets were often shot with the page a quarter turn round or at a
+    // steep slant (30-75°); the level-lines search above only looks 20° each way. Here every
+    // angle is searched (lines are lines whichever way round), using only word-sized ink, and a
+    // sideways page is read both ways round, since the lines don't say which way up it is.
+    const val WIDE_STEP = 1.0
+    /** An ink shape longer than this share of the page is not a word (paper edge, desk, rule, margin). */
+    const val BIG_SHAPE = 0.25
+    /** Lines steeper than this (degrees) are only read from the turned pages. */
+    const val STEEP = 20.0
+
+    /** Angle in [-90, 90) whose turn packs the ink into the tightest rows: every 1°, then 0.25° round the best. Pure Kotlin, tested. */
+    fun bestAngleWide(xs: IntArray, ys: IntArray, w: Int, h: Int): Double {
+        if (xs.isEmpty()) return 0.0
+        val flat = rowScore(xs, ys, w, h, 0.0)
+        var best = 0.0; var bestScore = flat
+        var a = -90.0
+        while (a < 90.0 - 1e-9) {
+            val sc = rowScore(xs, ys, w, h, a)
+            if (sc > bestScore) { bestScore = sc; best = a }
+            a += WIDE_STEP
+        }
+        val c = best
+        for (k in -4..4) {
+            val b = c + k * 0.25
+            val sc = rowScore(xs, ys, w, h, b)
+            if (sc > bestScore) { bestScore = sc; best = b }
+        }
+        if (best >= 90.0) best -= 180.0
+        return if (abs(best) >= MIN_TURN && bestScore > TURN_GAIN * flat) best else 0.0
+    }
+
+    /** Ink points of word-sized shapes on [grey] shrunk to 800 px, and that size. */
+    fun wordInk(grey: Mat): Pair<Pair<IntArray, IntArray>, Pair<Int, Int>> {
+        val h = grey.rows(); val w = grey.cols()
+        val s = minOf(1.0, 800.0 / maxOf(h, w))
+        val small = Mat(); Imgproc.resize(grey, small, Size(maxOf(1.0, w * s), maxOf(1.0, h * s)), 0.0, 0.0, Imgproc.INTER_AREA)
+        Imgproc.GaussianBlur(small, small, Size(3.0, 3.0), 0.0)
+        val ink = Mat(); Imgproc.threshold(small, ink, 0.0, 255.0, Imgproc.THRESH_BINARY_INV + Imgproc.THRESH_OTSU)
+        small.release()
+        val cc = Components.of(ink)
+        val sw = ink.cols(); val sh = ink.rows()
+        ink.release()
+        val big = maxOf(sw, sh)
+        val keep = BooleanArray(cc.n) { it > 0 && maxOf(cc.w[it], cc.h[it]) < BIG_SHAPE * big }
+        val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
+        for (y in 0 until sh) for (x in 0 until sw) if (keep[cc.labels[y * sw + x]]) { xs += x; ys += y }
+        return (xs.toIntArray() to ys.toIntArray()) to (sw to sh)
+    }
+
+    /** The sheet cropped out with the shadow-following finder and flat light, not yet turned. */
+    fun flatPage(grey: Mat): Mat {
+        val cropped = cropToPaper2(grey)
+        val out = flattenLight(cropped ?: grey)
+        cropped?.release()
+        return out
+    }
+
+    /**
+     * The angle of the lines on [grey] (any way round) and the pages to read for it: turned level
+     * (finished with the small-turn search on all the ink), and for a sideways page (over 45°)
+     * also the other way round. The caller releases the Mats.
+     */
+    fun turnedPages(grey: Mat): Pair<Double, List<Pair<String, Mat>>> {
+        val flat = flatPage(grey)
+        try {
+            val (pts, size) = wordInk(flat)
+            val a = bestAngleWide(pts.first, pts.second, size.first, size.second)
+            fun level(deg: Double): Mat {
+                val page = if (abs(deg) >= MIN_TURN) rotate(flat, deg) else flat.clone()
+                val fine = skewAngle(page)
+                if (abs(fine) < MIN_TURN) return page
+                return rotate(page, fine).also { page.release() }
+            }
+            val out = ArrayList<Pair<String, Mat>>()
+            out += "turned" to level(a)
+            if (abs(a) > 45) out += "turned other way" to level(if (a < 0) a + 180.0 else a - 180.0)
+            return a to out
+        } finally {
+            flat.release()
+        }
     }
 
     /** [grey] turned by [deg] degrees, grown so nothing is cut off; new corners are paper colour. */
