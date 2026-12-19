@@ -14,6 +14,11 @@ data class GazeSample(
     val v: Float = 0f,
     val yaw: Float = 0f,
     val pitch: Float = 0f,
+    /**
+     * [h] measured again on the full-resolution camera picture of the eyes ([IrisRefiner]): the
+     * same scale, but much finer steps. NaN when it could not be measured on this frame.
+     */
+    val hr: Float = Float.NaN,
 ) {
     /**
      * Head-corrected horizontal gaze (polish plan task 31). When the head turns while the eyes
@@ -27,6 +32,9 @@ data class GazeSample(
     val vc: Float get() = v + pitch
 
     val usable: Boolean get() = faceFound && eyesOpen && !h.isNaN()
+
+    /** Head-corrected refined horizontal gaze. */
+    val hrc: Float get() = hr + yaw
 }
 
 /** Pure geometry on MediaPipe's 478 face landmarks (indices from the Face Mesh topology). */
@@ -50,6 +58,22 @@ object GazeGeometry {
         val v = (vertical(points, R_OUTER, R_INNER, R_IRIS) + vertical(points, L_INNER, L_OUTER, L_IRIS)) / 2f
         val (yaw, pitch) = headPose(points)
         return GazeSample(tMs, (r + l) / 2f, faceFound = true, eyesOpen = open, v = v, yaw = yaw, pitch = pitch)
+    }
+
+    /** Landmark indices for one eye: corners (left one in the picture first), iris centre and iris ring. */
+    data class EyeIdx(val a: Int, val b: Int, val iris: Int, val ring: IntArray)
+    val RIGHT_EYE = EyeIdx(R_OUTER, R_INNER, R_IRIS, intArrayOf(469, 470, 471, 472))
+    val LEFT_EYE = EyeIdx(L_INNER, L_OUTER, L_IRIS, intArrayOf(474, 475, 476, 477))
+
+    /**
+     * Iris position between the corners, by projection on the corner-to-corner line, for points
+     * in any picture orientation. [x0] is the corner that is further left in the upright picture.
+     */
+    fun ratioAlong(x0: Float, y0: Float, x1: Float, y1: Float, ix: Float, iy: Float): Float? {
+        val vx = x1 - x0; val vy = y1 - y0
+        val l2 = vx * vx + vy * vy
+        if (l2 < 1e-8f) return null
+        return ((ix - x0) * vx + (iy - y0) * vy) / l2
     }
 
     /** Iris x between the two corners, measured left-to-right in the image (same sign both eyes). */
