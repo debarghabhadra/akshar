@@ -75,6 +75,11 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
     var exportNote by remember { mutableStateOf<String?>(null) }
     val fmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     val shown = DevLogView.filter(entries, tag)
+    var collecting by remember { mutableStateOf(false) }
+    if (collecting) {
+        LetterCollector(onBack = { collecting = false })
+        return
+    }
 
     AksharScreen {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
@@ -89,6 +94,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                         LocalSettings.get(context).setCleanWritingPhoto(it)
                     }
                     AksharButton("Writing reader check (dictation sheets)", onWritingCheck, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    AksharButton("Collect handwritten letters", { collecting = true }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     AksharButton(exportNote ?: "Save demo page to Downloads", {
                         exportNote = when (val n = DemoExport.toDownloads(context)) {
                             null -> "No recorded page yet (hold Ollie 2 s in Live Lens)"
