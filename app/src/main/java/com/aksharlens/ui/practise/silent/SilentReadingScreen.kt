@@ -180,8 +180,11 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
         val samples = pageSamples.toList()
         runs += GazeTrace.PageRun(pg, script, pageStart, samples)
         val reader = TextPathReader()
-        val r = reader.read(samples, c, pg)
         val old = analyzer?.result()
+        // Never let the reading check close the app: if the matcher fails, keep the old count.
+        val r = runCatching { reader.read(samples, c, pg) }
+            .onFailure { DevLog.e("ui", "silent reading: text matcher stopped on page ${page + 1}", it) }
+            .getOrNull() ?: return old
         DevLog.i("ui", "silent reading page ${page + 1}: matched look-backs ${r.lookBacks.size} (${r.lookBacks.joinToString(" ") { lb -> (if (lb.upLine) "up" else "${lb.wordsBack}") }.ifEmpty { "none" }}), lines ${r.linesReached}, noise x %.3f (word gap %.2f), reliable ${r.reliable}; old count ${old?.reReads}".format(r.sigmaX, pg.minGap))
         script?.let { sc ->
             val res = ReadingScore.score(r, sc, pg, pageStart)
@@ -506,13 +509,14 @@ private fun ReadingStage(
                                 onTextLayout = { lay ->
                                     widths[i] = lay.getLineRight(0)
                                     // Each word's centre, so the eye tracker knows where every word is.
-                                    var at = 0
-                                    centres[i] = l.split(' ').filter { it.isNotBlank() }.map { w ->
-                                        val a = l.indexOf(w, at).also { at = it + w.length }
-                                        val left = lay.getBoundingBox(a).left
-                                        val right = lay.getBoundingBox(a + w.length - 1).right
-                                        (left + right) / 2f
-                                    }
+                                    runCatching {
+                                        var at = 0
+                                        centres[i] = l.split(' ').filter { it.isNotBlank() }.map { w ->
+                                            val a = l.indexOf(w, at).also { at = it + w.length }
+                                            val end = (a + w.length - 1).coerceAtMost(lay.layoutInput.text.length - 1)
+                                            (lay.getHorizontalPosition(a, true) + lay.getHorizontalPosition(end + 1, true)) / 2f
+                                        }
+                                    }.onFailure { DevLog.w("ui", "silent reading: word positions not measured (${it.message})") }
                                     report()
                                 },
                                 modifier = Modifier
