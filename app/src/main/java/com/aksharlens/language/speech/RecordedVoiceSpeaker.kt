@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
  * Fixed lines (child guides, Quick Check, lesson words, everyday English words) were recorded once with
  * ElevenLabs and ship in `assets/voice/` (voices: "Devi, the engaging tutor" for English and "Devi,
  * encouraging and motivating" for Hindi). When [speak] is asked for a line that has a clip, the clip plays;
- * any other line, and every [speakParts] call (syllables), goes to [inner] exactly as before.
+ * letters and syllables are recorded too, so [speakParts] plays the clips one after another when every part has
+ * one. Any other line, or a part list with an unrecorded part, goes to [inner] exactly as before (never two voices
+ * in one word).
  * Nothing is downloaded: the clips are plain files inside the APK.
  *
  * Same rules as the built-in voice: a new request replaces the one playing, [stop] cuts the sound at once,
@@ -41,39 +43,58 @@ class RecordedVoiceSpeaker(
 
     override fun isVoiceAvailable(lang: Lang): Boolean = inner.isVoiceAvailable(lang) || clips.has(lang)
 
+    private var gen = 0 // bumped on every new request; a clip chain stops when it no longer matches (main thread)
+
     override fun speak(text: String, lang: Lang, rate: SpeechRate) {
         if (shutDown) return
-        val asset = clips.find(text, lang)
+        val asset = clips.findSayable(text, lang)
         if (asset == null) {
-            onMain { release() }
+            onMain { gen++; release() }
             inner.speak(text, lang, rate)
             return
         }
         if (!guard.allow(VoiceClips.key(text), lang)) return
         inner.stop()
-        onMain { play(asset, text, lang, rate) }
+        onMain { gen++; play(asset, text, lang, rate) }
     }
 
     override fun speakParts(parts: List<String>, lang: Lang, gapMs: Long, rate: SpeechRate) {
         if (shutDown) return
-        onMain { release() }
         guard.reset()
-        inner.speakParts(parts, lang, gapMs, rate)
+        val chain = clips.forParts(parts, lang)
+        if (chain == null) {
+            onMain { release() }
+            inner.speakParts(parts, lang, gapMs, rate)
+            return
+        }
+        inner.stop()
+        onMain {
+            release()
+            val mine = ++gen
+            fun step(i: Int) {
+                if (gen != mine || shutDown || i >= chain.size) return
+                val (part, asset) = chain[i]
+                play(asset, part, lang, rate) {
+                    if (gen == mine) main.postDelayed({ step(i + 1) }, gapMs.coerceAtLeast(0))
+                }
+            }
+            step(0)
+        }
     }
 
     override fun stop() {
-        onMain { release() }
+        onMain { gen++; release() }
         inner.stop()
         guard.reset()
     }
 
     override fun shutdown() {
         shutDown = true
-        onMain { release() }
+        onMain { gen++; release() }
         inner.shutdown()
     }
 
-    private fun play(asset: String, text: String, lang: Lang, rate: SpeechRate) {
+    private fun play(asset: String, text: String, lang: Lang, rate: SpeechRate, onDone: () -> Unit = {}) {
         release()
         if (shutDown) return
         val mp = MediaPlayer()
@@ -87,7 +108,7 @@ class RecordedVoiceSpeaker(
                     .build(),
             )
             mp.setOnPreparedListener { if (player === it) it.start() }
-            mp.setOnCompletionListener { if (player === it) release() }
+            mp.setOnCompletionListener { if (player === it) { release(); onDone() } }
             mp.setOnErrorListener { p, what, extra ->
                 DevLog.w(TAG, "clip failed ($what/$extra), built-in voice instead: $text")
                 if (player === p) { release(); inner.speak(text, lang, rate) }

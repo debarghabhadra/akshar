@@ -27,6 +27,19 @@ class VoiceClips(entries: List<Entry>) {
 
     fun has(lang: Lang): Boolean = lang in langs
 
+    /** Like [find], but a lone matra or half letter is looked up as the sound the voice says (ि -> इ, त् -> त). */
+    fun findSayable(text: String, lang: Lang): String? = find(text, lang) ?: find(SpeakableText.forTts(text, lang), lang)
+
+    /**
+     * The clips for a word's coloured parts, as (part, asset) pairs, blank parts dropped; null when any part has no
+     * clip, so the whole word then goes to the built-in voice (never two voices in one word).
+     */
+    fun forParts(parts: List<String>, lang: Lang): List<Pair<String, String>>? {
+        val sayable = parts.filter { key(SpeakableText.forTts(it, lang)).isNotEmpty() }
+        if (sayable.isEmpty()) return null
+        return sayable.map { p -> p to (findSayable(p, lang) ?: return null) }
+    }
+
     companion object {
         val EMPTY = VoiceClips(emptyList())
 
