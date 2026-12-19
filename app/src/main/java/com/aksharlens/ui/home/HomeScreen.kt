@@ -73,6 +73,7 @@ fun HomeScreen(
     onToday: () -> Unit,
     onParent: () -> Unit,
     onGame: (HomeGame) -> Unit,
+    onStars: () -> Unit = {},
 ) {
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
     val appLang = LocalAppLanguage.current
@@ -107,10 +108,12 @@ fun HomeScreen(
                     if (row.size == 1) Box(Modifier.weight(1f))
                 }
             }
-            // Kept from the old Home, unchanged.
-            if (practisedDays > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Ollie's star path: one star per practice day, shown as a picture, not a number.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 PillBadge(
-                    if (practisedDays == 1) "Practised today with Ollie" else "Practised $practisedDays days this week",
+                    if (practisedDays > 0) "See my stars" else "My stars",
+                    modifier = Modifier.heightIn(min = Spacing.TouchTarget).clip(Shapes.Full)
+                        .clickable(role = Role.Button, onClick = onStars),
                     icon = Icons.Filled.Star,
                     container = AksharColors.SecondarySoft,
                     content = AksharColors.OnSecondarySoft,
