@@ -69,9 +69,18 @@ class ProgressChartsTest {
     }
 
     @Test fun silentReadingPagesFromTheDetail() {
-        val s = Signals.silentReading(Lang.ENGLISH, expectedLines = 10, linesFollowed = 9, reReads = 2, longPauses = 0, enoughData = true).single()
-        assertEquals(SilentPage(9, 10, 2), ProgressChartsBuilder.parseSilent(s.detail))
-        assertNull(ProgressChartsBuilder.parseSilent("looked back 2, long pauses 0"))
+        val s = Signals.silentReading(
+            Lang.ENGLISH, expectedLines = 10, linesFollowed = 10, reReads = 0, longPauses = 1, enoughData = true,
+            lineLevel = LineLevelReading(wordsRead = 48, durationMs = 40_000, lookAways = 1),
+        ).single()
+        assertEquals("read 48 words in 40 s, 72 words a minute, looked away 1", s.detail)
+        assertEquals(SilentPage(48, 40, 72, 1), ProgressChartsBuilder.parseSilent(s.detail))
+        // Too short to say words a minute.
+        val short = LineLevelReading(wordsRead = 5, durationMs = 3_000, lookAways = 0).detail()
+        assertEquals(SilentPage(5, 3, null, 0), ProgressChartsBuilder.parseSilent(short))
+        // Old readings that claimed lines kept and look-backs are not shown any more.
+        val old = Signals.silentReading(Lang.ENGLISH, expectedLines = 10, linesFollowed = 9, reReads = 2, longPauses = 0, enoughData = true).single()
+        assertNull(ProgressChartsBuilder.parseSilent(old.detail))
     }
 
     @Test fun summaryIsWarmAndHasNoLabels() {

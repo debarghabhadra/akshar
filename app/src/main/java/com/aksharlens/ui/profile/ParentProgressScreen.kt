@@ -233,9 +233,9 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                     if (charts.silent.isNotEmpty()) {
                         Section("Silent Reading") {
-                            Text("Lines $name kept their place on, out of each page's lines.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            Text("Words a minute for each reading, with reading time and how often the eyes left the page.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
                             SilentBars(charts.silent)
-                            Text("Looking back at an earlier line is normal. Fewer over time means reading is flowing.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                            Text("Reading speed grows slowly. Looking away now and then is normal.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
                         }
                     }
                     if (charts.words.isEmpty() && charts.silent.isEmpty() && charts.weeklySmooth.all { it == null }) {
