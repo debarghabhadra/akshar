@@ -1,6 +1,7 @@
 package com.aksharlens.lens.gaze
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,5 +79,37 @@ class TextPathReaderTest {
         val r1 = TextPathReader().read(samples, sim.cal, page)
         val r2 = TextPathReader().read(back.pages[0].samples, back.cal!!, back.pages[0].page)
         assertEquals(r1.lookBacks.size, r2.lookBacks.size)
+    }
+
+    @Test
+    fun lookingAwayIsCountedButBlinksAreNot() {
+        val reader = TextPathReader()
+        fun s(t: Long, ok: Boolean, open: Boolean = true) = GazeSample(t, if (ok) 0.5f else Float.NaN, faceFound = ok, eyesOpen = open)
+        val samples = ArrayList<GazeSample>()
+        var t = 0L
+        repeat(20) { samples += s(t, true); t += 100 }
+        repeat(3) { samples += s(t, true, open = false); t += 100 } // blink
+        repeat(20) { samples += s(t, true); t += 100 }
+        repeat(20) { samples += s(t, false); t += 100 } // two seconds away
+        repeat(20) { samples += s(t, true); t += 100 }
+        assertEquals(1, reader.lookAways(samples))
+    }
+
+    @Test
+    fun lineLevelSummaryClaimsNoLookBacks() {
+        val r = ReadingRhythm.combine(
+            listOf(
+                ReadingRhythm(4, 0, 0, 30_000, 0.9f, lookAways = 1, wordsRead = 20, lineLevel = true),
+                ReadingRhythm(4, 0, 0, 30_000, 0.9f, lookAways = 0, wordsRead = 20, lineLevel = true),
+            ),
+        )
+        assertTrue(r.lineLevel)
+        assertEquals(40, r.wordsPerMinute)
+        val text = r.summary(8, paragraphs = 2)
+        assertTrue(text, text.startsWith("Read 40 words in about 60 seconds (about 40 words a minute)."))
+        assertTrue(text, text.endsWith("The eyes left the page once."))
+        assertFalse(text.contains("back"))
+        assertTrue(r.smooth(8, paragraphs = 2))
+        assertEquals(null, r.whereNote())
     }
 }

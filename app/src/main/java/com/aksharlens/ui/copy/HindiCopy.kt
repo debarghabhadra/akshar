@@ -211,6 +211,9 @@ object HindiCopy {
         "Lovely quiet reading!" to "बहुत प्यारा, चुपचाप पढ़ा!",
         "Silent reading summary" to "मन में पढ़ने का सार",
         "No reading was recorded this time." to "इस बार पढ़ना दर्ज नहीं हुआ।",
+        "This is not a diagnosis. Ollie notices reading time and when the eyes leave the page. A phone camera can't tell which word the eyes are on, so looking back at words is not counted. The camera picture is never saved." to "यह कोई निदान नहीं है। ओली पढ़ने का समय और आँखों का पन्ने से हटना देखता है। फ़ोन का कैमरा यह नहीं बता सकता कि आँखें किस शब्द पर हैं, इसलिए शब्दों पर पीछे देखना नहीं गिना जाता। कैमरे की तस्वीर कभी सेव नहीं होती।",
+        "The eyes stayed on the page the whole time." to "आँखें पूरे समय पन्ने पर रहीं।",
+        "The eyes left the page once." to "आँखें एक बार पन्ने से हटीं।",
         "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved." to "यह कोई निदान नहीं है। ओली रुकना और पीछे देखना पकड़ता है, ज़्यादा से ज़्यादा एक-एक शब्द तक; हर अक्षर नहीं। कैमरे की तस्वीर कभी सेव नहीं होती।",
 
         // Letter Trace and the library
@@ -499,6 +502,9 @@ object HindiCopy {
         "wrote {0} backwards in {1}" to "{1} में {0} उल्टा लिखा",
         "{0} written backwards" to "{0} उल्टा लिखा",
         "looked back {0}, long pauses {1}" to "पीछे देखा {0}, लंबे ठहराव {1}",
+        "Read {0} words in about {1} seconds (about {2} words a minute). {3}" to "लगभग {1} सेकंड में {0} शब्द पढ़े (लगभग {2} शब्द प्रति मिनट)। {3}",
+        "Read {0} words in about {1} seconds. {2}" to "लगभग {1} सेकंड में {0} शब्द पढ़े। {2}",
+        "The eyes left the page {0} times." to "आँखें {0} बार पन्ने से हटीं।",
         "{0} for {1}" to "{1} की जगह {0}",
         "in {0}" to "{0} में",
         "Listen to {0}" to "{0} सुनो",

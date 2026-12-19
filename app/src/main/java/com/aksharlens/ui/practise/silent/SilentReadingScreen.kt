@@ -302,7 +302,8 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
         val m = com.aksharlens.data.progress.SkillMemory.get(context)
         com.aksharlens.data.progress.Signals.silentReading(
             if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
-            expectedLines, r.linesFollowed, r.reReads, r.longPauses, r.enoughData,
+            // Line level: no look-backs are claimed; leaving the page stands in for long pauses.
+            expectedLines, r.linesFollowed, r.reReads, if (r.lineLevel) r.lookAways else r.longPauses, r.enoughData,
             paragraphs = pages.size,
         ).let { m.recordAll(it) }
         phase = Phase.DONE
@@ -592,17 +593,18 @@ private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, paragraphs
                 Text("No reading was recorded this time.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
             } else {
                 Text(rhythm.summary(expectedLines, paragraphs), style = AksharType.BodyMd, color = AksharColors.TextPrimary)
-                if (rhythm.enoughData) {
+                if (rhythm.enoughData && !rhythm.lineLevel) {
                     Text(
                         "Lines followed: ${rhythm.linesFollowed.coerceAtMost(expectedLines)} of $expectedLines · Looked back: ${rhythm.reReads} · Long pauses: ${rhythm.longPauses}",
                         style = AksharType.LabelMd, color = AksharColors.TextSecondary,
                     )
                 }
                 rhythm.whereNote()?.let { Text(it, style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
-                Text("Reading time: about ${(rhythm.durationMs + 500) / 1000} seconds", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                if (!rhythm.lineLevel) Text("Reading time: about ${(rhythm.durationMs + 500) / 1000} seconds", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
             Text(
-                "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved.",
+                if (rhythm?.lineLevel == true) "This is not a diagnosis. Ollie notices reading time and when the eyes leave the page. A phone camera can't tell which word the eyes are on, so looking back at words is not counted. The camera picture is never saved."
+                else "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved.",
                 style = AksharType.LabelMd, color = AksharColors.TextSecondary,
             )
         }

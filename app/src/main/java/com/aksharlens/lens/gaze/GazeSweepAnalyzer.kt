@@ -156,8 +156,22 @@ class GazeCalibration(
                 val withHead = line(ty, yi.map { vcs.getValue(it) })
                 val headOk = kotlin.math.abs(withHead.first) >= MIN_V_SPAN
                 val eyesOk = kotlin.math.abs(eyesOnly.first) >= MIN_V_SPAN
+                // How far top-to-bottom stands out from the wander between looks that sit on the
+                // same height (left, centre, right). On a phone trace the head-tilt version
+                // wandered as much as its whole span while the eyes alone stayed put.
+                val mid = pts.indices.filter { pts[it].first.y == 0.5f }
+                fun clarity(span: Float, value: (Int) -> Float): Float {
+                    if (mid.size < 2) return Float.POSITIVE_INFINITY
+                    val vs = mid.map(value)
+                    val m = vs.average().toFloat()
+                    val sd = kotlin.math.sqrt(vs.map { (it - m) * (it - m) }.average().toFloat())
+                    return kotlin.math.abs(span) / maxOf(sd, 1e-4f)
+                }
+                val headClear = clarity(withHead.first) { vcs.getValue(it) }
+                val eyesClear = clarity(eyesOnly.first) { pts[it].third }
                 // The head tilt stays in unless the eyes alone are clearly the cleaner line.
                 val pick = when {
+                    headOk && eyesOk && eyesClear > 2f * headClear -> false to eyesOnly
                     headOk && (!eyesOk || withHead.third + 0.1f >= eyesOnly.third) -> true to withHead
                     eyesOk -> false to eyesOnly
                     else -> null
@@ -213,6 +227,12 @@ data class ReadingRhythm(
     val pauseWords: List<String> = emptyList(),
     /** Words the eyes went back to, only when the gaze estimate was confident. */
     val reReadWords: List<String> = emptyList(),
+    /** Times the eyes left the page for a while (line-level reading only). */
+    val lookAways: Int = 0,
+    /** Words on the pages read (line-level reading only). */
+    val wordsRead: Int = 0,
+    /** From the text matcher: only reading time, words and looking away are reported, no look-backs. */
+    val lineLevel: Boolean = false,
 ) {
     val enoughData: Boolean get() = trackedFraction >= 0.6f
 
@@ -221,11 +241,22 @@ data class ReadingRhythm(
      * paragraph, since a rest between paragraphs is normal; one paragraph is the same as before.
      */
     fun smooth(expectedLines: Int, paragraphs: Int = 1): Boolean =
-        reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
+        if (lineLevel) lookAways <= paragraphs.coerceAtLeast(1)
+        else reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
+
+    /** Words a minute over the whole reading, or null when too short to say. */
+    val wordsPerMinute: Int? get() = if (wordsRead > 0 && durationMs >= 5_000) Math.round(wordsRead * 60_000f / durationMs) else null
 
     /** Plain words for the parent summary (no scores, no labels). */
     fun summary(expectedLines: Int, paragraphs: Int = 1): String = when {
         !enoughData -> "Ollie couldn't see the eyes clearly enough this time. Try again in brighter light, with the phone at arm's length."
+        lineLevel -> "Read $wordsRead words in about ${(durationMs + 500) / 1000} seconds" +
+            (wordsPerMinute?.let { " (about $it words a minute)" } ?: "") + ". " +
+            when (lookAways) {
+                0 -> "The eyes stayed on the page the whole time."
+                1 -> "The eyes left the page once."
+                else -> "The eyes left the page $lookAways times."
+            }
         smooth(expectedLines, paragraphs) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
         else -> "Some re-reading noticed: the eyes went back over words $reReads times" +
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
@@ -246,13 +277,16 @@ data class ReadingRhythm(
                 trackedFraction = tracked,
                 pauseWords = parts.flatMap { it.pauseWords },
                 reReadWords = parts.flatMap { it.reReadWords },
+                lookAways = parts.sumOf { it.lookAways },
+                wordsRead = parts.sumOf { it.wordsRead },
+                lineLevel = parts.all { it.lineLevel },
             )
         }
     }
 
     /** Where it happened, in words, when Ollie was sure enough; null otherwise. */
     fun whereNote(): String? {
-        if (!enoughData) return null
+        if (!enoughData || lineLevel) return null
         val parts = buildList {
             if (pauseWords.isNotEmpty()) add("paused near " + pauseWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
             if (reReadWords.isNotEmpty()) add("looked back at " + reReadWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
