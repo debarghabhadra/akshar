@@ -144,6 +144,27 @@ fun WriteWordCard(
             }
             return
         }
+        val hindiReader = if (hindi && units.all { HindiAkshara.split(it) != null }) HindiLetterReader.get(context) else null
+        if (hindiReader != null) {
+            // Every akshara is one the trained Hindi reader knows: read each box, as in English.
+            val read = boxes.mapIndexed { i, strokes ->
+                if (strokes.isEmpty()) null else {
+                    val (b, m) = hindiReader.probabilities(strokes)
+                    val r = HindiAkshara.decide(b, m, units[i])
+                    val tb = b.indices.sortedByDescending { b[it] }.take(2).joinToString(" ") { "${HindiAkshara.BASES.getOrElse(it) { "#" }} %.2f".format(b[it]) }
+                    val tm = m.indices.sortedByDescending { m[it] }.take(2).joinToString(" ") { "${HindiAkshara.MATRAS[it].ifEmpty { "-" }} %.2f".format(m[it]) }
+                    DevLog.i("ui", "write top ${units[i]}: $tb | $tm -> ${r ?: "?"}")
+                    r
+                }
+            }
+            val check = WriteReading.check(word, units, units.indices.map { !boxes.getOrNull(it).isNullOrEmpty() }, read)
+            val signals = Signals.writing(listOf(check), dictation = true)
+            DevLog.i("ui", "write what you hear: ${units.size} boxes, Hindi reader, ${check.status}")
+            boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)} ${padSize.first.toInt()}x${padSize.second.toInt()}: ${InkLog.encodeInBox(strokes, padSize.first, padSize.second)}") }
+            result = Triple(read, check, signals)
+            hear()
+            return
+        }
         if (hindi) {
             // Ollie can't tell aksharas apart reliably, but can tell a scribble from writing:
             // only real writing goes on to "Does yours look the same?".
