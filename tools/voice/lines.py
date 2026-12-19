@@ -67,7 +67,7 @@ for l in strings(section(cur, "val englishLetters", r"\n")) or [chr(c) for c in 
     add("en", "letter", l)
 vowels = strings(section(cur, "val hindiVowels", r"\n"))
 consonants = strings(section(cur, "val hindiConsonants"))
-for l in vowels + consonants:
+for l in vowels + ["अं", "अः"] + consonants + ["श्र"]:
     add("hi", "letter", l)
 MATRAS = ["\u093e", "\u093f", "\u0940", "\u0941", "\u0942", "\u0947", "\u0948", "\u094b", "\u094c", "\u0902"]
 for c in consonants:
