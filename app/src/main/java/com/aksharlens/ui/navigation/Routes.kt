@@ -15,6 +15,7 @@ object Routes {
     const val PARENT_SETTINGS = "parent_settings"
     const val DEVELOPER = "developer"           // hidden, behind 7 taps in settings
     const val GAZE_TEST = "gaze_test"           // Developer mode: follow-the-dot gaze test
+    const val WRITING_CHECK = "writing_check"   // Developer mode › Writing reader check
     const val TEACH_OLLIE = "teach_ollie"        // stretch
     const val LETTER_TRACE = "letter_trace"      // pitch only
     const val MY_STORY = "my_story"              // pitch only

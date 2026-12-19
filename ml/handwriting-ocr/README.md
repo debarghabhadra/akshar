@@ -270,6 +270,40 @@ Later the same afternoon:
   scores page1 48.8% / 19.2%, weekend 68.8% / 15.6%, cat 10.8% on both photos, test words 20%. Ours
   is level or ahead everywhere except page1, where it is 3 words behind.
 
+## Update 19 Dec (evening): scoring what the phone does, and a paper finder that follows shadows
+
+`app_reader.py` reads a photo the way the app's `HandwritingReader` does (as taken plus the
+cleaned pages, most confident reading kept); `page_prep.py` is a line-for-line twin of the app's
+`PagePrep.kt`. `score_pack.py` scores it on folders of photos with truth files.
+
+Test pack (`testpack/`): 12 dictation sheets with planned misspellings (`sheets_src.txt`, 241 words,
+54 misspelt; printed for the team as a PDF in the project files) and `make_pages.py`, which writes
+them in handwriting fonts with a child's wobble and "photographs" them (slope, curve, desk,
+perspective, shadow, blur, JPEG). 20 fonts are "dev" (for tuning), 10 are "test" (for reporting).
+Made-up pages are easier than real children's pages (75% vs 22-69% before), so these numbers show
+direction, not the real-page level.
+
+Two fixes, both in the app too:
+- **Paper finder that follows shadows** (`PagePrep.prepare2`): grows from the brightest part of the
+  sheet across gentle changes only. The first finder used one brightness cut-off, so a shadow across
+  the page cut the shadowed half away, and a sheet filling the photo got half of it painted over.
+  The app now reads three pages (as taken, first clean-up, second) and keeps the most confident.
+- **Margin rules** that lean once the page is turned level are removed (long, nearly upright lines).
+
+| 48 test pages (unseen fonts) | Before | After |
+|---|---|---|
+| Words read exactly as written | 80.0% | **88.5%** |
+| ... on hard photos (shadow, slope, desk) | 71.7% | **83.1%** |
+| Letter error | 14.3% | **6.0%** |
+| Misspellings kept as written | 69.3% | **78.3%** |
+| Misspellings hidden (read as the right word) | 0.9% | 0.5% |
+| Correct words read correctly | 83.0% | **91.4%** |
+
+11 pages better, 1 page one word worse (the most-confident pick chose the wrong page; the best of
+the three readings would have scored 86.7% on dev vs 85.7% picked). Dev pages: 76.9% to 85.7%.
+The zoo photo stays at 7 of 10. Real children's pages are not in this session; the team's
+dictation-sheet photos (Developer mode › Writing reader check) are the next check.
+
 ## Limits (read these before trusting the numbers)
 
 - **No real dyslexic children's words yet.** The test words are real handwriting by unseen adults
@@ -337,3 +371,25 @@ Devanagari Handwritten Character Dataset (`Train/`, `Test/`). `TRACE_JSON_DIR` i
 3. Hindi words with matras in the test set.
 4. Port to the app: the TFLite model and Kotlin versions of `segment` and `compare`, behind the
    existing grown-up check in Show Ollie my writing.
+
+## Update 19 Dec (late): page marks
+
+`page_lines.remove_page_marks` (env `MARKS=1`, default; Kotlin `PageMarks`) takes out dotted/dashed
+rules, tick boxes, paper edges and long flat rule pieces before lines are found.
+`page_prep.prepare2` deskews on word-sized ink when it disagrees with all ink by more than 5°.
+
+| Set (offline, phone pipeline) | before | after |
+|---|---|---|
+| Nandini's 13 real sheets (notebook, dotted rules, tick boxes) | 37.6% | 54.8% |
+| Prabhat's 12 real sheets | 68.5% | 70.5% |
+| 48 practice pages, unseen fonts | 88.5% | 89.2% |
+| Zoo photo | 7/10 | 7/10 |
+
+## Update 20 Dec: flat-page perspective
+
+`page_prep.paper_quad` / `flatten_quad` (env `PERSP=1`, Kotlin `PagePrep.paperQuad`): when the grown
+paper is a clean quadrilateral (fills ≥92% of its 4-corner shape, no corner within 1% of the photo
+edge, ≥3° off square or ≥4% side difference) the page is warped to a rectangle. Practice pages
+89.2% → 90.4% (hard 84.6% → 86.7%). Nandini 54.8% and Prabhat 70.5% unchanged: their photos never
+show all four corners. `page_lines.level_line` (env `LINELEVEL=1`, off) shears each line level on
+its own; it lost 1-2 points on the real sheets, so it stays off.
