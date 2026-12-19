@@ -154,7 +154,7 @@ object TeachWords {
 
     private val ALL_EXAMPLES: Map<String, String> by lazy { MORE + EXAMPLES }
 
-    private fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
+    fun isHindi(w: String) = w.any { it in 'ऀ'..'ॿ' }
 
     val FALLBACK = EXAMPLES.keys.filter(::isHindi)
     val FALLBACK_ENGLISH = EXAMPLES.keys.filterNot(::isHindi)
@@ -215,7 +215,8 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val appLang = com.aksharlens.ui.components.LocalAppLanguage.current
     var lang by remember { mutableStateOf(if (appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH) Lang.ENGLISH else Lang.HINDI) }
-    val words = TeachWords.pick(profile?.trickyWords.orEmpty(), lang)
+    val check by com.aksharlens.ui.practise.rememberPracticeCheck()
+    val words = TeachWords.pick(profile?.trickyWords.orEmpty().mapNotNull { w -> check(w, if (TeachWords.isHindi(w)) Lang.HINDI else Lang.ENGLISH) }.distinct(), lang)
     var index by remember(lang) { mutableIntStateOf(0) }
     val wordText = words[index % words.size]
     val word = remember(wordText) { graph.wordDecoder.decode(wordText) }

@@ -20,6 +20,9 @@ class MainActivity : ComponentActivity() {
         val graph = (application as AksharApp).graph
         // Demo safe mode survives restarts (parent Settings / Developer mode).
         graph.demoSafeMode.value = LocalSettings.get(this).demoSafeMode.value
+        // Load the spelling list behind the splash, so lessons only ever show correct spellings.
+        val app = applicationContext
+        Thread { com.aksharlens.data.progress.PracticeWords.load(app) }.apply { isDaemon = true }.start()
         // The family's letter style, set before the first frame so text never jumps.
         com.aksharlens.ui.theme.applyAppFont(LocalSettings.get(this).appFont.value)
         com.aksharlens.ui.theme.applyHindiFont(LocalSettings.get(this).hindiFont.value, LocalSettings.get(this).roomyHindi.value)
@@ -36,5 +39,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the app closes the grown-up area: the code is asked again next time.
+        com.aksharlens.ui.parent.ParentSession.lock()
     }
 }
