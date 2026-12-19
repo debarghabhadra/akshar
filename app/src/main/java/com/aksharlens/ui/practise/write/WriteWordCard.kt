@@ -68,6 +68,7 @@ import com.aksharlens.ui.theme.Shapes
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.components.OllieMood
+import com.aksharlens.ui.components.WordPieceRows
 
 /** What one Write-what-you-hear word gave: how it went and the skill signals to remember. */
 data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals: List<Signal>)
@@ -94,6 +95,8 @@ fun WriteWordCard(
         val u = if (hindi) graph.wordDecoder.decode(word).syllables.map { it.text }.filter { it.isNotBlank() } else WriteCandidates.englishUnits(word)
         u.ifEmpty { listOf(word) }
     }
+    // Where a long word may break onto a second row (Hindi pieces are syllables already).
+    val syllables = remember(word) { if (hindi) units else graph.wordDecoder.decode(word).syllables.map { it.text } }
     val boxes = remember(word) { mutableStateListOf<List<List<Pt>>>() }
     val current = remember(word) { mutableStateListOf<List<Pt>>() }
     var redraw by remember(word) { mutableIntStateOf(0) }
@@ -188,23 +191,20 @@ fun WriteWordCard(
         ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
 
         // The child's boxes so far (small), then Ollie's neat version once done.
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-            units.indices.forEach { i ->
-                val active = result == null && !selfCheck && i == boxes.size
-                Box(
-                    Modifier.size(52.dp).clip(Shapes.Sm)
-                        .background(AksharColors.Surface)
-                        .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
-                ) { boxes.getOrNull(i)?.let { InkView(it, Modifier.fillMaxSize()) } }
-            }
+        // A long word wraps onto two rows at a syllable break, so no box runs off the screen.
+        WordPieceRows(units, syllables) { i, sz ->
+            val active = result == null && !selfCheck && i == boxes.size
+            Box(
+                Modifier.size(sz).clip(Shapes.Sm)
+                    .background(AksharColors.Surface)
+                    .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
+            ) { boxes.getOrNull(i)?.let { InkView(it, Modifier.fillMaxSize()) } }
         }
         val done = result
         if (selfCheck) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                units.forEach { u ->
-                    Box(Modifier.size(width = 52.dp, height = 64.dp), contentAlignment = Alignment.Center) {
-                        Text(u, style = AksharType.ReadingWord, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                    }
+            WordPieceRows(units, syllables) { i, sz ->
+                Box(Modifier.size(width = sz, height = sz + 12.dp), contentAlignment = Alignment.Center) {
+                    Text(units[i], style = AksharType.ReadingWord, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
                 }
             }
             if (hindiMiss) {
@@ -236,12 +236,13 @@ fun WriteWordCard(
                 container = if (same) AksharColors.SageGreen.copy(alpha = 0.15f) else AksharColors.SecondarySoft,
                 content = if (same) AksharColors.SageGreen else AksharColors.OnSecondarySoft,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                units.forEachIndexed { i, u ->
+            WordPieceRows(units, syllables) { i, sz ->
+                run {
+                    val u = units[i]
                     val r = read.getOrNull(i)
                     // Unreadable: mark the boxes Ollie couldn't read (Hindi: [read] holds only those as null).
                     val differs = boxes.getOrNull(i).isNullOrEmpty() || (r != null && r != u) || (unreadable && r == null)
-                    Column(Modifier.size(width = 52.dp, height = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.size(width = sz, height = sz + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg,
                             color = if (differs) AksharColors.SoftCoral else AksharColors.TextPrimary, textAlign = TextAlign.Center,

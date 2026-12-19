@@ -39,10 +39,15 @@ class SkillMemory(
     private val lock = Any()
     private val map = LinkedHashMap<SkillId, SkillState>()
     private val dayMs = LinkedHashMap<Long, Long>()
+    private val dayLog = LinkedHashMap<Long, DayStats>()
     private val _skills = MutableStateFlow<Map<SkillId, SkillState>>(emptyMap())
     val skills: StateFlow<Map<SkillId, SkillState>> = _skills.asStateFlow()
     private val _days = MutableStateFlow<Map<Long, Long>>(emptyMap())
     val days: StateFlow<Map<Long, Long>> = _days.asStateFlow()
+    private val _log = MutableStateFlow<Map<Long, DayStats>>(emptyMap())
+
+    /** Tries per day, for the parent report's charts (see [DayStats]). */
+    val log: StateFlow<Map<Long, DayStats>> = _log.asStateFlow()
     private var learner = LearnerModel.DEFAULT
     private val _model = MutableStateFlow(LearnerModel.DEFAULT)
 
@@ -55,6 +60,7 @@ class SkillMemory(
             val file = SkillCodec.decode(text)
             file.skills.forEach { map[it.id] = it }
             dayMs.putAll(file.days)
+            dayLog.putAll(file.log)
             learner = file.model
         }
         publish()
@@ -78,6 +84,9 @@ class SkillMemory(
             m = m.copy(weights = Forgetting.sgd(m.weights, s, t, outcome.value.toDouble()))
             learner = m
             map[id] = SkillRules.update(s, Attempt(t, outcome, detail, activity), evidence, m.weights)
+            val day = t / SkillRules.DAY_MS
+            val area = map.values.filter { it.id.kind == id.kind }.map { it.strength }.average().toFloat()
+            dayLog[day] = (dayLog[day] ?: DayStats()).add(Feature.of(id, activity, detail, evidence).name, outcome, id.kind, area)
         }
         DevLog.d("data", "skill ${id.kind}/${id.key}: $outcome${activity?.let { " [$it]" } ?: ""}${detail?.let { " ($it)" } ?: ""}")
         publish(); save()
@@ -94,7 +103,7 @@ class SkillMemory(
     fun get(id: SkillId): SkillState? = synchronized(lock) { map[id] }
 
     fun clear() {
-        synchronized(lock) { map.clear(); dayMs.clear(); learner = LearnerModel.DEFAULT }
+        synchronized(lock) { map.clear(); dayMs.clear(); dayLog.clear(); learner = LearnerModel.DEFAULT }
         publish()
         saver?.execute { store.delete() } ?: store.delete()
     }
@@ -102,11 +111,12 @@ class SkillMemory(
     private fun publish() = synchronized(lock) {
         _skills.value = LinkedHashMap(map)
         _days.value = LinkedHashMap(dayMs)
+        _log.value = LinkedHashMap(dayLog)
         _model.value = learner
     }
 
     private fun save() {
-        val text = synchronized(lock) { SkillCodec.encode(map.values.toList(), dayMs, learner) }
+        val text = synchronized(lock) { SkillCodec.encode(map.values.toList(), dayMs, learner, dayLog) }
         saver?.execute { store.write(text) } ?: store.write(text)
     }
 

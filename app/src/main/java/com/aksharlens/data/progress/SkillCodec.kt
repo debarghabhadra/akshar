@@ -3,7 +3,7 @@ package com.aksharlens.data.progress
 import com.aksharlens.core.contracts.Lang
 
 /** Everything in the skill file: items, practice days and the child's learned model. */
-data class SkillFile(val skills: List<SkillState>, val days: Map<Long, Long>, val model: LearnerModel)
+data class SkillFile(val skills: List<SkillState>, val days: Map<Long, Long>, val model: LearnerModel, val log: Map<Long, DayStats> = emptyMap())
 
 /**
  * Plain-text file format for the skill memory (no JSON library needed, easy to unit-test):
@@ -12,6 +12,7 @@ data class SkillFile(val skills: List<SkillState>, val days: Map<Long, Long>, va
  *   d <epochDay> <practiseMs>
  *   w <hlr weights, comma-separated>
  *   a <kind/activity> <wins> <losses>
+ *   y <epochDay> <tries> <smooth> <FEATURE=count,...> <KIND=mastery,...>   (daily totals for the report)
  * Fields are tab-separated and %-escaped. History is "atMs:OUTCOME:activity:detail" joined by ';'.
  * v1 files (no counts, history "atMs:OUTCOME:detail", no model lines) still load: their counts are
  * rebuilt from the history kept. Unknown or broken lines are skipped, so an old or damaged file
@@ -21,7 +22,7 @@ object SkillCodec {
     private const val HEADER = "v2"
     private const val V1 = "v1"
 
-    fun encode(skills: Collection<SkillState>, days: Map<Long, Long>, model: LearnerModel = LearnerModel.DEFAULT): String = buildString {
+    fun encode(skills: Collection<SkillState>, days: Map<Long, Long>, model: LearnerModel = LearnerModel.DEFAULT, log: Map<Long, DayStats> = emptyMap()): String = buildString {
         appendLine(HEADER)
         for (s in skills) {
             val hist = s.history.joinToString(";") { a -> "${a.atMs}:${a.outcome.name}:${esc(a.activity ?: "")}:${esc(a.detail ?: "")}" }
@@ -35,6 +36,11 @@ object SkillCodec {
         for ((day, ms) in days.toSortedMap()) appendLine("d\t$day\t$ms")
         appendLine("w\t" + model.weights.joinToString(","))
         for ((k, a) in model.arms.toSortedMap()) appendLine("a\t${esc(k)}\t${a.wins}\t${a.losses}")
+        for ((day, d) in log.toSortedMap()) {
+            val f = d.features.entries.joinToString(",") { "${it.key}=${it.value}" }
+            val a = d.areas.entries.joinToString(",") { "${it.key.name}=${it.value}" }
+            appendLine("y\t$day\t${d.tries}\t${d.smooth}\t$f\t$a")
+        }
     }
 
     fun decode(text: String): SkillFile {
@@ -42,6 +48,7 @@ object SkillCodec {
         val days = mutableMapOf<Long, Long>()
         var weights = Forgetting.PRIOR
         val arms = mutableMapOf<String, Arm>()
+        val log = mutableMapOf<Long, DayStats>()
         val lines = text.lines()
         val version = lines.firstOrNull()?.trim()
         if (version != HEADER && version != V1) return SkillFile(skills, days, LearnerModel.DEFAULT)
@@ -78,10 +85,20 @@ object SkillCodec {
                     "d" -> days[f[1].toLong()] = f[2].toLong()
                     "w" -> f[1].split(',').map { it.toDouble() }.takeIf { w -> w.size == Forgetting.FEATURES && w.all { it.isFinite() } }?.let { weights = it }
                     "a" -> arms[unesc(f[1])] = Arm(f[2].toDouble().coerceAtLeast(0.0), f[3].toDouble().coerceAtLeast(0.0))
+                    "y" -> {
+                        fun pairs(s: String?) = s.orEmpty().split(',').filter { '=' in it }.map { it.substringBefore('=') to it.substringAfter('=') }
+                        val features = pairs(f.getOrNull(4)).mapNotNull { (k, v) -> v.toIntOrNull()?.let { k to it } }.toMap()
+                        val areas = pairs(f.getOrNull(5)).mapNotNull { (k, v) ->
+                            val kind = runCatching { SkillKind.valueOf(k) }.getOrNull()
+                            val m = v.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                            if (kind != null && m != null) kind to m else null
+                        }.toMap()
+                        log[f[1].toLong()] = DayStats(f[2].toInt().coerceAtLeast(0), f[3].toInt().coerceAtLeast(0), features, areas)
+                    }
                 }
             }
         }
-        return SkillFile(skills, days, LearnerModel(weights, arms))
+        return SkillFile(skills, days, LearnerModel(weights, arms), log)
     }
 
     private fun esc(s: String) = buildString {
