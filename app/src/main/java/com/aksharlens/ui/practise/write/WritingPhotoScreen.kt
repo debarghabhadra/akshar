@@ -126,6 +126,8 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
         // The buttons for each step are pinned at the bottom; the word list scrolls.
         PinnedActionsColumn(
             top = { TopBar("Show Ollie my writing", onBack) },
+            // A whole page of words can be any length, so this list may scroll.
+            scrollable = true,
             actions = {
                 when (stage) {
                     Stage.PHOTO -> {

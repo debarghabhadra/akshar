@@ -83,8 +83,10 @@ fun AksharNavHost(graph: AppGraph) {
                 onToday = { nav.navigate(Routes.TODAY) },
                 onParent = { nav.navigate(Routes.PARENT_GATE) },
                 onGame = { game -> nav.navigate(game.route) },
+                onStars = { nav.navigate(Routes.STARS) },
             )
         }
+        composable(Routes.STARS) { com.aksharlens.ui.stars.StarPathScreen(graph, onBack = back) }
         composable(Routes.LIVE_LENS) {
             // Opens the camera straight away: no practice page and no guide on the first visit.
             // The "?" still shows the tips over the camera; demo safe mode stays a grown-up setting.
