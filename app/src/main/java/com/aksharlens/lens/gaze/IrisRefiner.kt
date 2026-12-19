@@ -18,6 +18,19 @@ object IrisRefiner {
      */
     fun refine(gray: FloatArray, w: Int, h: Int, gx: Float, gy: Float, radius: Float): Pair<Float, Float>? {
         if (w < 8 || h < 8 || gray.size < w * h || radius < 2f) return null
+        // Fast path (the phone ran at ~3 frames a second with the full edge search): blur, then
+        // the dark centroid from the landmarker's guess. Flat patches (closed eye) give nothing.
+        val bl = blur(gray, w, h)
+        var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
+        for (v in bl) { if (v < lo) lo = v; if (v > hi) hi = v }
+        if (hi - lo < 20f) return null
+        val c = darkCentre(bl, w, h, gx, gy, radius)
+        return if (kotlin.math.abs(c.first - gx) > radius || kotlin.math.abs(c.second - gy) > radius) null else c
+    }
+
+    /** The slower edge-direction search, kept for comparison in tests. */
+    fun refineByEdges(gray: FloatArray, w: Int, h: Int, gx: Float, gy: Float, radius: Float): Pair<Float, Float>? {
+        if (w < 8 || h < 8 || gray.size < w * h || radius < 2f) return null
         // Light blur, then gradients.
         val b = blur(gray, w, h)
         val dxs = FloatArray(w * h)

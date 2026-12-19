@@ -56,8 +56,9 @@ data class DotScript(val steps: List<Step>) {
     val lookBacks: List<Step> get() = steps.filter { it.kind == Kind.BACK || it.kind == Kind.UP }
 
     companion object {
-        const val DWELL_MS = 550L
-        const val BACK_DWELL_MS = 500L
+        // Slow enough that a phone at 8-15 frames a second sees each word several times.
+        const val DWELL_MS = 800L
+        const val BACK_DWELL_MS = 700L
 
         /**
          * Reads [page] word by word. On each line after the first word, sometimes jumps back 1, 2
@@ -113,6 +114,8 @@ data class GazeTrace(
     val cal: GazeCalibration?,
     val pages: List<PageRun>,
     val note: String = "",
+    /** The calibration looks (Ollie's spots), so the calibration can be refitted when replayed. */
+    val looks: Map<GazeCalibration.Target, List<List<GazeSample>>> = emptyMap(),
 ) {
     /** One page: where its words were, the true path if known (dot test), and the samples. */
     data class PageRun(val page: ReadingPage, val script: DotScript?, val startMs: Long, val samples: List<GazeSample>)
@@ -121,7 +124,12 @@ data class GazeTrace(
         append("AKSHAR-GAZE 1\n")
         if (note.isNotBlank()) append("note ").append(note.replace('\n', ' ')).append('\n')
         cal?.let { c ->
-            append("cal ${f(c.left)} ${f(c.right)} ${f(c.top)} ${f(c.bottom)} ${f(c.quality)} ${f(c.noise)} ${if (c.useHead) 1 else 0} ${if (c.useRefined) 1 else 0}\n")
+            append("cal ${f(c.left)} ${f(c.right)} ${f(c.top)} ${f(c.bottom)} ${f(c.quality)} ${f(c.noise)} ${if (c.useHead) 1 else 0} ${if (c.useRefined) 1 else 0} ${if (c.vHead) 1 else 0}\n")
+        }
+        for ((t, reps) in looks) for ((k, rep) in reps.withIndex()) {
+            append("look ${t.name} $k ")
+            append(rep.joinToString(";") { s -> sampleText(s, 0L) })
+            append('\n')
         }
         for (p in pages) {
             append("page ${p.startMs}\n")
@@ -130,15 +138,23 @@ data class GazeTrace(
             append('\n')
             p.script?.let { s -> append("path ").append(s.steps.joinToString(";") { "${it.atMs},${it.word},${it.kind.ordinal},${it.wordsBack}" }).append('\n') }
             append("samples ")
-            append(p.samples.joinToString(";") { s ->
-                val flags = (if (s.faceFound) 1 else 0) + (if (s.eyesOpen) 2 else 0)
-                "${s.tMs - p.startMs},${i4(s.h)},${i4(s.v)},${i4(s.yaw)},${i4(s.pitch)},$flags,${i4(s.hr)}"
-            })
+            append(p.samples.joinToString(";") { s -> sampleText(s, p.startMs) })
             append('\n')
         }
     }
 
     companion object {
+        private fun sampleText(s: GazeSample, start: Long): String {
+            val flags = (if (s.faceFound) 1 else 0) + (if (s.eyesOpen) 2 else 0)
+            return "${s.tMs - start},${i4(s.h)},${i4(s.v)},${i4(s.yaw)},${i4(s.pitch)},$flags,${i4(s.hr)}"
+        }
+
+        private fun parseSample(text: String, start: Long): GazeSample {
+            val p = text.split(',')
+            val flags = p[5].toInt()
+            return GazeSample(start + p[0].toLong(), pi4(p[1]), flags and 1 != 0, flags and 2 != 0, pi4(p[2]), pi4(p[3]), pi4(p[4]), p.getOrNull(6)?.let(::pi4) ?: Float.NaN)
+        }
+
         private fun f(v: Float) = if (v.isNaN()) "nan" else "%.4f".format(java.util.Locale.US, v)
         private fun i4(v: Float) = if (v.isNaN()) "n" else Math.round(v * 10000).toString()
         private fun pf(s: String) = if (s == "nan") Float.NaN else s.toFloat()
@@ -147,6 +163,7 @@ data class GazeTrace(
         fun decode(text: String): GazeTrace {
             var cal: GazeCalibration? = null
             var note = ""
+            val looks = LinkedHashMap<GazeCalibration.Target, MutableList<List<GazeSample>>>()
             val pages = ArrayList<PageRun>()
             var start = 0L
             var words: List<ReadingPage.Word> = emptyList()
@@ -160,7 +177,7 @@ data class GazeTrace(
                 when (key) {
                     "note" -> note = rest
                     "cal" -> rest.split(' ').let { p ->
-                        cal = GazeCalibration(pf(p[0]), pf(p[1]), pf(p[2]), pf(p[3]), pf(p[4]), pf(p[5]), p.getOrNull(6) != "0", p.getOrNull(7) == "1")
+                        cal = GazeCalibration(pf(p[0]), pf(p[1]), pf(p[2]), pf(p[3]), pf(p[4]), pf(p[5]), p.getOrNull(6) != "0", p.getOrNull(7) == "1", (p.getOrNull(8) ?: p.getOrNull(6)) != "0")
                     }
                     "page" -> { start = rest.toLong(); words = emptyList(); script = null }
                     "words" -> words = rest.split(';').filter { it.isNotBlank() }.map { w ->
@@ -171,17 +188,19 @@ data class GazeTrace(
                         val p = s.split(',')
                         DotScript.Step(p[0].toLong(), p[1].toInt(), DotScript.Kind.entries[p[2].toInt()], p[3].toInt())
                     })
+                    "look" -> {
+                        val parts = rest.split(' ', limit = 3)
+                        val t = GazeCalibration.Target.valueOf(parts[0])
+                        val reps = looks.getOrPut(t) { ArrayList() }
+                        reps += parts.getOrNull(2).orEmpty().split(';').filter { it.isNotBlank() }.map { parseSample(it, 0L) }
+                    }
                     "samples" -> {
-                        val ss = rest.split(';').filter { it.isNotBlank() }.map { s ->
-                            val p = s.split(',')
-                            val flags = p[5].toInt()
-                            GazeSample(start + p[0].toLong(), pi4(p[1]), flags and 1 != 0, flags and 2 != 0, pi4(p[2]), pi4(p[3]), pi4(p[4]), p.getOrNull(6)?.let(::pi4) ?: Float.NaN)
-                        }
+                        val ss = rest.split(';').filter { it.isNotBlank() }.map { parseSample(it, start) }
                         pages += PageRun(ReadingPage(words), script, start, ss)
                     }
                 }
             }
-            return GazeTrace(cal, pages, note)
+            return GazeTrace(cal, pages, note, looks)
         }
     }
 }
