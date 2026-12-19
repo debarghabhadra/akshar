@@ -61,6 +61,8 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
     val lang by settings.defaultLang.collectAsState()
     val appLang by settings.appLanguage.collectAsState()
     val appFont by settings.appFont.collectAsState()
+    val hindiFont by settings.hindiFont.collectAsState()
+    val roomyHindi by settings.roomyHindi.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun setApp(l: com.aksharlens.data.settings.AppLanguage) {
         settings.setAppLanguage(l)
@@ -136,9 +138,19 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                 ChoiceChip("Both", appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null, { setApp(com.aksharlens.data.settings.AppLanguage.BOTH) }, Modifier.weight(1f))
             }
 
-            SectionLabel("Letters")
-            com.aksharlens.data.settings.AppFont.entries.forEach { f ->
-                com.aksharlens.ui.onboarding.FontCard(f, selected = (appFont ?: com.aksharlens.data.settings.AppFont.LEXEND) == f, onClick = { settings.setAppFont(f) })
+            val langsNow = (appLang ?: com.aksharlens.data.settings.AppLanguage.BOTH).langs
+            if (Lang.ENGLISH in langsNow) {
+                SectionLabel("English letters")
+                com.aksharlens.data.settings.AppFont.entries.forEach { f ->
+                    com.aksharlens.ui.onboarding.FontCard(f, selected = (appFont ?: com.aksharlens.data.settings.AppFont.LEXEND) == f, onClick = { settings.setAppFont(f) })
+                }
+            }
+            if (Lang.HINDI in langsNow) {
+                SectionLabel("Hindi letters")
+                com.aksharlens.data.settings.HindiFont.entries.forEach { f ->
+                    com.aksharlens.ui.onboarding.HindiFontCard(f, selected = hindiFont == f, onClick = { settings.setHindiFont(f) })
+                }
+                SwitchRow("Bigger Hindi letters", "Larger letters with more space between lines.", roomyHindi, { settings.setRoomyHindi(it) })
             }
 
             if (appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null) SectionLabel("Quick Check starts in")

@@ -18,6 +18,9 @@ enum class AppLanguage(val langs: Set<Lang>) {
 /** The letter style for English text, picked on first launch and changeable in Settings. */
 enum class AppFont { LEXEND, OPEN_DYSLEXIC, ANDIKA }
 
+/** The letter style for Hindi text. No ready dyslexia font exists for Devanagari, so these are clear, open ones. */
+enum class HindiFont { NOTO, BALOO, MUKTA }
+
 /**
  * Small grown-up settings kept on the phone (TASKS C9, C11). SharedPreferences, never synced
  * (allowBackup=false). One instance per process.
@@ -44,6 +47,15 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     /** null until chosen on first launch (the app then uses Lexend). */
     private val _appFont = MutableStateFlow(AppFont.entries.firstOrNull { it.name == prefs.getString(KEY_FONT, null) })
     val appFont: StateFlow<AppFont?> = _appFont.asStateFlow()
+
+    private val _hindiFont = MutableStateFlow(HindiFont.entries.firstOrNull { it.name == prefs.getString(KEY_HINDI_FONT, null) } ?: HindiFont.NOTO)
+    val hindiFont: StateFlow<HindiFont> = _hindiFont.asStateFlow()
+    fun setHindiFont(f: HindiFont) { _hindiFont.value = f; prefs.edit { putString(KEY_HINDI_FONT, f.name) } }
+
+    /** Bigger Hindi letters with more space between lines. */
+    private val _roomyHindi = MutableStateFlow(prefs.getBoolean(KEY_ROOMY_HINDI, false))
+    val roomyHindi: StateFlow<Boolean> = _roomyHindi.asStateFlow()
+    fun setRoomyHindi(on: Boolean) { _roomyHindi.value = on; prefs.edit { putBoolean(KEY_ROOMY_HINDI, on) } }
 
     fun setAppFont(f: AppFont) { _appFont.value = f; prefs.edit { putString(KEY_FONT, f.name) } }
 
@@ -91,6 +103,7 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         _demoSafeMode.value = false; _developerMode.value = false; _defaultLang.value = Lang.HINDI
         _appLanguage.value = null
         _appFont.value = null
+        _hindiFont.value = HindiFont.NOTO; _roomyHindi.value = false
     }
 
     companion object {
@@ -100,6 +113,8 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"
         private const val KEY_FONT = "app_font"
+        private const val KEY_HINDI_FONT = "hindi_font"
+        private const val KEY_ROOMY_HINDI = "roomy_hindi"
         private const val KEY_PW_SALT = "parent_pw_salt"
         private const val KEY_PW_HASH = "parent_pw_hash"
         private const val KEY_CODE_SALT = "parent_code_salt"
