@@ -12,6 +12,8 @@ from page_ctc import CtcPageReader
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEEP = 20.0  # degrees; PagePrep.MAX_ANGLE
+SIDEWAYS = float(os.environ.get("SIDEWAYS", "20"))
+MIXED = float(os.environ.get("MIXED", "20"))
 DIGIT_AS_LETTER = {"0": "o", "1": "l", "5": "s"}
 
 
@@ -45,12 +47,15 @@ class AppReader:
         steep = 0.0
         if clean and os.environ.get("WIDE", "1") == "1":
             steep, turned = page_prep.turned_pages(grey)
-        if clean and abs(steep) > STEEP:
-            # lines at more than STEEP degrees: the photo as taken and the small-turn clean-ups
-            # can't read it, so only the turned pages are read (and the page reads faster)
+        normal = [("as taken", grey)] + ([(f"cleaned{k + 1}", None) for k in range(len(self.preps))] if clean else [])
+        if clean and abs(steep) > SIDEWAYS:
+            # well past the small-turn clean-ups: only the turned pages can be read (and it reads faster)
             cands = turned
+        elif clean and abs(steep) > MIXED:
+            # in between the wide search and the small-turn clean-ups can each be right: read both
+            cands = normal + turned
         else:
-            cands = [("as taken", grey)] + ([(f"cleaned{k + 1}", None) for k in range(len(self.preps))] if clean else [])
+            cands = normal
         for k, (name, page) in enumerate(cands):
             if page is None:
                 try:
