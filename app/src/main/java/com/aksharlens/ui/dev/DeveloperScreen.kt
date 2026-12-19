@@ -64,7 +64,7 @@ object DevLogView {
  * no share sheet, nothing leaves the phone.
  */
 @Composable
-fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
+fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit = {}) {
     val context = LocalContext.current
     val entries by DevLog.entries.collectAsState()
     val metrics by DevLog.metrics.collectAsState()
@@ -93,6 +93,22 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit) {
                             null -> "No recorded page yet (hold Ollie 2 s in Live Lens)"
                             else -> "Saved $n files to Download/Akshar-demo"
                         }
+                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    // Silent Reading: the follow-the-dot gaze test, and the last run's gaze numbers.
+                    AksharButton("Gaze check (follow the dot)", onGazeTest, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    // The last time the app closed on an error: copy it for the team.
+                    var crash by remember { mutableStateOf(CrashNote.last(context)) }
+                    crash?.let { c ->
+                        Text("Last crash: " + c.lineSequence().take(3).joinToString(" | "), style = AksharType.LabelSm.copy(fontFamily = FontFamily.Monospace), color = AksharColors.SoftCoral)
+                        AksharButton("Copy last crash", {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Akshar crash", c))
+                        }, Modifier.fillMaxWidth(), ButtonStyle.Outlined, Icons.Filled.ContentCopy)
+                        AksharButton("Forget last crash", { CrashNote.clear(context); crash = null }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    }
+                    var gazeNote by remember { mutableStateOf<String?>(null) }
+                    AksharButton(gazeNote ?: "Save last gaze trace to Downloads", {
+                        gazeNote = com.aksharlens.ui.practise.silent.GazeTraceStore.saveToDownloads(context)
                     }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                 }
             }

@@ -142,4 +142,27 @@ class GazeCalibrationFiveTest {
         assertEquals(1f, c.mapX(GazeSample(0, 0.51f, true, true, yaw = 0.03f)), 0.1f)
         assertTrue(GazeCalibration.describe(looks).startsWith("left 16/16"))
     }
+
+    /**
+     * Phone trace 2026-12-20: the head-tilt estimate wandered between the left, centre and right
+     * looks by as much as its whole top-to-bottom span, while the eyes alone stayed put. Lines
+     * must then come from the eyes alone.
+     */
+    @Test
+    fun wanderingHeadTiltIsNotUsedForLines() {
+        // The pitch estimate wanders on its own (not a real head movement: the eyes don't move with it).
+        val wander = mapOf(Target.LEFT to 0.04f, Target.CENTRE to -0.01f, Target.RIGHT to 0.02f, Target.TOP to 0f, Target.BOTTOM to 0f)
+        val looks = Target.entries.associateWith { t ->
+            List(2) { rep ->
+                List(15) {
+                    val s = sample(it * 66L + rep * 5_000L, t.x, t.y)
+                    s.copy(pitch = (wander[t] ?: 0f) + if (rep == 1) 0.015f else 0f)
+                }
+            }
+        }
+        val c = GazeCalibration.fromFive(looks).cal!!
+        assertTrue(c.hasLines)
+        assertFalse(c.vHead)
+        assertEquals(1f, c.mapY(sample(0, 0.5f, 1f, noise = 0f).copy(pitch = 0.04f)), 0.1f)
+    }
 }
