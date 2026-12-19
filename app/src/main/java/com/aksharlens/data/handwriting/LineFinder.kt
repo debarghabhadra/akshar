@@ -79,6 +79,14 @@ object LineFinder {
                 b.put(0, 0, px)
             }
         }
+        // what the notebook printed: dotted rules, tick boxes, paper edges (PageMarks)
+        val pm = Components.of(b)
+        val gone = PageMarks.drop(pm, w)
+        if (gone.any { it }) {
+            val px = ByteArray(w * h); b.get(0, 0, px)
+            for (k in px.indices) if (gone[pm.labels[k]]) px[k] = 0
+            b.put(0, 0, px)
+        }
         return b
     }
 

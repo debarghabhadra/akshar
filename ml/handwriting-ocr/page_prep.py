@@ -7,6 +7,7 @@ The app reads both the photo as taken and this cleaned page and keeps the more c
 (app_reader.read_page does the same).
 """
 import math
+import os
 import numpy as np
 import cv2
 
@@ -16,7 +17,13 @@ MAX_ANGLE, STEP, TURN_GAIN, MIN_TURN = 20.0, 0.5, 1.05, 1.0
 def prepare(grey):
     cropped = crop_to_paper(grey)
     out = flatten_light(cropped if cropped is not None else grey)
+    # word-sized ink only: a shadow edge or the paper's edge left in the crop can't set the angle
+    # (all the ink settles the angle more finely, so it is used unless the two disagree a lot)
     angle = skew_angle(out)
+    if WORD_SKEW:
+        words = best_angle(*ink_points(out))
+        if abs(words - angle) > SKEW_DISAGREE:
+            angle = words
     if abs(angle) >= MIN_TURN:
         out = rotate(out, angle)
     return out
@@ -190,7 +197,13 @@ def crop_to_paper2(grey):
 def prepare2(grey):
     cropped = crop_to_paper2(grey)
     out = flatten_light(cropped if cropped is not None else grey)
+    # word-sized ink only: a shadow edge or the paper's edge left in the crop can't set the angle
+    # (all the ink settles the angle more finely, so it is used unless the two disagree a lot)
     angle = skew_angle(out)
+    if WORD_SKEW:
+        words = best_angle(*ink_points(out))
+        if abs(words - angle) > SKEW_DISAGREE:
+            angle = words
     if abs(angle) >= MIN_TURN:
         out = rotate(out, angle)
     return out
@@ -201,6 +214,8 @@ def prepare2(grey):
 # slant; the level-lines search only looked 20° each way. Here the search covers every angle
 # (lines are lines whichever way round), and a sideways page is read both ways round.
 WIDE_STEP = 1.0
+SKEW_DISAGREE = 5.0
+WORD_SKEW = os.environ.get("WORDSKEW", "1") == "1"
 
 
 def best_angle_wide(xs, ys, w, h):

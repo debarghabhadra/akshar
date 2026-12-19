@@ -371,3 +371,16 @@ Devanagari Handwritten Character Dataset (`Train/`, `Test/`). `TRACE_JSON_DIR` i
 3. Hindi words with matras in the test set.
 4. Port to the app: the TFLite model and Kotlin versions of `segment` and `compare`, behind the
    existing grown-up check in Show Ollie my writing.
+
+## Update 19 Dec (late): page marks
+
+`page_lines.remove_page_marks` (env `MARKS=1`, default; Kotlin `PageMarks`) takes out dotted/dashed
+rules, tick boxes, paper edges and long flat rule pieces before lines are found.
+`page_prep.prepare2` deskews on word-sized ink when it disagrees with all ink by more than 5°.
+
+| Set (offline, phone pipeline) | before | after |
+|---|---|---|
+| Nandini's 13 real sheets (notebook, dotted rules, tick boxes) | 37.6% | 54.8% |
+| Prabhat's 12 real sheets | 68.5% | 70.5% |
+| 48 practice pages, unseen fonts | 88.5% | 89.2% |
+| Zoo photo | 7/10 | 7/10 |
