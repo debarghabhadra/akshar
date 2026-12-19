@@ -74,4 +74,11 @@ for c in consonants:
     for m in MATRAS:
         add("hi", "syllable", c + m)
 
+# 5. Teach Ollie example sentences for the everyday words (TeachWords.EXAMPLES; the longer MORE list stays on the
+#    built-in voice to save credits).
+teach = src("ui/teach/TeachOllieScreen.kt")
+block = teach[teach.index("val EXAMPLES"):teach.index("/** Small, common")]
+for w, sentence in re.findall(r'"((?:[^"\\]|\\.)*)" to "((?:[^"\\]|\\.)*)"', block):
+    add(lang_of(sentence), "sentence", sentence)
+
 for r in rows: print("\t".join(r))
