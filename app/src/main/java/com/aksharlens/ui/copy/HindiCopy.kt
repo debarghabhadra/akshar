@@ -496,6 +496,7 @@ object HindiCopy {
         "Listen to {0}" to "{0} सुनो",
         "Which word rhymes with '{0}'?" to "कौन सा शब्द '{0}' से तुक मिलाता है?",
         "We can read the word \u201C{0}\u201D." to "हम \u201C{0}\u201D पढ़ते हैं।",
+        "Ollie's voice and the letter sounds were made with ElevenLabs (elevenlabs.io) and play offline." to "ऑली की आवाज़ और अक्षरों की ध्वनियाँ ElevenLabs (elevenlabs.io) से बनी हैं और बिना इंटरनेट चलती हैं।",
     )
 
     // Most specific first: the pattern with the most fixed text wins.

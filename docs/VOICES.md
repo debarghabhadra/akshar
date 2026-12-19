@@ -56,11 +56,15 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
 - **What is recorded:** every child guide step (English and Hindi), Quick Check words and options, lesson words
   (starter words, sound words, grade words, rhymes) and about 270 everyday English words (CommonWords).
   538 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
-- **Letters and syllables (19 Dec):** English letter names a–z, Hindi vowels and consonants, and every consonant with
-  ा ि ी ु ू े ै ो ौ ं (barakhadi, 360). Tapping a coloured part plays the recorded parts one after another when every
-  part of that word is recorded; otherwise the whole word's parts use the built-in voice. A lone matra or half letter
-  plays the sound the voice says (ि -> इ, त् -> त). English: recorded as "A. B. C. ..." (a list of breaks dropped
-  W and X). Hindi: letters separated by "। ", cut with the ElevenLabs word timings.
+- **Letters and syllables: the alphabet bundle (20 Dec).** `assets/audio/alphabet/` (1,039 clips, 5.3 MB, -18 LUFS)
+  from `akshar_audio_bundle_v1`: English a–z and Hindi base letters + juktakhor in the Devi voices, matras and 922
+  consonant/cluster + matra combos in "Alice". `manifest.json` is the only lookup (`char_to_asset`, NFC keys; the
+  `assets/` prefix is dropped for AssetManager), read by `AlphabetAudio` and layered over `voice/clips.tsv`, so the
+  bundle wins for any glyph it has. The 3 `needs_regen` clips (र्मि, र्मा, ष्ट्) are left out and use the built-in
+  voice; 10 `watch_listen` clips (ठ and 9 juktakhor) still play. Licence: `EVALUATION_ONLY_FREE_PLAN` (non-commercial,
+  credit "elevenlabs.io", shown on the grown-up Settings page); regenerate on a paid plan before any commercial
+  release. The bundle's `metadata/` and notes are not in the APK. Tapping coloured parts plays the recorded parts one
+  after another when every part has a clip; otherwise the whole word's parts use the built-in voice.
 - **What stays on the built-in voice:** English syllables, joined letters inside book words, Live Lens words from
   the book, Teach Ollie, the grown-up screens and any line with the child's name. A line with no clip simply falls
   through to the Piper voice, so nothing breaks when the copy changes; it just sounds like the built-in voice until
