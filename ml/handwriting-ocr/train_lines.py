@@ -58,8 +58,12 @@ def main():
     ap.add_argument("--resume"); ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--fonts", help="handwriting font folder: adds font_line() lines (dev fonts only)")
     ap.add_argument("--font-lines", type=int, default=8000)
+    ap.add_argument("--no-mirror", action="store_true", help="main reader: no backwards-letter mark (keeps the shipped 44 outputs)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.no_mirror:
+        import line_data
+        line_data.MIRROR_P = 0.0
     pool = LetterPool(a.letters)
     child = [child_line(pool, rng) for _ in range(a.child)]
     child_val = [child_line(pool, rng) for _ in range(400)]
@@ -88,8 +92,13 @@ def main():
             (iam_va if lid in test_ids else iam_tr).append((img, t))
         print("IAM", len(iam_tr), "train", len(iam_va), "held out", flush=True)
     model = tf.keras.models.load_model(a.resume, compile=False) if a.resume else build()
-    if model.output_shape[-1] < len(CHARSET) + 1:  # new symbols (the mirror mark): grow the last layer
-        old = model; model = build()
+    if model.output_shape[-1] < len(CHARSET) + 1 and not a.no_mirror:  # new symbols (the mirror mark): grow the last layer
+        old = model
+        if any(isinstance(l, tf.keras.layers.BatchNormalization) for l in old.layers):
+            model = build()
+        else:  # recovered from the shipped TFLite (finetune_recover.py): batch norm already folded
+            from finetune_recover import build_folded
+            model = build_folded(len(CHARSET) + 1)
         for lo, ln in zip(old.layers[:-1], model.layers[:-1]):
             ln.set_weights(lo.get_weights())
         W, b = old.layers[-1].get_weights()
