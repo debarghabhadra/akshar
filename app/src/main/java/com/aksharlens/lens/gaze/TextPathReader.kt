@@ -142,7 +142,10 @@ class TextPathReader(private val config: Config = Config()) {
         val looks = lookBacks(page, ts, path)
         val pauses = pauses(ts, path)
         val lines = path.filter { it >= 0 }.maxOfOrNull { page.words[it].line + 1 } ?: 1
-        val reliable = tracked >= 0.6f && sx <= config.reliableNoise * page.minGap
+        // The fitted noise alone flatters a noisy run (the path bends to fit it), so the
+        // calibration's own steadiness must also be small next to the word gap.
+        val calNoise = if (cal.noise > 0f) cal.noise else 0f
+        val reliable = tracked >= 0.6f && sx <= config.reliableNoise * page.minGap && calNoise <= config.reliableNoise * page.minGap
         return Result(ts, path.toList(), looks, lines, pauses, sx, if (useY) sy else Float.NaN, tracked, reliable, duration)
     }
 

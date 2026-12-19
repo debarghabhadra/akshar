@@ -198,7 +198,10 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
 
     /** Keeps this run's trace for Developer mode (memory only). */
     fun keepTrace() {
-        GazeTraceStore.last = GazeTrace(cal, runs.toList(), note = (if (dotTest) "dot check" else "reading") + (if (hindi) " hi" else " en"))
+        GazeTraceStore.last = GazeTrace(
+            cal, runs.toList(), note = (if (dotTest) "dot check" else "reading") + (if (hindi) " hi" else " en"),
+            looks = looks.mapValues { (_, reps) -> reps.map { it.toList() } },
+        )
     }
 
     // The page's line ends are known only once it is laid out, after its analyzer was made: pass

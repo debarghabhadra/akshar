@@ -27,6 +27,8 @@ class GazeCalibration(
     val useHead: Boolean = true,
     /** True: the refined full-resolution iris ([GazeSample.hr]) is used; frames without it are skipped. */
     val useRefined: Boolean = false,
+    /** True: the head tilt is added to the vertical gaze ([GazeSample.vc]); false: the eyes alone ([v]). */
+    val vHead: Boolean = useHead,
 ) {
     fun map(h: Float): Float = (h - left) / (right - left)
     fun mapX(s: GazeSample): Float = map(
@@ -37,7 +39,7 @@ class GazeCalibration(
         },
     )
     val hasLines: Boolean get() = !top.isNaN() && !bottom.isNaN()
-    fun mapY(s: GazeSample): Float = if (hasLines) ((if (useHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
+    fun mapY(s: GazeSample): Float = if (hasLines) ((if (vHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
 
     /** The five places Ollie sits during calibration, on the passage card (x, y in 0..1). */
     enum class Target(val x: Float, val y: Float) {
@@ -49,7 +51,8 @@ class GazeCalibration(
 
     companion object {
         const val MIN_SPAN = 0.03f
-        const val MIN_V_SPAN = 0.015f
+        /** Smallest top-to-bottom change of the vertical gaze that still maps the lines (phone traces: about 0.011). */
+        const val MIN_V_SPAN = 0.006f
         const val MIN_SAMPLES = 5
         /** Five looks: the smallest left-to-right span of the eyes that still maps the text. */
         const val MIN_SPAN_FIVE = 0.012f
@@ -116,8 +119,8 @@ class GazeCalibration(
                 useHead -> { s -> s.hc }
                 else -> { s -> s.h }
             }
-            val gy: (GazeSample) -> Float = if (useHead) { s -> s.vc } else { s -> s.v }
-            val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
+            val pts = ArrayList<Triple<Target, Float, Float>>() // target, median x gaze, median v
+            val vcs = HashMap<Int, Float>() // index in pts -> median vc
             var noisy = 0
             var total = 0
             val spreads = ArrayList<Float>()
@@ -131,7 +134,8 @@ class GazeCalibration(
                 val mad = median(hs.map { kotlin.math.abs(it - hm) })
                 if (mad > 0.04f) noisy++
                 spreads += mad
-                pts += Triple(t, hm, median(u.map(gy)))
+                vcs[pts.size] = median(u.map { it.vc })
+                pts += Triple(t, hm, median(u.map { it.v }))
             }
             val xs = pts.filter { it.first.y == 0.5f } // left, centre, right
             if (xs.map { it.first }.distinct().size < 2) return Fit(null, false)
@@ -139,23 +143,38 @@ class GazeCalibration(
             val left = bx
             val right = ax + bx
             if (kotlin.math.abs(right - left) < MIN_SPAN_FIVE) return Fit(null, false)
-            val ys = pts.filter { it.first.x == 0.5f } // top, centre, bottom
+            val yi = pts.indices.filter { pts[it].first.x == 0.5f } // top, centre, bottom
             var top = Float.NaN
             var bottom = Float.NaN
             var r2y = 1f
-            if (ys.any { it.first == Target.TOP } && ys.any { it.first == Target.BOTTOM }) {
-                val (ay, by, r2) = line(ys.map { it.first.y }, ys.map { it.third })
-                if (kotlin.math.abs(ay) >= MIN_V_SPAN) {
+            var vHead = useHead
+            if (yi.any { pts[it].first == Target.TOP } && yi.any { pts[it].first == Target.BOTTOM }) {
+                // Lines from the eyes alone and with the head tilt added; the clearer one is kept.
+                // (On the phone traces the head-tilt estimate wiped out the line signal.)
+                val ty = yi.map { pts[it].first.y }
+                val eyesOnly = line(ty, yi.map { pts[it].third })
+                val withHead = line(ty, yi.map { vcs.getValue(it) })
+                val headOk = kotlin.math.abs(withHead.first) >= MIN_V_SPAN
+                val eyesOk = kotlin.math.abs(eyesOnly.first) >= MIN_V_SPAN
+                // The head tilt stays in unless the eyes alone are clearly the cleaner line.
+                val pick = when {
+                    headOk && (!eyesOk || withHead.third + 0.1f >= eyesOnly.third) -> true to withHead
+                    eyesOk -> false to eyesOnly
+                    else -> null
+                }
+                if (pick != null) {
+                    val (ay, by, r2) = pick.second
                     top = by
                     bottom = ay + by
                     r2y = r2
+                    vHead = pick.first
                 }
             }
             val steady = if (total == 0) 0f else 1f - noisy.toFloat() / total
             val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
             // MAD to a standard deviation (x1.48), in text widths.
             val noise = if (spreads.isEmpty()) 0f else (median(spreads) * 1.48f / kotlin.math.abs(right - left)).coerceIn(0f, 1f)
-            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead, refined)
+            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead, refined, vHead)
             return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
         }
 
