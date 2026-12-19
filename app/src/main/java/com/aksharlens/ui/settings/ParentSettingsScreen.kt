@@ -175,6 +175,14 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                         }
                     }
             )
+            // Free-plan voice audio must credit ElevenLabs where the app is shared (docs/VOICES.md).
+            Text(
+                "Ollie's voice and the letter sounds were made with ElevenLabs (elevenlabs.io) and play offline.",
+                style = AksharType.LabelSm,
+                color = AksharColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

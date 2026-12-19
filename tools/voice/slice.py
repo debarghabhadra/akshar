@@ -2,7 +2,7 @@
 """Cuts the ElevenLabs batch recordings into one clip per line and writes the app's manifest.
 
 Inputs (in WORK, default /tmp/el): batches.json (from the generation step), b<N>.mp3, and per batch
-either t/b<N>.txt (word start/end times from ElevenLabs, "s0 e0 s1 e1 ...") or an entry in
+either t/b<N>.txt (word start/end times from ElevenLabs, "s0 e0 s1 e1 ...") or b<N>.json (the `words` array as returned) or an entry in
 t/breaks.json (where each <break> starts, for the guide batches).
 Output: app/src/main/assets/voice/<lang>/<id>.mp3 and app/src/main/assets/voice/clips.tsv.
 Usage: python3 tools/voice/slice.py [WORK]
@@ -35,10 +35,17 @@ def cut(src, start, end, dst, trim_silence):
                     "-map_metadata", "-1", str(dst)], check=True)
 
 batches = json.load(open(WORK / "batches.json", encoding="utf-8"))
+# Only lines the app still speaks (tools/voice/lines.tsv); a line re-recorded after a copy change lives in a later
+# batch, and its old take is skipped here.
+LINES = pathlib.Path(__file__).resolve().parent / "lines.tsv"
+wanted = {tuple(l.split("\t")[0:3:2]) for l in LINES.read_text(encoding="utf-8").splitlines() if l.strip()}
 breaks = json.load(open(WORK / "t/breaks.json"))
 rows = []
 for n, b in enumerate(batches):
     src, items, lang = WORK / f"b{n}.mp3", b["items"], b["lang"]
+    if not src.exists():
+        print(f"b{n}.mp3 not recorded yet, skipped", file=sys.stderr)
+        continue
     total = duration(src)
     if f"b{n}" in breaks:  # guide lines: one <break> between lines
         marks = breaks[f"b{n}"]
@@ -47,7 +54,12 @@ for n, b in enumerate(batches):
         spans = [(max(0.0, bounds[i] - 0.02), bounds[i + 1] - 0.02) for i in range(len(items))]
         trim = True
     else:  # word lists: ElevenLabs word timings
-        t = [float(x) for x in open(WORK / f"t/b{n}.txt").read().split()]
+        tf, jf = WORK / f"t/b{n}.txt", WORK / f"b{n}.json"
+        if tf.exists():
+            t = [float(x) for x in open(tf).read().split()]
+        else:  # the `words` array exactly as ElevenLabs returned it
+            words = [w for w in json.load(open(jf, encoding="utf-8")) if w.get("type", "word") == "word" and not w["text"].startswith(("<", "time=", "/>"))]
+            t = [x for w in words for x in (float(w["start"]), float(w["end"]))]
         assert len(t) == 2 * len(items), (n, len(t), len(items))
         s, e = t[0::2], t[1::2]
         spans = []
@@ -57,9 +69,18 @@ for n, b in enumerate(batches):
             spans.append((max(lo, s[i] - LEAD), min(hi, e[i] + TAIL)))
         trim = False
     for text, (a, z) in zip(items, spans):
+        if text in b.get("skip", ()):  # a take that came out wrong (dropped or unclear); re-recorded later
+            continue
+        if (lang, text) not in wanted or any(r[1] == text and r[0] == lang for r in rows):
+            continue
         cid = clip_id(lang, text)
         cut(src, a, z, OUT / lang / f"{cid}.mp3", trim)
         rows.append((lang, text, f"voice/{lang}/{cid}.mp3"))
+
+keep = {OUT.parent / r[2] for r in rows}
+for old in OUT.glob("*/*.mp3"):
+    if old not in keep:
+        old.unlink()
 
 with open(OUT / "clips.tsv", "w", encoding="utf-8") as f:
     f.write("# lang\ttext\tasset  (made by tools/voice/slice.py; voices: Devi tutor EN, Devi encouraging HI, ElevenLabs)\n")

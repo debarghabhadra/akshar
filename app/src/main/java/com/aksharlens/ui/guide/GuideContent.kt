@@ -17,20 +17,20 @@ enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = f
         listOf(
             GuideStep(Say("Put your book under the phone. Let's read it together!", "किताब फ़ोन के नीचे रखो। चलो, साथ में पढ़ें!")),
             GuideStep(Say("Point just under a word with one finger.", "एक उंगली से शब्द के ठीक नीचे इशारा करो।")),
-            GuideStep(Say("Keep your finger still for a moment. I'll show the word in colours and say it.", "उंगली थोड़ी देर रुकी रहे। मैं शब्द रंगों में दिखाऊँगा और बोलूँगा।")),
+            GuideStep(Say("Keep your finger still for a moment. I'll show the word in colours and say it.", "उंगली थोड़ी देर रुकी रहे। मैं शब्द रंगों में दिखाऊँगी और बोलूँगी।")),
             GuideStep(Say("Tap a coloured part to hear it on its own.", "रंगीन हिस्सा छुओ, वह अलग से सुनाई देगा।")),
         ),
     ),
     QUICK_CHECK(
         listOf(
-            GuideStep(Say("This is a listening game. I'll say a sound, and you tap the one you hear.", "यह सुनने वाला खेल है। मैं आवाज़ बोलूँगा, तुम सुनकर छूना।")),
+            GuideStep(Say("This is a listening game. I'll say a sound, and you tap the one you hear.", "यह सुनने वाला खेल है। मैं आवाज़ बोलूँगी, तुम सुनकर छूना।")),
             GuideStep(Say("Take your time. You can hear it again any time.", "आराम से करो। दोबारा भी सुन सकते हो।")),
             GuideStep(Say("Tap here when you're ready.", "तैयार हो तो यहाँ छुओ।"), target = "Let's play"),
         ),
     ),
     TODAY(
         listOf(
-            GuideStep(Say("Every day I pick a few short games, just for you.", "हर दिन मैं तुम्हारे लिए कुछ छोटे खेल चुनता हूँ।")),
+            GuideStep(Say("Every day I pick a few short games, just for you.", "हर दिन मैं तुम्हारे लिए कुछ छोटे खेल चुनती हूँ।")),
             GuideStep(Say("Tap here to begin. You can stop whenever you like.", "शुरू करने के लिए यहाँ छुओ। जब चाहो रुक सकते हो।"), target = "Let's start"),
         ),
     ),
@@ -50,7 +50,7 @@ enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = f
     ),
     WRITE_HEAR(
         listOf(
-            GuideStep(Say("I'll say a word. You write it with your finger.", "मैं एक शब्द बोलूँगा। तुम उसे उंगली से लिखना।")),
+            GuideStep(Say("I'll say a word. You write it with your finger.", "मैं एक शब्द बोलूँगी। तुम उसे उंगली से लिखना।")),
             GuideStep(Say("Tap here to hear the first word.", "पहला शब्द सुनने के लिए यहाँ छुओ।"), target = "Let's start"),
         ),
     ),
