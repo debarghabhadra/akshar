@@ -25,11 +25,21 @@ class GazeCalibration(
      * small face can cancel the eyes' own movement).
      */
     val useHead: Boolean = true,
+    /** True: the refined full-resolution iris ([GazeSample.hr]) is used; frames without it are skipped. */
+    val useRefined: Boolean = false,
+    /** True: the head tilt is added to the vertical gaze ([GazeSample.vc]); false: the eyes alone ([v]). */
+    val vHead: Boolean = useHead,
 ) {
     fun map(h: Float): Float = (h - left) / (right - left)
-    fun mapX(s: GazeSample): Float = map(if (useHead) s.hc else s.h)
+    fun mapX(s: GazeSample): Float = map(
+        when {
+            useRefined -> if (useHead) s.hrc else s.hr
+            useHead -> s.hc
+            else -> s.h
+        },
+    )
     val hasLines: Boolean get() = !top.isNaN() && !bottom.isNaN()
-    fun mapY(s: GazeSample): Float = if (hasLines) ((if (useHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
+    fun mapY(s: GazeSample): Float = if (hasLines) ((if (vHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
 
     /** The five places Ollie sits during calibration, on the passage card (x, y in 0..1). */
     enum class Target(val x: Float, val y: Float) {
@@ -41,7 +51,8 @@ class GazeCalibration(
 
     companion object {
         const val MIN_SPAN = 0.03f
-        const val MIN_V_SPAN = 0.015f
+        /** Smallest top-to-bottom change of the vertical gaze that still maps the lines (phone traces: about 0.011). */
+        const val MIN_V_SPAN = 0.006f
         const val MIN_SAMPLES = 5
         /** Five looks: the smallest left-to-right span of the eyes that still maps the text. */
         const val MIN_SPAN_FIVE = 0.012f
@@ -71,12 +82,24 @@ class GazeCalibration(
             val head = fit(looks, useHead = true)
             val eyes = fit(looks, useHead = false)
             val h = head.cal
-            val e = eyes.cal ?: return head
-            return when {
+            val e = eyes.cal
+            val plain = when {
+                e == null -> head
                 h == null -> eyes
                 eyes.good && !head.good -> eyes
                 eyes.good == head.good && e.quality > h.quality + 0.15f -> eyes
                 else -> head
+            }
+            // The refined iris, when the camera gave it on most looks: kept if its looks are steadier.
+            val refined = listOf(fit(looks, useHead = true, refined = true), fit(looks, useHead = false, refined = true))
+                .filter { it.cal != null && it.good }
+                .minByOrNull { it.cal!!.noise }
+            val p = plain.cal
+            return when {
+                refined == null -> plain
+                p == null || !plain.good -> refined
+                refined.cal!!.noise < p.noise * 0.85f -> refined
+                else -> plain
             }
         }
 
@@ -89,15 +112,20 @@ class GazeCalibration(
                 else "${t.name.lowercase()} ${u.size}/${all.size} h=%.3f hc=%.3f v=%.3f".format(median(u.map { it.h }), median(u.map { it.hc }), median(u.map { it.v }))
             }
 
-        private fun fit(looks: Map<Target, List<List<GazeSample>>>, useHead: Boolean): Fit {
-            val gx: (GazeSample) -> Float = if (useHead) { s -> s.hc } else { s -> s.h }
-            val gy: (GazeSample) -> Float = if (useHead) { s -> s.vc } else { s -> s.v }
-            val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
+        private fun fit(looks: Map<Target, List<List<GazeSample>>>, useHead: Boolean, refined: Boolean = false): Fit {
+            val gx: (GazeSample) -> Float = when {
+                refined && useHead -> { s -> s.hrc }
+                refined -> { s -> s.hr }
+                useHead -> { s -> s.hc }
+                else -> { s -> s.h }
+            }
+            val pts = ArrayList<Triple<Target, Float, Float>>() // target, median x gaze, median v
+            val vcs = HashMap<Int, Float>() // index in pts -> median vc
             var noisy = 0
             var total = 0
             val spreads = ArrayList<Float>()
             for ((t, reps) in looks) for (rep in reps) {
-                val u = rep.filter { it.usable }
+                val u = rep.filter { it.usable && (!refined || !it.hr.isNaN()) }
                 if (u.size < MIN_LOOK_SAMPLES) continue
                 total++
                 val hs = u.map(gx)
@@ -106,7 +134,8 @@ class GazeCalibration(
                 val mad = median(hs.map { kotlin.math.abs(it - hm) })
                 if (mad > 0.04f) noisy++
                 spreads += mad
-                pts += Triple(t, hm, median(u.map(gy)))
+                vcs[pts.size] = median(u.map { it.vc })
+                pts += Triple(t, hm, median(u.map { it.v }))
             }
             val xs = pts.filter { it.first.y == 0.5f } // left, centre, right
             if (xs.map { it.first }.distinct().size < 2) return Fit(null, false)
@@ -114,23 +143,52 @@ class GazeCalibration(
             val left = bx
             val right = ax + bx
             if (kotlin.math.abs(right - left) < MIN_SPAN_FIVE) return Fit(null, false)
-            val ys = pts.filter { it.first.x == 0.5f } // top, centre, bottom
+            val yi = pts.indices.filter { pts[it].first.x == 0.5f } // top, centre, bottom
             var top = Float.NaN
             var bottom = Float.NaN
             var r2y = 1f
-            if (ys.any { it.first == Target.TOP } && ys.any { it.first == Target.BOTTOM }) {
-                val (ay, by, r2) = line(ys.map { it.first.y }, ys.map { it.third })
-                if (kotlin.math.abs(ay) >= MIN_V_SPAN) {
+            var vHead = useHead
+            if (yi.any { pts[it].first == Target.TOP } && yi.any { pts[it].first == Target.BOTTOM }) {
+                // Lines from the eyes alone and with the head tilt added; the clearer one is kept.
+                // (On the phone traces the head-tilt estimate wiped out the line signal.)
+                val ty = yi.map { pts[it].first.y }
+                val eyesOnly = line(ty, yi.map { pts[it].third })
+                val withHead = line(ty, yi.map { vcs.getValue(it) })
+                val headOk = kotlin.math.abs(withHead.first) >= MIN_V_SPAN
+                val eyesOk = kotlin.math.abs(eyesOnly.first) >= MIN_V_SPAN
+                // How far top-to-bottom stands out from the wander between looks that sit on the
+                // same height (left, centre, right). On a phone trace the head-tilt version
+                // wandered as much as its whole span while the eyes alone stayed put.
+                val mid = pts.indices.filter { pts[it].first.y == 0.5f }
+                fun clarity(span: Float, value: (Int) -> Float): Float {
+                    if (mid.size < 2) return Float.POSITIVE_INFINITY
+                    val vs = mid.map(value)
+                    val m = vs.average().toFloat()
+                    val sd = kotlin.math.sqrt(vs.map { (it - m) * (it - m) }.average().toFloat())
+                    return kotlin.math.abs(span) / maxOf(sd, 1e-4f)
+                }
+                val headClear = clarity(withHead.first) { vcs.getValue(it) }
+                val eyesClear = clarity(eyesOnly.first) { pts[it].third }
+                // The head tilt stays in unless the eyes alone are clearly the cleaner line.
+                val pick = when {
+                    headOk && eyesOk && eyesClear > 2f * headClear -> false to eyesOnly
+                    headOk && (!eyesOk || withHead.third + 0.1f >= eyesOnly.third) -> true to withHead
+                    eyesOk -> false to eyesOnly
+                    else -> null
+                }
+                if (pick != null) {
+                    val (ay, by, r2) = pick.second
                     top = by
                     bottom = ay + by
                     r2y = r2
+                    vHead = pick.first
                 }
             }
             val steady = if (total == 0) 0f else 1f - noisy.toFloat() / total
             val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
             // MAD to a standard deviation (x1.48), in text widths.
             val noise = if (spreads.isEmpty()) 0f else (median(spreads) * 1.48f / kotlin.math.abs(right - left)).coerceIn(0f, 1f)
-            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead)
+            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead, refined, vHead)
             return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
         }
 
@@ -169,6 +227,12 @@ data class ReadingRhythm(
     val pauseWords: List<String> = emptyList(),
     /** Words the eyes went back to, only when the gaze estimate was confident. */
     val reReadWords: List<String> = emptyList(),
+    /** Times the eyes left the page for a while (line-level reading only). */
+    val lookAways: Int = 0,
+    /** Words on the pages read (line-level reading only). */
+    val wordsRead: Int = 0,
+    /** From the text matcher: only reading time, words and looking away are reported, no look-backs. */
+    val lineLevel: Boolean = false,
 ) {
     val enoughData: Boolean get() = trackedFraction >= 0.6f
 
@@ -177,11 +241,22 @@ data class ReadingRhythm(
      * paragraph, since a rest between paragraphs is normal; one paragraph is the same as before.
      */
     fun smooth(expectedLines: Int, paragraphs: Int = 1): Boolean =
-        reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
+        if (lineLevel) lookAways <= paragraphs.coerceAtLeast(1)
+        else reReads <= expectedLines && longPauses <= paragraphs.coerceAtLeast(1)
+
+    /** Words a minute over the whole reading, or null when too short to say. */
+    val wordsPerMinute: Int? get() = if (wordsRead > 0 && durationMs >= 5_000) Math.round(wordsRead * 60_000f / durationMs) else null
 
     /** Plain words for the parent summary (no scores, no labels). */
     fun summary(expectedLines: Int, paragraphs: Int = 1): String = when {
         !enoughData -> "Ollie couldn't see the eyes clearly enough this time. Try again in brighter light, with the phone at arm's length."
+        lineLevel -> "Read $wordsRead words in about ${(durationMs + 500) / 1000} seconds" +
+            (wordsPerMinute?.let { " (about $it words a minute)" } ?: "") + ". " +
+            when (lookAways) {
+                0 -> "The eyes stayed on the page the whole time."
+                1 -> "The eyes left the page once."
+                else -> "The eyes left the page $lookAways times."
+            }
         smooth(expectedLines, paragraphs) -> "Reading rhythm: smooth. The eyes moved steadily along each line."
         else -> "Some re-reading noticed: the eyes went back over words $reReads times" +
             (if (longPauses > 0) " and paused $longPauses times" else "") + ". This is common while reading is still growing."
@@ -202,13 +277,16 @@ data class ReadingRhythm(
                 trackedFraction = tracked,
                 pauseWords = parts.flatMap { it.pauseWords },
                 reReadWords = parts.flatMap { it.reReadWords },
+                lookAways = parts.sumOf { it.lookAways },
+                wordsRead = parts.sumOf { it.wordsRead },
+                lineLevel = parts.all { it.lineLevel },
             )
         }
     }
 
     /** Where it happened, in words, when Ollie was sure enough; null otherwise. */
     fun whereNote(): String? {
-        if (!enoughData) return null
+        if (!enoughData || lineLevel) return null
         val parts = buildList {
             if (pauseWords.isNotEmpty()) add("paused near " + pauseWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
             if (reReadWords.isNotEmpty()) add("looked back at " + reReadWords.distinct().joinToString(", ") { "\u201C$it\u201D" })
@@ -356,6 +434,7 @@ class GazeSweepAnalyzer(
         valid++
         if (s.tMs < blinkUntil) return
         val mx = cal.mapX(s)
+        if (mx.isNaN()) return
         window.addLast(mx)
         if (window.size > config.smoothWindow) window.removeFirst()
         fast.addLast(mx)

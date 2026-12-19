@@ -51,6 +51,11 @@ import com.aksharlens.lens.gaze.GazeSample
 import com.aksharlens.lens.gaze.GazeStatus
 import com.aksharlens.lens.gaze.GazeSweepAnalyzer
 import com.aksharlens.lens.gaze.ReadingRhythm
+import com.aksharlens.lens.gaze.ReadingPage
+import com.aksharlens.lens.gaze.DotScript
+import com.aksharlens.lens.gaze.GazeTrace
+import com.aksharlens.lens.gaze.ReadingScore
+import com.aksharlens.lens.gaze.TextPathReader
 import com.aksharlens.lens.ui.CameraPermissionGate
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.PinnedActionsColumn
@@ -87,18 +92,18 @@ private val LOOKS = GazeCalibration.Target.entries.let { it + it }
  * grown-ups, behind the parent gate. No timer is ever shown. Frames are never saved.
  */
 @Composable
-fun SilentReadingScreen(onBack: () -> Unit) {
+fun SilentReadingScreen(onBack: () -> Unit, dotTest: Boolean = false) {
     CameraPermissionGate(
         onExit = onBack,
         onUseDemo = null,
         title = "Silent Reading Check",
         explainer = "I'd like to use the front camera to follow your eyes while you read.",
         detail = "Everything stays on this phone. The camera picture is never saved.",
-    ) { SilentReadingFlow(onBack) }
+    ) { SilentReadingFlow(onBack, dotTest) }
 }
 
 @Composable
-private fun SilentReadingFlow(onBack: () -> Unit) {
+private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     com.aksharlens.ui.practise.CountPracticeTime()
@@ -134,6 +139,14 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
     val pageResults = remember { mutableListOf<ReadingRhythm>() }
     var geom by remember { mutableStateOf<StageGeom?>(null) }
+    // Every sample of the page being read, and each finished page, for the text matcher and the trace.
+    val pageSamples = remember { mutableListOf<GazeSample>() }
+    var pageStart by remember { mutableStateOf(0L) }
+    val runs = remember { mutableListOf<GazeTrace.PageRun>() }
+    var script by remember { mutableStateOf<DotScript?>(null) }
+    var dotWord by remember { mutableIntStateOf(-1) }
+    var dotReport by remember { mutableStateOf<List<String>>(emptyList()) }
+    var traceNote by remember { mutableStateOf<String?>(null) }
     val passages = if (hindi) HINDI_PASSAGES else ENGLISH_PASSAGES
     val passage = passages[passageIdx.coerceIn(0, passages.size - 1)]
     val pages = passage.paragraphs
@@ -145,6 +158,50 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
         val g = geom
         val ends = if (g == null) emptyList() else lines.indices.map { g.lineEnd(p, it) }
         return GazeSweepAnalyzer(c, lineTexts = lines, lineY = lines.indices.map { it / (SILENT_ROWS - 1f) }, lineEnds = ends)
+    }
+
+    /** Where page [p]'s words are, as measured on screen (or spread evenly until it is laid out). */
+    fun pageFor(p: Int): ReadingPage = geom?.page(p, pages[p]) ?: ReadingPage.estimate(pages[p], SILENT_ROWS)
+
+    /** Starts recording page [p] (and, in the dot test, its dot walk). */
+    fun startPage(p: Int) {
+        pageSamples.clear()
+        pageStart = android.os.SystemClock.uptimeMillis()
+        if (dotTest) script = DotScript.make(pageFor(p), seed = pageStart)
+    }
+
+    /**
+     * Finishes the page being read: the text matcher reads its samples, the trace keeps them.
+     * Returns this page's rhythm.
+     */
+    fun finishPage(): ReadingRhythm? {
+        val c = cal ?: return analyzer?.result()
+        val pg = pageFor(page)
+        val samples = pageSamples.toList()
+        runs += GazeTrace.PageRun(pg, script, pageStart, samples)
+        val reader = TextPathReader()
+        val old = analyzer?.result()
+        // Never let the reading check close the app: if the matcher fails, keep the old count.
+        val r = runCatching { reader.read(samples, c, pg) }
+            .onFailure { DevLog.e("ui", "silent reading: text matcher stopped on page ${page + 1}", it) }
+            .getOrNull() ?: return old
+        DevLog.i("ui", "silent reading page ${page + 1}: matched look-backs ${r.lookBacks.size} (${r.lookBacks.joinToString(" ") { lb -> (if (lb.upLine) "up" else "${lb.wordsBack}") }.ifEmpty { "none" }}), lines ${r.linesReached}, noise x ${f3(r.sigmaX)} (word gap ${f2(pg.minGap)}), reliable ${r.reliable}; old count ${old?.reReads}")
+        script?.let { sc ->
+            val res = ReadingScore.score(r, sc, pg, pageStart)
+            // No String.format here: the score line has "%" signs of its own.
+            val line = "Page ${page + 1}: ${res.line()}, noise ${f3(r.sigmaX)}, old detector ${old?.reReads}"
+            DevLog.i("ui", "gaze dot check $line")
+            dotReport = dotReport + line
+        }
+        return reader.rhythm(r, pg)
+    }
+
+    /** Keeps this run's trace for Developer mode (memory only). */
+    fun keepTrace() {
+        GazeTraceStore.last = GazeTrace(
+            cal, runs.toList(), note = (if (dotTest) "dot check" else "reading") + (if (hindi) " hi" else " en"),
+            looks = looks.mapValues { (_, reps) -> reps.map { it.toList() } },
+        )
     }
 
     // The page's line ends are known only once it is laid out, after its analyzer was made: pass
@@ -169,8 +226,9 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     while (reps.size <= rep) reps += mutableListOf<GazeSample>()
                     reps[rep] += s
                 }
-                Phase.READING -> analyzer?.let { a ->
-                    a.add(s)
+                Phase.READING -> {
+                    analyzer?.add(s)
+                    if (s.tMs >= pageStart) pageSamples += s
                 }
                 else -> Unit
             }
@@ -211,9 +269,58 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             pageResults.clear()
             val a = analyzerFor(0, c)
             analyzer = a
+            runs.clear()
+            dotReport = emptyList()
+            startPage(0)
             DevLog.i("ui", "silent reading: ${pages.size} pages, $expectedLines lines, look-back size ${"%.2f".format(a.lookBackDrop)}")
             phase = Phase.READING
         }
+    }
+
+    /** The child (or the dot test) is done with this page: read it, then the next page or the end. */
+    fun nextPage() {
+        val last = page >= pages.size - 1
+        analyzer?.let { a ->
+            DevLog.i("ui", "silent reading page ${page + 1}: old detector look-back size ${"%.2f".format(a.lookBackDrop)}, back jumps ${a.backJumpDepths.joinToString(" ") { "%.2f".format(it) }.ifEmpty { "none" }}, counted ${a.result().reReads}")
+        }
+        finishPage()?.let { pageResults += it }
+        if (!last) {
+            page++
+            analyzer = cal?.let { analyzerFor(page, it) }
+            startPage(page)
+            return
+        }
+        keepTrace()
+        val r = ReadingRhythm.combine(pageResults)
+        rhythm = r
+        DevLog.i("ui", "silent reading: pages=${pageResults.size} lines=${r.linesFollowed} reReads=${r.reReads} pauses=${r.longPauses} tracked=${"%.2f".format(r.trackedFraction)}")
+        if (dotTest) {
+            // Developer test only: nothing is added to the child's progress.
+            phase = Phase.SUMMARY
+            return
+        }
+        val m = com.aksharlens.data.progress.SkillMemory.get(context)
+        com.aksharlens.data.progress.Signals.silentReading(
+            if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
+            // Line level: no look-backs are claimed; leaving the page stands in for long pauses.
+            expectedLines, r.linesFollowed, r.reReads, if (r.lineLevel) r.lookAways else r.longPauses, r.enoughData,
+            paragraphs = pages.size,
+        ).let { m.recordAll(it) }
+        phase = Phase.DONE
+    }
+
+    // Dot test: the dot walks its path; the page ends when the path does.
+    LaunchedEffect(phase, page, script) {
+        val sc = script
+        if (!dotTest || phase != Phase.READING || sc == null) return@LaunchedEffect
+        while (true) {
+            val t = android.os.SystemClock.uptimeMillis() - pageStart
+            dotWord = sc.wordAt(t)
+            if (t > sc.durationMs + 400) break
+            delay(16)
+        }
+        dotWord = -1
+        nextPage()
     }
 
     if (phase == Phase.GATE) {
@@ -247,33 +354,15 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     highlight = -1,
                     ollieAt = if (phase == Phase.LOOK) LOOKS[look.coerceAtMost(LOOKS.size - 1)] else null,
                     onGeometry = { geom = it },
+                    dotWord = if (dotTest && phase == Phase.READING) dotWord else -1,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
                 // The same height in both phases, so the card is the same size when reading starts.
                 Box(Modifier.fillMaxWidth().height(64.dp).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
                     if (phase == Phase.READING) {
                         val last = page >= pages.size - 1
-                        AksharButton(if (last) "I've finished" else "Next page", {
-                            analyzer?.let { a ->
-                                DevLog.i("ui", "silent reading page ${page + 1}: look-back size ${"%.2f".format(a.lookBackDrop)}, back jumps ${a.backJumpDepths.joinToString(" ") { "%.2f".format(it) }.ifEmpty { "none" }}, counted ${a.result().reReads} (${a.lookBacksUp} up a line)")
-                            }
-                            analyzer?.result()?.let { pageResults += it }
-                            if (!last) {
-                                page++
-                                analyzer = cal?.let { analyzerFor(page, it) }
-                            } else {
-                                val r = ReadingRhythm.combine(pageResults)
-                                rhythm = r
-                                DevLog.i("ui", "silent reading: pages=${pageResults.size} lines=${r.linesFollowed} reReads=${r.reReads} pauses=${r.longPauses} tracked=${"%.2f".format(r.trackedFraction)}")
-                                val m = com.aksharlens.data.progress.SkillMemory.get(context)
-                                com.aksharlens.data.progress.Signals.silentReading(
-                                    if (hindi) com.aksharlens.core.contracts.Lang.HINDI else com.aksharlens.core.contracts.Lang.ENGLISH,
-                                    expectedLines, r.linesFollowed, r.reReads, r.longPauses, r.enoughData,
-                                    paragraphs = pages.size,
-                                ).let { m.recordAll(it) }
-                                phase = Phase.DONE
-                            }
-                        }, Modifier.fillMaxWidth(), if (last) ButtonStyle.Teal else ButtonStyle.Amber,
+                        // The dot test moves on by itself when the dot reaches the end of the page.
+                        if (!dotTest) AksharButton(if (last) "I've finished" else "Next page", { nextPage() }, Modifier.fillMaxWidth(), if (last) ButtonStyle.Teal else ButtonStyle.Amber,
                             if (last) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.ArrowForward)
                     }
                 }
@@ -296,7 +385,11 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                         AksharButton("Read again", { passageIdx = pickPassage(hindi); phase = Phase.INTRO }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                         AksharButton("For grown-ups", { phase = Phase.GATE }, Modifier.fillMaxWidth(), ButtonStyle.OutlinedAmber, icon = Icons.Filled.Lock)
                     }
-                    Phase.SUMMARY -> AksharButton("Done", { phase = Phase.DONE }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                    Phase.SUMMARY -> if (dotTest) {
+                        AksharButton(traceNote ?: "Save trace to Downloads", { traceNote = GazeTraceStore.saveToDownloads(context) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("Copy trace", { GazeTraceStore.copy(context); traceNote = "Copied" }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                        AksharButton("Done", onBack, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                    } else AksharButton("Done", { phase = Phase.DONE }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
                     else -> Unit
                 }
             },
@@ -310,7 +403,11 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
             }
             when (phase) {
                 Phase.INTRO -> {
-                    OllieSays("Read these lines with your eyes, quietly. No need to speak!", mood = OllieMood.Reading)
+                    OllieSays(
+                        if (dotTest) "Gaze check: first look at Ollie, then follow the dot with your eyes, word by word."
+                        else "Read these lines with your eyes, quietly. No need to speak!",
+                        mood = OllieMood.Reading,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChoiceChip("हिंदी", hindi, { if (!hindi) { hindi = true; passageIdx = pickPassage(true) } })
                         ChoiceChip("English", !hindi, { if (hindi) { hindi = false; passageIdx = pickPassage(false) } })
@@ -321,7 +418,7 @@ private fun SilentReadingFlow(onBack: () -> Unit) {
                     )
                 }
                 Phase.DONE -> OllieSays("Lovely quiet reading!", mood = OllieMood.Proud)
-                Phase.SUMMARY -> ParentSummary(rhythm, expectedLines, pages.size)
+                Phase.SUMMARY -> if (dotTest) DotTestSummary(dotReport) else ParentSummary(rhythm, expectedLines, pages.size)
                 else -> Unit
             }
         }
@@ -334,7 +431,27 @@ private class StageGeom(
     val textRight: Float,
     private val page: Int,
     private val widths: Map<Int, Float>,
+    /** Centre of each word of each row, in pixels from the text's left edge. */
+    private val centres: Map<Int, List<Float>> = emptyMap(),
 ) {
+    /**
+     * Page [p] as the eye tracker sees it: each word's centre across the calibrated width and
+     * its row (row 0 = Ollie's top spot, row SILENT_ROWS-1 = his bottom spot). Null until laid out.
+     */
+    fun page(p: Int, lines: List<String>): ReadingPage? {
+        if (p != page || lines.indices.any { it !in centres }) return null
+        val w = textRight - textLeft
+        if (w <= 1f) return null
+        val words = ArrayList<ReadingPage.Word>()
+        lines.forEachIndexed { row, line ->
+            val texts = line.split(' ').filter { it.isNotBlank() }
+            val xs = centres.getValue(row)
+            if (xs.size != texts.size) return null
+            texts.forEachIndexed { k, t -> words += ReadingPage.Word(t, row, xs[k] / w, row / (SILENT_ROWS - 1f)) }
+        }
+        return ReadingPage(words)
+    }
+
     /** Where line [i] of [p]'s text ends, across the calibrated width (0..1); 1 if not measured yet. */
     /** Whether every line of page [p] ([n] lines) has been measured. */
     fun measured(p: Int, n: Int): Boolean = p == page && (0 until n).all { it in widths }
@@ -356,6 +473,7 @@ private fun ReadingStage(
     highlight: Int,
     ollieAt: GazeCalibration.Target?,
     onGeometry: (StageGeom) -> Unit,
+    dotWord: Int = -1,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -374,11 +492,12 @@ private fun ReadingStage(
                 styleOf(size)
             }
             val widths = remember(lines) { HashMap<Int, Float>() }
+            val centres = remember(lines) { HashMap<Int, List<Float>>() }
             var origin by remember { mutableStateOf<Offset?>(null) }
             fun report() {
                 val o = origin ?: return
                 val left = o.x + with(density) { padH.toPx() }
-                onGeometry(StageGeom(left, left + wPx, pageIndex, HashMap(widths)))
+                onGeometry(StageGeom(left, left + wPx, pageIndex, HashMap(widths), HashMap(centres)))
             }
             Column(Modifier.fillMaxSize().onGloballyPositioned { c -> origin = c.positionInRoot(); report() }) {
                 for (i in 0 until SILENT_ROWS) {
@@ -392,7 +511,19 @@ private fun ReadingStage(
                                 maxLines = 1,
                                 softWrap = false,
                                 // Where the text ends, not the row's width (the Text fills the row).
-                                onTextLayout = { widths[i] = it.getLineRight(0); report() },
+                                onTextLayout = { lay ->
+                                    widths[i] = lay.getLineRight(0)
+                                    // Each word's centre, so the eye tracker knows where every word is.
+                                    runCatching {
+                                        var at = 0
+                                        centres[i] = l.split(' ').filter { it.isNotBlank() }.map { w ->
+                                            val a = l.indexOf(w, at).also { at = it + w.length }
+                                            val end = (a + w.length - 1).coerceAtMost(lay.layoutInput.text.length - 1)
+                                            (lay.getHorizontalPosition(a, true) + lay.getHorizontalPosition(end + 1, true)) / 2f
+                                        }
+                                    }.onFailure { DevLog.w("ui", "silent reading: word positions not measured (${it.message})") }
+                                    report()
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(if (i == highlight) AksharColors.PrimarySoft else Color.Transparent, RoundedCornerShape(16.dp))
@@ -409,6 +540,23 @@ private fun ReadingStage(
                 val x = padH + (maxWidth - padH * 2) * ollieAt.x - half
                 val y = rowH / 2 + (rowH * (SILENT_ROWS - 1)) * ollieAt.y - half
                 Box(Modifier.offset(x = x, y = y)) { Ollie(48.dp, mood = OllieMood.Reading) }
+            }
+            // Developer dot test: a small dot on the word the eyes should be on.
+            if (dotWord >= 0) {
+                var k = dotWord
+                var row = -1
+                for ((r, l) in lines.withIndex()) {
+                    val n = l.split(' ').count { it.isNotBlank() }
+                    if (k < n) { row = r; break }
+                    k -= n
+                }
+                val cx = centres[row]?.getOrNull(k)
+                if (row >= 0 && cx != null) {
+                    val d = 18.dp
+                    val x = padH + with(density) { cx.toDp() } - d / 2
+                    val y = rowH * row + rowH * 0.5f - d / 2
+                    Box(Modifier.offset(x = x, y = y).size(d).background(AksharColors.SoftCoral.copy(alpha = 0.85f), CircleShape))
+                }
             }
         }
     }
@@ -445,19 +593,37 @@ private fun ParentSummary(rhythm: ReadingRhythm?, expectedLines: Int, paragraphs
                 Text("No reading was recorded this time.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
             } else {
                 Text(rhythm.summary(expectedLines, paragraphs), style = AksharType.BodyMd, color = AksharColors.TextPrimary)
-                if (rhythm.enoughData) {
+                if (rhythm.enoughData && !rhythm.lineLevel) {
                     Text(
                         "Lines followed: ${rhythm.linesFollowed.coerceAtMost(expectedLines)} of $expectedLines · Looked back: ${rhythm.reReads} · Long pauses: ${rhythm.longPauses}",
                         style = AksharType.LabelMd, color = AksharColors.TextSecondary,
                     )
                 }
                 rhythm.whereNote()?.let { Text(it, style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
-                Text("Reading time: about ${(rhythm.durationMs + 500) / 1000} seconds", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+                if (!rhythm.lineLevel) Text("Reading time: about ${(rhythm.durationMs + 500) / 1000} seconds", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
             }
             Text(
-                "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved.",
+                if (rhythm?.lineLevel == true) "This is not a diagnosis. Ollie notices reading time and when the eyes leave the page. A phone camera can't tell which word the eyes are on, so looking back at words is not counted. The camera picture is never saved."
+                else "This is not a diagnosis. Ollie notices pauses and looking back, about a word at a time at best; it does not track each letter. The camera picture is never saved.",
                 style = AksharType.LabelMd, color = AksharColors.TextSecondary,
             )
         }
     }
 }
+
+/** Developer dot test: each page's score against the dot's known path. */
+@Composable
+private fun DotTestSummary(lines: List<String>) {
+    AksharCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Gaze check results", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+            if (lines.isEmpty()) Text("No pages were recorded.", style = AksharType.BodyMd, color = AksharColors.TextPrimary)
+            lines.forEach { Text(it, style = AksharType.LabelMd, color = AksharColors.TextSecondary) }
+            Text("Save or copy the trace and send it to the team: it holds numbers only, no pictures.", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+        }
+    }
+}
+
+/** Numbers for the developer log, formatted alone so the text around them can hold any character. */
+private fun f2(v: Float) = String.format(java.util.Locale.US, "%.2f", v)
+private fun f3(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
