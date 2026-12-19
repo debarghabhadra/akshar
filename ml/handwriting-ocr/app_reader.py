@@ -11,6 +11,7 @@ from page_lines import find_lines
 from page_ctc import CtcPageReader
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+STEEP = 20.0  # degrees; PagePrep.MAX_ANGLE
 DIGIT_AS_LETTER = {"0": "o", "1": "l", "5": "s"}
 
 
@@ -39,19 +40,28 @@ class AppReader:
         return out
 
     def read(self, grey, clean=True):
-        words = self.read_page_raw(grey); how = "as taken"
-        self.cands = {"as taken": words}
-        if clean:
-            best = page_prep.score([w for _, w in words])
-            for k, prep in enumerate(self.preps):
+        self.cands = {}
+        best, words, how = None, [], "as taken"
+        steep = 0.0
+        if clean and os.environ.get("WIDE", "1") == "1":
+            steep, turned = page_prep.turned_pages(grey)
+        if clean and abs(steep) > STEEP:
+            # lines at more than STEEP degrees: the photo as taken and the small-turn clean-ups
+            # can't read it, so only the turned pages are read (and the page reads faster)
+            cands = turned
+        else:
+            cands = [("as taken", grey)] + ([(f"cleaned{k + 1}", None) for k in range(len(self.preps))] if clean else [])
+        for k, (name, page) in enumerate(cands):
+            if page is None:
                 try:
-                    cleaned = self.read_page_raw(prep(grey))
-                except Exception as e:  # the app logs and carries on with the photo as taken
+                    page = self.preps[int(name[-1]) - 1](grey)
+                except Exception as e:  # the app logs and carries on
                     print("page clean-up stopped:", e); continue
-                self.cands["cleaned%d" % (k + 1)] = cleaned
-                sc = page_prep.score([w for _, w in cleaned])
-                if sc > best:
-                    words, how, best = cleaned, "cleaned%d" % (k + 1), sc
+            ws = self.read_page_raw(page)
+            self.cands[name] = ws
+            sc = page_prep.score([w for _, w in ws])
+            if best is None or sc > best:
+                words, how, best = ws, name, sc
         out = []
         for n, w in words:
             letters = fix_digits(w["letters"])
