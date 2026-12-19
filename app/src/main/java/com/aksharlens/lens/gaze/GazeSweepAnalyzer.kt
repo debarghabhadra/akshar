@@ -25,9 +25,17 @@ class GazeCalibration(
      * small face can cancel the eyes' own movement).
      */
     val useHead: Boolean = true,
+    /** True: the refined full-resolution iris ([GazeSample.hr]) is used; frames without it are skipped. */
+    val useRefined: Boolean = false,
 ) {
     fun map(h: Float): Float = (h - left) / (right - left)
-    fun mapX(s: GazeSample): Float = map(if (useHead) s.hc else s.h)
+    fun mapX(s: GazeSample): Float = map(
+        when {
+            useRefined -> if (useHead) s.hrc else s.hr
+            useHead -> s.hc
+            else -> s.h
+        },
+    )
     val hasLines: Boolean get() = !top.isNaN() && !bottom.isNaN()
     fun mapY(s: GazeSample): Float = if (hasLines) ((if (useHead) s.vc else s.v) - top) / (bottom - top) else Float.NaN
 
@@ -71,12 +79,24 @@ class GazeCalibration(
             val head = fit(looks, useHead = true)
             val eyes = fit(looks, useHead = false)
             val h = head.cal
-            val e = eyes.cal ?: return head
-            return when {
+            val e = eyes.cal
+            val plain = when {
+                e == null -> head
                 h == null -> eyes
                 eyes.good && !head.good -> eyes
                 eyes.good == head.good && e.quality > h.quality + 0.15f -> eyes
                 else -> head
+            }
+            // The refined iris, when the camera gave it on most looks: kept if its looks are steadier.
+            val refined = listOf(fit(looks, useHead = true, refined = true), fit(looks, useHead = false, refined = true))
+                .filter { it.cal != null && it.good }
+                .minByOrNull { it.cal!!.noise }
+            val p = plain.cal
+            return when {
+                refined == null -> plain
+                p == null || !plain.good -> refined
+                refined.cal!!.noise < p.noise * 0.85f -> refined
+                else -> plain
             }
         }
 
@@ -89,15 +109,20 @@ class GazeCalibration(
                 else "${t.name.lowercase()} ${u.size}/${all.size} h=%.3f hc=%.3f v=%.3f".format(median(u.map { it.h }), median(u.map { it.hc }), median(u.map { it.v }))
             }
 
-        private fun fit(looks: Map<Target, List<List<GazeSample>>>, useHead: Boolean): Fit {
-            val gx: (GazeSample) -> Float = if (useHead) { s -> s.hc } else { s -> s.h }
+        private fun fit(looks: Map<Target, List<List<GazeSample>>>, useHead: Boolean, refined: Boolean = false): Fit {
+            val gx: (GazeSample) -> Float = when {
+                refined && useHead -> { s -> s.hrc }
+                refined -> { s -> s.hr }
+                useHead -> { s -> s.hc }
+                else -> { s -> s.h }
+            }
             val gy: (GazeSample) -> Float = if (useHead) { s -> s.vc } else { s -> s.v }
             val pts = ArrayList<Triple<Target, Float, Float>>() // target, median hc, median vc
             var noisy = 0
             var total = 0
             val spreads = ArrayList<Float>()
             for ((t, reps) in looks) for (rep in reps) {
-                val u = rep.filter { it.usable }
+                val u = rep.filter { it.usable && (!refined || !it.hr.isNaN()) }
                 if (u.size < MIN_LOOK_SAMPLES) continue
                 total++
                 val hs = u.map(gx)
@@ -130,7 +155,7 @@ class GazeCalibration(
             val quality = (minOf(r2x, if (top.isNaN()) r2x else r2y) * (0.5f + 0.5f * steady)).coerceIn(0f, 1f)
             // MAD to a standard deviation (x1.48), in text widths.
             val noise = if (spreads.isEmpty()) 0f else (median(spreads) * 1.48f / kotlin.math.abs(right - left)).coerceIn(0f, 1f)
-            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead)
+            val cal = GazeCalibration(left, right, top, bottom, quality, noise, useHead, refined)
             return Fit(cal, quality >= GOOD_QUALITY && !top.isNaN())
         }
 
@@ -356,6 +381,7 @@ class GazeSweepAnalyzer(
         valid++
         if (s.tMs < blinkUntil) return
         val mx = cal.mapX(s)
+        if (mx.isNaN()) return
         window.addLast(mx)
         if (window.size > config.smoothWindow) window.removeFirst()
         fast.addLast(mx)

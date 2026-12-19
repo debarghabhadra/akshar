@@ -69,6 +69,15 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
     private var srcBuf: Bitmap? = null
     private var uprightBuf: Bitmap? = null
     private val rotate = Matrix()
+    // The full-resolution frame and its map to the small upright copy, kept for the eye close-ups
+    // until the landmarker's answer for that frame arrives.
+    private var lastSrc: Bitmap? = null
+    private val lastMap = Matrix()
+    private val inverse = Matrix()
+    private var lastW = 1f
+    private var lastH = 1f
+    private var refinedOk = 0
+    private var refinedTotal = 0
     private val rect = RectF()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -86,7 +95,8 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                            .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                            // Full resolution for the eye close-ups; the face landmarker gets a small copy.
+                            .setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                             .build(),
                     )
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -154,13 +164,21 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
         } else {
             image.toBitmap()
         }
-        if (rotation == 0) return src
+        lastSrc = src
+        // Upright, and no bigger than SMALL on its long side: the landmarker's input.
+        val scale = minOf(1f, SMALL / maxOf(src.width, src.height).toFloat())
         rotate.reset()
         rotate.postRotate(rotation.toFloat())
         rect.set(0f, 0f, src.width.toFloat(), src.height.toFloat())
         rotate.mapRect(rect)
         rotate.postTranslate(-rect.left, -rect.top)
+        rotate.postScale(scale, scale)
+        lastMap.set(rotate)
+        if (rotation == 0 && scale == 1f) { lastW = src.width.toFloat(); lastH = src.height.toFloat(); return src }
+        rect.set(0f, 0f, src.width.toFloat(), src.height.toFloat())
+        rotate.mapRect(rect)
         val out = reuse(uprightBuf, Math.round(rect.width()), Math.round(rect.height())).also { uprightBuf = it }
+        lastW = out.width.toFloat(); lastH = out.height.toFloat()
         Canvas(out).drawBitmap(src, rotate, paint)
         return out
     }
@@ -171,8 +189,7 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
     private fun onResult(result: FaceLandmarkerResult, frameTs: Long) {
         val now = SystemClock.uptimeMillis()
         stats.result(inferMs = now - frameTs, lagMs = now - arrivedMs)
-        busy.set(false)
-        if (closed.get()) return
+        if (closed.get()) { busy.set(false); return }
         stats.reportIfDue(now)?.let { r ->
             DevLog.metric("gaze.fps", r.fps.toString())
             DevLog.metric("gaze.inferMs", r.inferMs.toString())
@@ -180,7 +197,19 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
             if (debuggable) Log.d("AksharGaze", "camera=${r.cameraFps}fps samples=${r.fps}/s infer=${r.inferMs}ms lag=${r.lagMs}ms")
         }
         val face = result.faceLandmarks().firstOrNull()
-        val sample = face?.let { GazeGeometry.sample(it.map { p -> p.x() to p.y() }, frameTs) }
+        val pts = face?.map { p -> p.x() to p.y() }
+        val base = pts?.let { GazeGeometry.sample(it, frameTs) }
+        // The same frame's eyes again at full resolution, before the next frame can reuse its buffer.
+        val sample = if (base != null && base.eyesOpen) base.copy(hr = refined(pts)) else base
+        busy.set(false)
+        if (sample != null) {
+            refinedTotal++
+            if (!sample.hr.isNaN()) refinedOk++
+            if (refinedTotal >= 60) {
+                DevLog.metric("gaze.refined", "${refinedOk * 100 / refinedTotal}%")
+                refinedOk = 0; refinedTotal = 0
+            }
+        }
         if (sample == null) {
             noFaceStreak++
             if (noFaceStreak >= 5) _status.value = GazeStatus.NO_FACE
@@ -190,6 +219,53 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
             _status.value = GazeStatus.TRACKING
             _samples.tryEmit(sample)
         }
+    }
+
+    /**
+     * Iris position between the eye corners, measured on the full-resolution frame with
+     * [IrisRefiner], averaged over both eyes; NaN if neither eye could be measured.
+     */
+    private fun refined(pts: List<Pair<Float, Float>>): Float {
+        val src = lastSrc ?: return Float.NaN
+        // Size of the picture the landmarks are normalised to (the small upright copy).
+        val w = lastW
+        val h = lastH
+        if (!lastMap.invert(inverse)) return Float.NaN
+        val scale = lastMap.mapRadius(1f).coerceAtLeast(1e-3f)
+        val got = ArrayList<Float>(2)
+        for (eye in listOf(GazeGeometry.RIGHT_EYE, GazeGeometry.LEFT_EYE)) {
+            runCatching { eyeRatio(src, pts, eye, w, h, scale) }.getOrNull()?.let { got += it }
+        }
+        return if (got.isEmpty()) Float.NaN else got.average().toFloat()
+    }
+
+    private fun eyeRatio(src: Bitmap, pts: List<Pair<Float, Float>>, eye: GazeGeometry.EyeIdx, w: Float, h: Float, scale: Float): Float? {
+        if (pts.size <= eye.ring.max()) return null
+        // Upright corners: the further-left one is the origin, as in GazeGeometry.
+        val (ax, ay) = pts[eye.a]; val (bx, by) = pts[eye.b]
+        val left = if (ax <= bx) pts[eye.a] else pts[eye.b]
+        val right = if (ax <= bx) pts[eye.b] else pts[eye.a]
+        val (ix, iy) = pts[eye.iris]
+        val r = eye.ring.map { k -> kotlin.math.hypot((pts[k].first - ix) * w, (pts[k].second - iy) * h) }.average().toFloat()
+        val p = floatArrayOf(left.first * w, left.second * h, right.first * w, right.second * h, ix * w, iy * h)
+        inverse.mapPoints(p)
+        val rs = r / scale
+        if (rs < 3f) return null
+        val half = (2.4f * rs).toInt()
+        val x0 = (p[4] - half).toInt().coerceIn(0, src.width - 1)
+        val y0 = (p[5] - half).toInt().coerceIn(0, src.height - 1)
+        val x1 = (p[4] + half).toInt().coerceIn(0, src.width - 1)
+        val y1 = (p[5] + half).toInt().coerceIn(0, src.height - 1)
+        val pw = x1 - x0 + 1; val ph = y1 - y0 + 1
+        if (pw < 8 || ph < 8) return null
+        val px = IntArray(pw * ph)
+        src.getPixels(px, 0, pw, x0, y0, pw, ph)
+        val gray = FloatArray(px.size) { k ->
+            val c = px[k]
+            0.299f * ((c shr 16) and 0xFF) + 0.587f * ((c shr 8) and 0xFF) + 0.114f * (c and 0xFF)
+        }
+        val (cx, cy) = IrisRefiner.refine(gray, pw, ph, p[4] - x0, p[5] - y0, rs) ?: return null
+        return GazeGeometry.ratioAlong(p[0], p[1], p[2], p[3], cx + x0, cy + y0)
     }
 
     private fun create(): FaceLandmarker? = create(Delegate.GPU) ?: create(Delegate.CPU)
@@ -228,6 +304,8 @@ class FaceGazeTracker(private val context: Context, owner: LifecycleOwner) {
     private companion object {
         const val TAG = "lens"
         const val MODEL = "models/face_landmarker.task"
+        /** Long side of the picture the face landmarker sees (the old camera size). */
+        const val SMALL = 640
     }
 }
 
