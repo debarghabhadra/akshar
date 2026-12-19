@@ -155,7 +155,10 @@ object Signals {
      * Silent Reading Check result; nothing is recorded without enough tracking data.
      * [paragraphs]: a rest between paragraphs is normal, so each extra paragraph allows one more long pause.
      */
-    fun silentReading(lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean, paragraphs: Int = 1): List<Signal> {
+    fun silentReading(
+        lang: Lang, expectedLines: Int, linesFollowed: Int, reReads: Int, longPauses: Int, enoughData: Boolean, paragraphs: Int = 1,
+        lineLevel: LineLevelReading? = null,
+    ): List<Signal> {
         if (!enoughData) return emptyList()
         val extra = paragraphs.coerceAtLeast(1) - 1
         val outcome = when {
@@ -164,6 +167,18 @@ object Signals {
             reReads <= expectedLines * 2 -> Outcome.HELPED
             else -> Outcome.STRUGGLED
         }
-        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, "followed $linesFollowed of $expectedLines lines, looked back $reReads, long pauses $longPauses", Evidence(reReads = reReads)))
+        // Line level: only reading time, words a minute and looking away are measured, so the detail
+        // the parent report reads carries nothing about lines kept or look-backs.
+        val detail = lineLevel?.detail() ?: "followed $linesFollowed of $expectedLines lines, looked back $reReads, long pauses $longPauses"
+        return listOf(Signal(SkillId(SkillKind.READING_FLOW, "reading", lang), outcome, detail, Evidence(reReads = reReads)))
     }
+}
+
+/** What line-level Silent Reading measures: words on the pages, reading time and looking away. */
+data class LineLevelReading(val wordsRead: Int, val durationMs: Long, val lookAways: Int) {
+    val seconds: Int get() = ((durationMs + 500) / 1000).toInt()
+    val wordsPerMinute: Int? get() = if (wordsRead > 0 && durationMs >= 5_000) Math.round(wordsRead * 60_000f / durationMs) else null
+
+    /** "read 48 words in 40 s, 72 words a minute, looked away 1" (minute part left out when too short). */
+    fun detail(): String = "read $wordsRead words in $seconds s, " + (wordsPerMinute?.let { "$it words a minute, " } ?: "") + "looked away $lookAways"
 }

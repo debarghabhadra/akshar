@@ -27,8 +27,11 @@ data class WordTrail(val word: String, val lang: Lang, val asked: List<Boolean>,
 
 enum class WordStatus(val parentText: String) { ALONE("Reading alone"), EASIER("Getting easier"), ASKING("Still asking") }
 
-/** One Silent Reading page: lines the child kept their place on, out of the page's lines. */
-data class SilentPage(val followed: Int, val lines: Int, val lookedBack: Int)
+/**
+ * One Silent Reading: reading time, words a minute (null when too short to say) and how often the
+ * eyes left the page. Lines kept and look-backs are not measured, so they are not shown.
+ */
+data class SilentPage(val words: Int, val seconds: Int, val wordsPerMinute: Int?, val lookAways: Int)
 
 data class ProgressCharts(
     val days: WeekCompare,
@@ -142,15 +145,16 @@ object ProgressChartsBuilder {
         )
     }
 
-    private val silentRx = Regex("followed (\\d+) of (\\d+) lines, looked back (\\d+)")
+    private val silentRx = Regex("read (\\d+) words in (\\d+) s, (?:(\\d+) words a minute, )?looked away (\\d+)")
 
-    /** Reads "followed 9 of 10 lines, looked back 2, …" (older pages without it are skipped). */
+    /**
+     * Reads "read 48 words in 40 s, 72 words a minute, looked away 1". Older readings that claimed
+     * lines kept and look-backs ("followed 9 of 10 lines, looked back 2") are skipped.
+     */
     fun parseSilent(detail: String?): SilentPage? {
         val m = silentRx.find(detail ?: return null) ?: return null
-        val (f, n, b) = m.destructured
-        val lines = n.toInt()
-        if (lines <= 0) return null
-        return SilentPage(f.toInt().coerceIn(0, lines), lines, b.toInt())
+        val (w, s, wpm, away) = m.destructured
+        return SilentPage(w.toInt(), s.toInt(), wpm.toIntOrNull(), away.toInt())
     }
 
     val ENGLISH = ('a'..'z').map { it.toString() }
