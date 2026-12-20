@@ -119,10 +119,13 @@ private const val TAG = "lens"
 @Composable
 fun LiveLensScreen(graph: AppGraph, onExit: () -> Unit) {
     val demo by graph.demoSafeMode.collectAsState()
-    if (demo) {
+    // "Try the practice page" opens the built-in page for this visit only. It no longer turns on
+    // the grown-up Demo safe mode, so the next "Read my book" asks for the camera again.
+    var practice by remember { mutableStateOf(false) }
+    if (demo || practice) {
         LensContent(graph, demo = true, onExit = onExit)
     } else {
-        CameraPermissionGate(onExit = onExit, onUseDemo = { graph.demoSafeMode.value = true }) {
+        CameraPermissionGate(onExit = onExit, onUseDemo = { practice = true }, barHelp = false) {
             LensContent(graph, demo = false, onExit = onExit)
         }
     }
@@ -131,6 +134,7 @@ fun LiveLensScreen(graph: AppGraph, onExit: () -> Unit) {
 @Composable
 private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
     val context = LocalContext.current
+    com.aksharlens.ui.components.LightStatusBarIcons()
     com.aksharlens.ui.practise.CountPracticeTime()
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -159,6 +163,9 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
             decoded = word to d
             graph.speaker.speak(d.original, d.lang)
             DevLog.d(TAG, "decode ($source): ${word.text}")
+            // The demo page is a recording, not the child's book: its words never go into the
+            // parent report or the practice history.
+            if (demo) return@launch
             graph.profileRepository.recordReadingEvent(
                 ReadingEvent(d.original, d.lang, ReadingEventKind.DECODE_REQUESTED, graph.clock.nowMs()),
             )
@@ -186,7 +193,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         val density = LocalDensity.current
         val page = state.page
         LaunchedEffect(page?.recognizedAtMs) {
-            page?.let { p -> com.aksharlens.data.progress.RecentPage.set(p.lines.flatMap { l -> l.words.map { it.text } }, System.currentTimeMillis()) }
+            if (!demo) page?.let { p -> com.aksharlens.data.progress.RecentPage.set(p.lines.flatMap { l -> l.words.map { it.text } }, System.currentTimeMillis()) }
         }
         val backdrop = (engine as? LensBackdrop)?.backdrop
         val imgW = backdrop?.width?.toFloat() ?: page?.imageWidth?.toFloat() ?: 960f
@@ -282,13 +289,16 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
         }
 
         // 4. Top glass bar. Long-press the title for 2 s to switch demo safe mode (RISKS R6).
+        //    Grown-up tools: the hidden holds work only while Developer mode is on (debug builds).
+        val devTools = remember { com.aksharlens.data.settings.DataWipe.isDebugBuild(context) } &&
+            com.aksharlens.data.settings.LocalSettings.get(context).developerMode.collectAsState().value
         TopGlassBar(
             demo = demo || state.status == LensStatus.DEMO_REPLAY,
             onExit = onExit,
-            onToggleDemo = {
+            onToggleDemo = if (!devTools) null else ({
                 graph.demoSafeMode.value = !graph.demoSafeMode.value
                 DevLog.i(TAG, "demo safe mode -> ${graph.demoSafeMode.value} (long-press)")
-            },
+            }),
         )
 
         // 5. Bottom: Ollie (+ hint), language pill, Lock Page.
@@ -327,7 +337,7 @@ private fun LensContent(graph: AppGraph, demo: Boolean, onExit: () -> Unit) {
                 }
             },
             onHoldOllie = {
-                if (recorder != null) {
+                if (recorder != null && devTools) {
                     recordNote = if (recorder.recordDemo()) RECORDING else "Show me a page first"
                     if (recordNote != RECORDING) scope.launch { delay(3_000); recordNote = null }
                 }
@@ -422,7 +432,7 @@ private fun LensOverlay(state: LensState, mapper: ImageToViewMapper, modifier: M
 }
 
 @Composable
-private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> Unit) {
+private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: (() -> Unit)?) {
     Row(
         Modifier
             .statusBarsPadding()
@@ -435,7 +445,7 @@ private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> U
     ) {
         IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Exit Live Lens", tint = AksharColors.OnPrimary) }
         Column(
-            Modifier.weight(1f).holdFor(2_000, onToggleDemo),
+            Modifier.weight(1f).let { m -> if (onToggleDemo != null) m.holdFor(2_000, onToggleDemo) else m },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Akshar", style = AksharType.TitleSm, color = AksharColors.OnPrimary)

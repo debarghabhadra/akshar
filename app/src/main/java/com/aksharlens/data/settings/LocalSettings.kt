@@ -66,6 +66,14 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         if (l != AppLanguage.BOTH) setDefaultLang(l.langs.first())
     }
 
+    /**
+     * Developer mode filled the practice history with made-up sample days (screenshots). The
+     * parent pages then show a "Sample data" label until practice is cleared or data deleted.
+     */
+    private val _sampleData = MutableStateFlow(prefs.getBoolean(KEY_SAMPLE, false))
+    val sampleData: StateFlow<Boolean> = _sampleData.asStateFlow()
+    fun setSampleData(on: Boolean) { _sampleData.value = on; prefs.edit { putBoolean(KEY_SAMPLE, on) } }
+
     fun setDemoSafeMode(on: Boolean) { _demoSafeMode.value = on; prefs.edit { putBoolean(KEY_DEMO, on) } }
     fun setDeveloperMode(on: Boolean) { _developerMode.value = on; prefs.edit { putBoolean(KEY_DEV, on) } }
     fun setCleanWritingPhoto(on: Boolean) { _cleanWritingPhoto.value = on; prefs.edit { putBoolean(KEY_CLEAN_PHOTO, on) } }
@@ -90,12 +98,22 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     fun parentCode(): ParentPassword.Stored? {
         val salt = prefs.getString(KEY_CODE_SALT, null) ?: return null
         val hash = prefs.getString(KEY_CODE_HASH, null) ?: return null
-        return ParentPassword.Stored(salt, hash)
+        return ParentPassword.Stored(salt, hash, prefs.getInt(KEY_CODE_ITER, ParentPassword.LEGACY_ITERATIONS))
     }
 
     fun setParentCode(stored: ParentPassword.Stored) {
-        prefs.edit(commit = true) { putString(KEY_CODE_SALT, stored.salt); putString(KEY_CODE_HASH, stored.hash) }
+        prefs.edit(commit = true) {
+            putString(KEY_CODE_SALT, stored.salt); putString(KEY_CODE_HASH, stored.hash); putInt(KEY_CODE_ITER, stored.iterations)
+        }
     }
+
+    /** Wrong grown-up codes in a row, and when the last one was typed ([CodeLockout]). */
+    fun codeFailures(): Int = prefs.getInt(KEY_CODE_FAILS, 0)
+    fun codeLastFailMs(): Long = prefs.getLong(KEY_CODE_FAIL_AT, 0L)
+    fun recordCodeFailure(nowMs: Long) {
+        prefs.edit(commit = true) { putInt(KEY_CODE_FAILS, codeFailures() + 1); putLong(KEY_CODE_FAIL_AT, nowMs) }
+    }
+    fun resetCodeFailures() { prefs.edit { remove(KEY_CODE_FAILS); remove(KEY_CODE_FAIL_AT) } }
 
     /** "Delete all data" also resets these, the parent password included. */
     fun clear() {
@@ -104,11 +122,14 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         _appLanguage.value = null
         _appFont.value = null
         _hindiFont.value = HindiFont.NOTO; _roomyHindi.value = false
+        _cleanWritingPhoto.value = true
+        _sampleData.value = false
     }
 
     companion object {
         private const val KEY_DEMO = "demo_safe_mode"
         private const val KEY_DEV = "developer_mode"
+        private const val KEY_SAMPLE = "sample_practice_data"
         private const val KEY_CLEAN_PHOTO = "clean_writing_photo"
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"
@@ -119,6 +140,9 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_PW_HASH = "parent_pw_hash"
         private const val KEY_CODE_SALT = "parent_code_salt"
         private const val KEY_CODE_HASH = "parent_code_hash"
+        private const val KEY_CODE_ITER = "parent_code_iterations"
+        private const val KEY_CODE_FAILS = "parent_code_failures"
+        private const val KEY_CODE_FAIL_AT = "parent_code_fail_at"
 
         @Volatile private var instance: LocalSettings? = null
 

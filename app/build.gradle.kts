@@ -189,7 +189,7 @@ android {
 
     // Team release key (plan task 38). It is NEVER in the repo: put keystore.properties at the repo
     // root (gitignored) with storeFile, storePassword, keyAlias, keyPassword. Without it, release
-    // falls back to the debug key so the build still works on any machine.
+    // is left UNSIGNED (app-release-unsigned.apk): it is never signed with the public debug key.
     val keystoreProps = rootProject.file("keystore.properties")
     val teamKey = if (keystoreProps.exists()) Properties().apply { keystoreProps.inputStream().use { load(it) } } else null
     signingConfigs {
@@ -207,7 +207,7 @@ android {
         release {
             // Hackathon: keep release unminified so demo builds are predictable.
             isMinifyEnabled = false
-            signingConfig = if (teamKey != null) signingConfigs.getByName("team") else signingConfigs.getByName("debug")
+            signingConfig = if (teamKey != null) signingConfigs.getByName("team") else null
         }
         // Opt-in smaller APK (assembleSlim): the release build with R8 removing unused code and
         // resources. debug and release are unchanged. Test it on the phone before using it for

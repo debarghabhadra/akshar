@@ -53,6 +53,15 @@ class RoomProfileRepository(private val db: AksharDatabase) : ProfileRepository 
             db.screeningDao().deleteAll()
             db.readingEventDao().deleteAll()
         }
+        // Deleted rows can linger in the write-ahead log and free pages: fold the log back and
+        // rebuild the file so nothing of the child is left on disk.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val w = db.openHelper.writableDatabase
+                w.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+                w.execSQL("VACUUM")
+            }.onFailure { DevLog.w(TAG, "vacuum after delete failed: ${it.message}") }
+        }
         DevLog.i(TAG, "all local data deleted")
     }
 

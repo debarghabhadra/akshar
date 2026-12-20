@@ -118,7 +118,8 @@ fun AksharNavHost(graph: AppGraph) {
                 onSettings = { nav.navigate(Routes.PARENT_SETTINGS) },
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
-                onDeleted = { nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } } },
+                // Settings are wiped too (language and fonts), so start again from the language picker.
+                onDeleted = { nav.navigate(Routes.LANGUAGE) { popUpTo(nav.graph.id) { inclusive = true } } },
             )
         }
         composable(Routes.PARENT_SETTINGS) {

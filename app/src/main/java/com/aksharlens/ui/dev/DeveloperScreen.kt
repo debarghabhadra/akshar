@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,10 +87,60 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
     }
 
     AksharScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+        // Destructive buttons ask first: "fill" replaces the child's practice history, "clear" deletes it.
+        var confirm by remember { mutableStateOf<String?>(null) }
+        var practiceNote by remember { mutableStateOf<String?>(null) }
+        fun fillPractice() {
+            val memory = com.aksharlens.data.progress.SkillMemory.get(context)
+            memory.replaceAll(com.aksharlens.data.progress.DemoPractice.build(System.currentTimeMillis()))
+            // The Quick Check card in the parent report reads the latest Quick Check result.
+            val items = graph.screeningContent.itemsFor(com.aksharlens.core.contracts.Lang.ENGLISH)
+            val answers = com.aksharlens.data.progress.DemoPractice.quickCheckAnswers(items)
+            answers.forEach { r -> items.firstOrNull { it.id == r.itemId }?.let { memory.recordAll(com.aksharlens.data.progress.Signals.quickCheck(it, r)) } }
+            val result = graph.screeningScorer.score(answers, com.aksharlens.core.contracts.Lang.ENGLISH, System.currentTimeMillis() - 30 * 60_000L)
+            scope.launch { graph.profileRepository.saveScreening(result) }
+            // Parent pages show a "Sample data" label until practice is cleared.
+            LocalSettings.get(context).setSampleData(true)
+            DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items, quick check ${result.flag}")
+            practiceNote = "Filled. Open the parent report."
+        }
+        fun clearPractice() {
+            com.aksharlens.data.progress.SkillMemory.get(context).clear()
+            // The night sky counts practice days: reset it with the practice it was drawn from.
+            com.aksharlens.data.progress.SkyStore.get(context).clear()
+            LocalSettings.get(context).setSampleData(false)
+            practiceNote = null
+        }
+        confirm?.let { what ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirm = null },
+                containerColor = AksharColors.Background,
+                title = { Text(if (what == "fill") "Replace practice with sample data?" else "Clear all practice?", style = AksharType.TitleMd) },
+                text = {
+                    Text(
+                        if (what == "fill") "This replaces the child's real practice history with 4 made-up days for screenshots. The parent pages will show a Sample data label. This cannot be undone."
+                        else "This deletes the practice history and the night sky stars. This cannot be undone.",
+                        style = AksharType.BodyMd,
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { if (what == "fill") fillPractice() else clearPractice(); confirm = null }) {
+                        Text(if (what == "fill") "Replace" else "Clear", style = AksharType.LabelLg, color = AksharColors.SoftCoral)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text("Keep", style = AksharType.LabelLg, color = AksharColors.Primary) }
+                },
+            )
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
             TopBar("Developer mode", onBack)
             AksharCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow("Developer mode", "Turn off to hide this page again (7 taps on the version brings it back).", true) {
+                        LocalSettings.get(context).setDeveloperMode(false)
+                        onBack()
+                    }
                     SwitchRow("Demo safe mode", null, demo) {
                         graph.demoSafeMode.value = it
                         LocalSettings.get(context).setDemoSafeMode(it)
@@ -105,23 +157,8 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                         }
                     }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     // Screenshots and the demo video: 4 days of practice so the parent report has something to show.
-                    var practiceNote by remember { mutableStateOf<String?>(null) }
-                    AksharButton(practiceNote ?: "Fill 4 days of practice (screenshots)", {
-                        val memory = com.aksharlens.data.progress.SkillMemory.get(context)
-                        memory.replaceAll(com.aksharlens.data.progress.DemoPractice.build(System.currentTimeMillis()))
-                        // The Quick Check card in the parent report reads the latest Quick Check result.
-                        val items = graph.screeningContent.itemsFor(com.aksharlens.core.contracts.Lang.ENGLISH)
-                        val answers = com.aksharlens.data.progress.DemoPractice.quickCheckAnswers(items)
-                        answers.forEach { r -> items.firstOrNull { it.id == r.itemId }?.let { memory.recordAll(com.aksharlens.data.progress.Signals.quickCheck(it, r)) } }
-                        val result = graph.screeningScorer.score(answers, com.aksharlens.core.contracts.Lang.ENGLISH, System.currentTimeMillis() - 30 * 60_000L)
-                        scope.launch { graph.profileRepository.saveScreening(result) }
-                        DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items, quick check ${result.flag}")
-                        practiceNote = "Filled. Open the parent report."
-                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
-                    AksharButton("Clear all practice", {
-                        com.aksharlens.data.progress.SkillMemory.get(context).clear()
-                        practiceNote = null
-                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    AksharButton(practiceNote ?: "Fill 4 days of practice (screenshots)", { confirm = "fill" }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    AksharButton("Clear all practice", { confirm = "clear" }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     // Silent Reading: the follow-the-dot gaze test, and the last run's gaze numbers.
                     AksharButton("Gaze check (follow the dot)", onGazeTest, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     // The last time the app closed on an error: copy it for the team.
@@ -159,7 +196,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
             }
             Text("${shown.size} lines (last ${DevLog.CAPACITY} kept in memory)", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f).background(AksharColors.Surface, Shapes.Sm).padding(8.dp),
+                Modifier.fillMaxWidth().height(420.dp).background(AksharColors.Surface, Shapes.Sm).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(shown) { e ->
