@@ -597,10 +597,10 @@ object HindiCopy {
 
     // Most specific first: the pattern with the most fixed text wins.
     private val compiled: List<Pair<Regex, String>> = patterns
-        .sortedByDescending { (en, _) -> en.replace(Regex("\\{\\d}"), "").length }
+        .sortedByDescending { (en, _) -> en.replace(Regex("\\{\\d\\}"), "").length }
         .map { (en, hi) ->
-        val parts = en.split(Regex("\\{\\d}"))
-        val names = Regex("\\{(\\d)}").findAll(en).map { it.groupValues[1] }.toList()
+        val parts = en.split(Regex("\\{\\d\\}"))
+        val names = Regex("\\{(\\d)\\}").findAll(en).map { it.groupValues[1] }.toList()
         val rx = buildString {
             append('^')
             parts.forEachIndexed { i, p ->
