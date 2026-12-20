@@ -6,7 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -119,7 +119,7 @@ fun WritingCheckScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                     AksharButton(if (copied) "Copied" else "Copy all", {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Akshar writing check", report(done, total, cleanPhoto)))
+                        com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar writing check", report(done, total, cleanPhoto))
                         copied = true
                     }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.ContentCopy)
                     AksharButton("Clear", { done.clear(); copied = false }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.DeleteSweep)

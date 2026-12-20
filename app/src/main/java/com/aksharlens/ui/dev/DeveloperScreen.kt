@@ -98,7 +98,13 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
             val answers = com.aksharlens.data.progress.DemoPractice.quickCheckAnswers(items)
             answers.forEach { r -> items.firstOrNull { it.id == r.itemId }?.let { memory.recordAll(com.aksharlens.data.progress.Signals.quickCheck(it, r)) } }
             val result = graph.screeningScorer.score(answers, com.aksharlens.core.contracts.Lang.ENGLISH, System.currentTimeMillis() - 30 * 60_000L)
-            scope.launch { graph.profileRepository.saveScreening(result) }
+            val settings = LocalSettings.get(context)
+            scope.launch {
+                // Only one sample row at a time; remember it so "Clear all practice" removes it.
+                settings.sampleQuickCheckAt().takeIf { it > 0L }?.let { graph.profileRepository.deleteScreeningsTakenAt(it) }
+                graph.profileRepository.saveScreening(result)
+                settings.setSampleQuickCheckAt(result.takenAtMs)
+            }
             // Parent pages show a "Sample data" label until practice is cleared.
             LocalSettings.get(context).setSampleData(true)
             DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items, quick check ${result.flag}")
@@ -108,7 +114,11 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
             com.aksharlens.data.progress.SkillMemory.get(context).clear()
             // The night sky counts practice days: reset it with the practice it was drawn from.
             com.aksharlens.data.progress.SkyStore.get(context).clear()
-            LocalSettings.get(context).setSampleData(false)
+            // The sample Quick Check row in Room goes too, so no made-up result stays unlabelled (R2-HIGH-02).
+            val settings = LocalSettings.get(context)
+            val sampleAt = settings.sampleQuickCheckAt()
+            if (sampleAt > 0L) scope.launch { graph.profileRepository.deleteScreeningsTakenAt(sampleAt); settings.setSampleQuickCheckAt(0L) }
+            settings.setSampleData(false)
             practiceNote = null
         }
         confirm?.let { what ->
@@ -167,7 +177,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                         Text("Last crash: " + c.lineSequence().take(3).joinToString(" | "), style = AksharType.LabelSm.copy(fontFamily = FontFamily.Monospace), color = AksharColors.SoftCoral)
                         AksharButton("Copy last crash", {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Akshar crash", c))
+                            com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar crash", c)
                         }, Modifier.fillMaxWidth(), ButtonStyle.Outlined, Icons.Filled.ContentCopy)
                         AksharButton("Forget last crash", { CrashNote.clear(context); crash = null }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     }
@@ -189,7 +199,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                 AksharButton(if (copied) "Copied" else "Copy", {
                     val text = shown.joinToString("\n") { DevLogView.format(it) { ms -> fmt.format(Date(ms)) } }
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Akshar log", text))
+                    com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar log", text)
                     copied = true
                 }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.ContentCopy)
                 AksharButton("Clear", { DevLog.clear(); copied = false }, Modifier.weight(1f), ButtonStyle.Outlined, Icons.Filled.DeleteSweep)

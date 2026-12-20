@@ -11,9 +11,9 @@ data class Say(val en: String, val hi: String? = null)
 
 object ChildCopy {
     // Onboarding
-    val meetOllie = Say("Hi! I'm Ollie. Let's read your own books together, one word at a time.", "नमस्ते! मैं ऑली हूँ। चलो, साथ में पढ़ते हैं।")
+    val meetOllie = Say("Hi! I'm Ollie. Let's read your own books together, one word at a time.", "नमस्ते! मैं ओली हूँ। चलो, साथ में पढ़ते हैं।")
     val askName = Say("What should I call you?", "मैं तुम्हें क्या बुलाऊँ?")
-    val standTip = Say("Put your book under the phone. Point under a word and rest your finger. I'll help!", "किताब फ़ोन के नीचे रखो। शब्द के नीचे उंगली रखो। मैं मदद करूँगा!")
+    val standTip = Say("Put your book under the phone. Point under a word and rest your finger. I'll help!", "किताब फ़ोन के नीचे रखो। शब्द के नीचे उंगली रखो। मैं मदद करूँगी!")
 
     // Home
     val homeHello = Say("Ready to read together today?", "आज साथ में पढ़ें?")
@@ -40,8 +40,8 @@ object ChildCopy {
 
     // Teach Ollie (stretch)
     val teachAsk = Say("Ooh, this word is tricky! Can you read it slowly for me?", "यह शब्द मुश्किल है! मुझे धीरे से पढ़कर सुनाओगे?")
-    val teachListening = Say("I'm listening…", "मैं सुन रहा हूँ…")
-    val teachLearned = Say("Ollie learned it! Thank you, teacher!", "ऑली ने सीख लिया! धन्यवाद!")
+    val teachListening = Say("I'm listening…", "मैं सुन रही हूँ…")
+    val teachLearned = Say("Ollie learned it! Thank you, teacher!", "ओली ने सीख लिया! धन्यवाद!")
     val teachNoMic = Say("Tap Hear Hint and we'll say it together.", "\"सुनो\" दबाओ, साथ में बोलेंगे।")
     // Teach Ollie button labels: Hindi when the family chose Hindi only.
     val teachHearHint = Say("Hear Hint", "सुनो")
@@ -72,6 +72,9 @@ object ParentCopy {
     const val CODE_NOT_SAME = "Those two were different. Let's choose again."
     const val CODE_TRY_AGAIN = "Let's try that again."
     const val CODE_FORGOT = "Forgot the code?"
+    /** The lockout note; "1 second", not "1 seconds". Both forms have Hindi in [HindiCopy]. */
+    fun waitNote(seconds: Int): String =
+        if (seconds == 1) "Please wait a little. Try again in 1 second." else "Please wait a little. Try again in $seconds seconds."
     const val CODE_RESET_HELP = "The code is kept only on this phone. To set a new one, open the phone's Settings, then Apps, then Akshar, then Storage, and tap Clear data. This also removes your child's progress on this phone."
     const val PASSWORD_ENTER = "Type the grown-up password."
     const val PASSWORD_SET = "Grown-ups only: a parent should set this password, not the child. Keep it to yourself, so your child can't change settings."

@@ -10,9 +10,10 @@ navigationCompose = "2.9.0"
 composeBom = "2025.05.01"
 camerax = "1.4.2"
 mlkitTextRecognition = "16.0.1"
-mediapipeTasksVision = "0.10.21"
+mediapipeTasksVision = "0.10.26.1"
 room = "2.7.1"
 zxing = "3.5.3"
+exifinterface = "1.3.7"
 opencv = "4.13.0"
 tflite = "2.17.0"
 onnxruntime = "1.28.0"
@@ -53,6 +54,7 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 opencv = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
 tensorflow-lite = { group = "org.tensorflow", name = "tensorflow-lite", version.ref = "tflite" }

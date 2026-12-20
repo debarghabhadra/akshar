@@ -23,10 +23,14 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 
 /**
- * If the app closes on an error, the error's stack (code lines only, no child data) is kept in
- * the app's private storage on this phone, never sent anywhere. After the next start a small note
- * offers to copy it for the team (once per error), and Developer mode can show and copy it too.
- * Only the last crash is kept, for at most [KEEP_MS] (7 days); "Delete all data" removes it.
+ * If the app closes on an error, the error report is kept in the app's private storage on this
+ * phone, never sent anywhere: the time, the thread name, the error type and message, and the code
+ * lines it went through (Log.getStackTraceString, at most 12,000 characters). Error messages could
+ * in principle include a word the app was handling, so the report is treated as private:
+ * - debug builds only: after the next start a note offers to copy it for the team (once per error),
+ *   and Developer mode can show and copy it too. Release builds keep it silently and never show it;
+ * - copies are marked sensitive, so Android hides them in the clipboard preview;
+ * - only the last crash is kept, for at most [KEEP_MS] (7 days); "Delete all data" removes it.
  */
 object CrashNote {
     private const val PREFS = "crash_note"
@@ -35,7 +39,13 @@ object CrashNote {
     private const val KEY_AT = "at"
     const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
 
+    @Volatile private var installed = false
+
+    /** Once per process: an Activity created again must not wrap the handler again (audit2 R2-HIGH-03). */
+    @Synchronized
     fun install(context: Context) {
+        if (installed) return
+        installed = true
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
@@ -68,7 +78,7 @@ object CrashNote {
 
     fun copy(context: Context, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Akshar crash", text))
+        com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar crash", text)
     }
 
     /**
