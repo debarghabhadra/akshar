@@ -266,6 +266,7 @@ private fun BoxScope.GuideCard(
     onSkip: () -> Unit,
     modifier: Modifier,
 ) {
+    val stepTpl = com.aksharlens.ui.components.tr("Step {0} of {1}")
     val last = step == count - 1
     Column(
         modifier
@@ -294,7 +295,7 @@ private fun BoxScope.GuideCard(
                 "  ${step + 1} of $count",
                 style = AksharType.LabelSm,
                 color = AksharColors.TextSecondary,
-                modifier = Modifier.semantics { contentDescription = "Step ${step + 1} of $count" },
+                modifier = Modifier.semantics { contentDescription = stepTpl.replace("{0}", "${step + 1}").replace("{1}", "$count") },
             )
         }
         // One button under the other, full width, the main one first.

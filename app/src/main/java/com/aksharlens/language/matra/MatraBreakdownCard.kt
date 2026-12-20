@@ -186,6 +186,7 @@ private fun AnimatedGlyphBlock(
 
 @Composable
 private fun GlyphBlock(glyph: Glyph, lang: Lang, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val listenLabel = com.aksharlens.ui.components.tr("Listen to {0}").replace("{0}", glyph.text)
     val bg = Color(MatraSpec.colourFor(glyph))
     val fg = if (MatraMotion.usesDarkText(glyph)) AksharColors.TextPrimary else AksharColors.OnPrimary
     val blockShape = RoundedCornerShape(MatraSpec.BLOCK_RADIUS_DP.dp)
@@ -197,7 +198,7 @@ private fun GlyphBlock(glyph: Glyph, lang: Lang, onClick: () -> Unit, modifier: 
         .background(bg)
         .let { if (glyph.role == ColourRole.CONJUNCT) it.dashedOutline(fg) else it }
         .clickable(onClick = onClick)
-        .semantics { contentDescription = "Listen to ${glyph.text}" }
+        .semantics { contentDescription = listenLabel }
         .padding(horizontal = if (isLatin) 10.dp else 0.dp)
     Box(base, contentAlignment = Alignment.Center) {
         Text(

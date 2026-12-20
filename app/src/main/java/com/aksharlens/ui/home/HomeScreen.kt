@@ -121,7 +121,7 @@ private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, on
         RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie say hello", AksharColors.Primary, onHear)
         // My stars (the night sky), next to the grown-ups lock.
         // Darker amber: the star icon keeps 3:1 contrast on the white button (CT-11).
-        RoundIconButton(Icons.Filled.Star, "See my stars", AksharColors.AmberText, onStars)
+        RoundIconButton(Icons.Filled.Star, "See my stars", AksharColors.Secondary, onStars)
         RoundIconButton(Icons.Filled.Lock, "Open the grown-ups area", AksharColors.TextSecondary, onParent)
     }
 }

@@ -181,8 +181,13 @@ private fun NameAndAge(
             modifier = Modifier.fillMaxWidth(),
         )
         SectionLabel("Age")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
-            OnboardingForm.AGES.forEach { a -> ChoiceChip("$a", age == a, { onAge(a) }) }
+        // Two even rows of three, so no age is left alone on a second line.
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {
+            OnboardingForm.AGES.chunked(3).forEach { rowAges ->
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), modifier = Modifier.fillMaxWidth()) {
+                    rowAges.forEach { a -> ChoiceChip("$a", age == a, { onAge(a) }, Modifier.weight(1f)) }
+                }
+            }
         }
         SectionLabel("Class (optional)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.ChipGap)) {

@@ -18,6 +18,9 @@ object HindiCopy {
         "Ollie the owl" to "ओली उल्लू",
         "Find" to "ढूँढो",
         "Reading Strengths" to "पढ़ने की खूबियाँ",
+        "What helps most" to "सबसे ज़्यादा किससे मदद मिलती है",
+        "Strengths" to "खूबियाँ",
+        "Press Back again to exit" to "बाहर जाने के लिए फिर से 'वापस' दबाएँ",
         "Coming soon" to "जल्द आ रहा है",
         "Save to Phone" to "फ़ोन में सेव करें",
         "Please check" to "कृपया देख लें",
@@ -165,9 +168,9 @@ object HindiCopy {
         "Use at least 4 letters or numbers." to "कम से कम 4 अक्षर या अंक रखें।",
         "The two passwords are different. Please type them again." to "दोनों पासवर्ड अलग हैं। कृपया फिर से लिखें।",
         "Forgot the password?" to "पासवर्ड भूल गए?",
-        "Play Quick Check together to see strengths and support areas." to "खूबियाँ और मदद वाली बातें देखने के लिए साथ में \"सुनो और छुओ\" खेलें।",
+        "Play Quick Check together to see strengths and support areas." to "खूबियाँ और मदद वाली बातें देखने के लिए साथ में \"आवाज़ वाला खेल\" खेलें।",
         "Words your child asks Ollie about will show here." to "बच्चा ओली से जिन शब्दों के बारे में पूछेगा, वे यहाँ दिखेंगे।",
-        "Delete everything Akshar keeps on this phone: the child's name, Quick Check results, reading and practice history, handwriting, settings and the grown-up code. Teacher cards Akshar saved to Pictures are removed too. This cannot be undone." to "अक्षर इस फ़ोन पर जो कुछ रखता है, सब मिट जाएगा: बच्चे का नाम, \"सुनो और छुओ\" के नतीजे, पढ़ने और अभ्यास का इतिहास, लिखावट, सेटिंग और बड़ों का कोड। अक्षर ने Pictures में जो शिक्षक कार्ड रखे थे, वे भी हटेंगे। यह वापस नहीं होगा।",
+        "Delete everything Akshar keeps on this phone: the child's name, Quick Check results, reading and practice history, handwriting, settings and the grown-up code. Teacher cards Akshar saved to Pictures are removed too. This cannot be undone." to "अक्षर इस फ़ोन पर जो कुछ रखता है, सब मिट जाएगा: बच्चे का नाम, \"आवाज़ वाले खेल\" के नतीजे, पढ़ने और अभ्यास का इतिहास, लिखावट, सेटिंग और बड़ों का कोड। अक्षर ने Pictures में जो शिक्षक कार्ड रखे थे, वे भी हटेंगे। यह वापस नहीं होगा।",
         "Non-Diagnostic • Shared by Parent" to "निदान नहीं • माता-पिता द्वारा साझा",
         "100% Private • Stored Locally" to "100% निजी • इसी फ़ोन पर",
 
@@ -325,13 +328,17 @@ object HindiCopy {
 
         // Settings
         "Demo safe mode" to "डेमो सेफ़ मोड",
-        "Live Lens plays a recorded page instead of the camera. The screen says \"Demo\"." to "लाइव लेंस कैमरे की जगह रिकॉर्ड किया पन्ना दिखाता है। स्क्रीन पर \"Demo\" लिखा आता है।",
+        "Live Lens plays a recorded page instead of the camera. The screen says \"Demo\"." to "लाइव लेंस कैमरे की जगह रिकॉर्ड किया पन्ना दिखाता है। स्क्रीन पर \"डेमो\" लिखा आता है।",
         "Guides" to "गाइड",
         "Show guides" to "गाइड दिखाएँ",
         "Ollie shows how each feature works the first time it opens. The ? button always shows it again." to "हर हिस्सा पहली बार खुलने पर ओली दिखाती है कि वह कैसे चलता है। ? बटन से यह फिर दिखता है।",
         "Guides will show again" to "गाइड फिर से दिखेंगे",
         "Reset all guides" to "सारे गाइड फिर से दिखाएँ",
         "Voices (offline)" to "आवाज़ें (ऑफ़लाइन)",
+        "For demos" to "डेमो के लिए",
+        "Done without help by week" to "हर हफ़्ते बिना मदद के किया",
+        "no practice" to "अभ्यास नहीं",
+        "Teacher support QR code" to "शिक्षक सहायता QR कोड",
         "Hindi voice (hi-IN)" to "हिंदी आवाज़ (hi-IN)",
         "English voice (en-IN)" to "अंग्रेज़ी आवाज़ (en-IN)",
         "Voices are built in and work in airplane mode." to "आवाज़ें ऐप में ही हैं और एयरप्लेन मोड में भी चलती हैं।",
@@ -466,8 +473,6 @@ object HindiCopy {
         "You drew a rocket!" to "तुमने रॉकेट बनाया!",
         "You drew a heart!" to "तुमने दिल बनाया!",
         "You drew a tree!" to "तुमने पेड़ बनाया!",
-        "Ollie's star path" to "ओली का सितारों वाला रास्ता",
-        "Ollie's star path. Practise today to light the first star." to "ओली का सितारों वाला रास्ता। आज अभ्यास करो और पहला सितारा जलाओ।",
         // audit2: Teacher Card, support tips and strengths (Hindi-medium teachers read this card).
         "Akshar • Classroom Support Card" to "अक्षर • कक्षा सहायता कार्ड",
         "Scan with any phone camera to read these tips. Made offline; no student data is stored on any server." to "ये सुझाव पढ़ने के लिए किसी भी फ़ोन के कैमरे से स्कैन करें। बिना इंटरनेट बना; किसी सर्वर पर बच्चे की कोई जानकारी नहीं रखी जाती।",
@@ -490,12 +495,14 @@ object HindiCopy {
         "Silent reading option instead of cold-calling aloud." to "अचानक ज़ोर से पढ़वाने की जगह मन में पढ़ने का विकल्प।",
         "Say the word into the microphone" to "शब्द माइक में बोलो",
         "The microphone is turned off for Akshar. A grown-up can turn it on in the phone's settings." to "अक्षर के लिए माइक बंद है। कोई बड़ा फ़ोन की सेटिंग्स में इसे चालू कर सकता है।",
-        "written first, said after" to "पहले लिखी जाती है, बाद में बोली जाती है",
+        "written first, said after" to "पहले लिखी जाती है, बाद में बोली जाती है।",
         "Please fill in a name and age to go on." to "आगे बढ़ने के लिए नाम और उम्र भरें।",
     ).filterValues { it.isNotEmpty() }
 
     /** Lines with changing parts: English and Hindi, with {0}, {1}… in the same places. */
     val patterns: List<Pair<String, String>> = listOf(
+        // audit3
+        "Akshar {0} • Offline" to "अक्षर {0} • ऑफ़लाइन",
         // audit2
         "What helps {0} most" to "{0} को सबसे ज़्यादा किससे मदद मिलती है",
         "{0} (Age {1} • {2})" to "{0} (उम्र {1} • {2})",

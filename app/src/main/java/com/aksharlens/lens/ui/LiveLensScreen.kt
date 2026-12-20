@@ -484,6 +484,7 @@ private fun BottomControls(
     onNewPage: (() -> Unit)?,
     onHoldOllie: () -> Unit,
 ) {
+    val newPageLabel = com.aksharlens.ui.components.tr("Read a new page")
     // While a word card is open, Ollie's hint would only compete with it.
     val hint = note ?: LensHints.forState(state).takeUnless { cardShown }
     Column(
@@ -525,7 +526,7 @@ private fun BottomControls(
                 Row(
                     Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.LensGlass)
                         .border(1.dp, AksharColors.OnPrimary.copy(alpha = 0.2f), Shapes.Full)
-                        .clickable(role = Role.Button, onClickLabel = "Read a new page", onClick = onNewPage)
+                        .clickable(role = Role.Button, onClickLabel = newPageLabel, onClick = onNewPage)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

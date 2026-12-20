@@ -285,7 +285,9 @@ private fun SkyDrawing(
     Canvas(
         modifier
             .semantics {
-                contentDescription = description
+                // Sky Book cards (small) are read by their own name below the picture, so each
+                // card does not repeat "Stars in the night sky" to TalkBack (audit3).
+                if (!small) contentDescription = description
                 if (target != null) onClick(label = joinLabel) { onJoin(); true }
             }
             .pointerInput(shape, lit, canJoin) {
@@ -298,12 +300,22 @@ private fun SkyDrawing(
             .pointerInput(shape, lit, canJoin) {
                 if (target == null || from == null) return@pointerInput
                 var pos = Offset.Zero
+                var fromStar = false
                 detectDragGestures(
-                    onDragStart = { pos = it; finger = it },
-                    onDrag = { change, amount -> pos += amount; finger = pos; change.consume() },
+                    // A line is drawn only from the last lit star (audit3 CT-12): a drag that starts
+                    // anywhere else on the sky draws nothing and joins nothing.
+                    onDragStart = {
+                        val k = size.width / SkyShape.WIDTH
+                        pos = it
+                        fromStar = hypot(it.x - from.first * k, it.y - from.second * k) < touch * 1.5f
+                        finger = if (fromStar) it else null
+                    },
+                    onDrag = { change, amount ->
+                        if (fromStar) { pos += amount; finger = pos; change.consume() }
+                    },
                     onDragEnd = {
                         val k = size.width / SkyShape.WIDTH
-                        if (hypot(pos.x - target.first * k, pos.y - target.second * k) < touch) onJoin()
+                        if (fromStar && hypot(pos.x - target.first * k, pos.y - target.second * k) < touch) onJoin()
                         finger = null
                     },
                     onDragCancel = { finger = null },

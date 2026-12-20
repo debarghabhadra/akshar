@@ -240,6 +240,7 @@ object TeachWords {
  */
 @Composable
 fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
+    val exampleLabel = com.aksharlens.ui.components.tr("Hear the example")
     val profile by remember { graph.profileRepository.observeProfile() }.collectAsState(initial = null)
     val appLang = com.aksharlens.ui.components.LocalAppLanguage.current
     var lang by remember { mutableStateOf(if (appLang == com.aksharlens.data.settings.AppLanguage.ENGLISH) Lang.ENGLISH else Lang.HINDI) }
@@ -352,7 +353,7 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                             Box(
                                 Modifier.size(Spacing.TouchTarget).clip(CircleShape)
                                     .clickable(role = Role.Button) { say(sentence) }
-                                    .semantics { contentDescription = "Hear the example" },
+                                    .semantics { contentDescription = exampleLabel },
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary) }
                         }

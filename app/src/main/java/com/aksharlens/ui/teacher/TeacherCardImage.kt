@@ -31,9 +31,25 @@ object TeacherCardImage {
     private const val W = 1080
     private const val PAD = 64f
 
-    fun render(context: Context, title: String, heading: String, tips: List<String>, strengths: List<String>, qrText: String, footer: String): Bitmap {
-        val lexend = runCatching { ResourcesCompat.getFont(context, R.font.lexend_400) }.getOrNull() ?: Typeface.DEFAULT
-        val lexendBold = runCatching { ResourcesCompat.getFont(context, R.font.lexend_700) }.getOrNull() ?: Typeface.create(lexend, Typeface.BOLD)
+    /**
+     * [helpsHeading] and [strengthsLabel] come already in the family's language, and [hindiFont]
+     * draws a Hindi card with the family's Hindi letters (audit3): the saved picture matches the
+     * screen instead of mixing English headings and fallback Devanagari into a Hindi card.
+     */
+    fun render(
+        context: Context, title: String, heading: String, tips: List<String>, strengths: List<String>, qrText: String, footer: String,
+        helpsHeading: String = "What helps most",
+        strengthsLabel: String = "Strengths",
+        hindiFont: com.aksharlens.data.settings.HindiFont? = null,
+    ): Bitmap {
+        val (regularRes, boldRes) = when (hindiFont) {
+            null -> R.font.lexend_400 to R.font.lexend_700
+            com.aksharlens.data.settings.HindiFont.NOTO -> R.font.noto_devanagari_400 to R.font.noto_devanagari_700
+            com.aksharlens.data.settings.HindiFont.BALOO -> R.font.baloo2_400 to R.font.baloo2_700
+            com.aksharlens.data.settings.HindiFont.MUKTA -> R.font.mukta_400 to R.font.mukta_700
+        }
+        val lexend = runCatching { ResourcesCompat.getFont(context, regularRes) }.getOrNull() ?: Typeface.DEFAULT
+        val lexendBold = runCatching { ResourcesCompat.getFont(context, boldRes) }.getOrNull() ?: Typeface.create(lexend, Typeface.BOLD)
         fun paint(sizePx: Float, color: Int, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = sizePx; this.color = color; typeface = if (bold) lexendBold else lexend
         }
@@ -46,9 +62,9 @@ object TeacherCardImage {
         val blocks = buildList {
             add(layout(title, paint(44f, AksharColors.Primary.toArgb(), bold = true)))
             add(layout(heading, paint(52f, primary, bold = true)))
-            add(layout("What helps most", paint(36f, secondary, bold = true)))
+            add(layout(helpsHeading, paint(36f, secondary, bold = true)))
             tips.forEach { add(layout("•  $it", paint(38f, primary))) }
-            if (strengths.isNotEmpty()) add(layout("Strengths: " + strengths.joinToString(", "), paint(38f, AksharColors.SageGreen.toArgb(), bold = true)))
+            if (strengths.isNotEmpty()) add(layout("$strengthsLabel: " + strengths.joinToString(", "), paint(38f, AksharColors.SageGreen.toArgb(), bold = true)))
         }
         val qr = qrBitmap(qrText, pixelsPerModule = 10)
         val qrSide = 560

@@ -56,13 +56,14 @@ import com.aksharlens.ui.theme.Spacing
 /** The pill under Letter Trace's title: the letter being traced. Tapping it opens the library. */
 @Composable
 fun LetterPill(letter: String, onClick: () -> Unit) {
+    val pickLabel = com.aksharlens.ui.components.tr("Pick a letter"); val tracingLabel = com.aksharlens.ui.components.tr("Tracing {0}. Pick a letter").replace("{0}", letter)
     Row(
         Modifier
             .heightIn(min = Spacing.TouchTarget)
             .clip(RoundedCornerShape(28.dp))
             .background(AksharColors.PrimarySoft)
-            .clickable(role = Role.Button, onClickLabel = "Pick a letter", onClick = onClick)
-            .semantics { contentDescription = "Tracing $letter. Pick a letter" }
+            .clickable(role = Role.Button, onClickLabel = pickLabel, onClick = onClick)
+            .semantics { contentDescription = tracingLabel }
             .padding(horizontal = 22.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -85,6 +86,7 @@ fun LetterLibrary(
     onPick: (group: TraceGroup, base: String?, index: Int) -> Unit,
     onClose: () -> Unit,
 ) {
+    val closeLabel = com.aksharlens.ui.components.tr("Close")
     var tab by remember { mutableStateOf(currentGroup.tab) }
     var group by remember { mutableStateOf(currentGroup) }
     var base by remember { mutableStateOf(if (currentGroup == TraceGroup.MATRA) currentBase else null) }
@@ -102,9 +104,9 @@ fun LetterLibrary(
             Box(Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.align(Alignment.CenterStart).size(Spacing.TouchTarget).clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Close", onClick = onClose),
+                        .clickable(role = Role.Button, onClickLabel = closeLabel, onClick = onClose),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Close, "Close", tint = AksharColors.TextPrimary) }
+                ) { Icon(Icons.Filled.Close, closeLabel, tint = AksharColors.TextPrimary) }
                 Text("Pick a letter", style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
             }
 
@@ -137,12 +139,13 @@ fun LetterLibrary(
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TraceLibrary.groups(tab).forEach { g ->
                     val on = g == group
+                    val groupTitle = com.aksharlens.ui.components.tr(g.title)
                     Box(
                         Modifier.heightIn(min = Spacing.TouchTarget).clip(Shapes.Lg)
                             .background(if (on) AksharColors.PrimarySoft else AksharColors.Surface)
                             .border(if (on) 2.dp else 1.dp, if (on) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Lg)
                             .clickable(role = Role.Button) { group = g; base = null }
-                            .semantics { selected = on; contentDescription = g.title }
+                            .semantics { selected = on; contentDescription = groupTitle }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -159,7 +162,7 @@ fun LetterLibrary(
                         Modifier.heightIn(min = Spacing.TouchTarget).clip(Shapes.Md).clickable(role = Role.Button) { base = null }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the letters", tint = AksharColors.Primary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, com.aksharlens.ui.components.tr("Back to the letters"), tint = AksharColors.Primary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.size(4.dp))
                         Text("Letters", style = AksharType.LabelLg, color = AksharColors.Primary)
                     }
