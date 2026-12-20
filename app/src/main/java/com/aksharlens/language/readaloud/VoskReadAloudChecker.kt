@@ -80,7 +80,27 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
     private fun hasMicPermission() =
         app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Frees every loaded speech model, after any listen still running (models are only used under
+     * [micLock]). The Hindi model alone takes well over 100 MB of native memory once loaded.
+     */
+    override fun release() {
+        scope.launch { micLock.withLock { freeModels { true } } }
+    }
+
+    /** Removes the models [which] selects and closes each one once it has finished loading. */
+    private fun freeModels(which: (Lang) -> Boolean) {
+        for (lang in models.keys.filter(which)) {
+            val d = models.remove(lang) ?: continue
+            scope.launch { runCatching { d.await()?.close() } }
+            DevLog.i(TAG, "speech model ${lang.bcp47} freed")
+        }
+    }
+
     private fun model(lang: Lang): CompletableDeferred<Model?> = models.getOrPut(lang) {
+        // Only one language's model stays loaded: switching language frees the other one
+        // (after any listen still using it) instead of keeping both in memory for good.
+        scope.launch { micLock.withLock { freeModels { it != lang } } }
         CompletableDeferred<Model?>().also { d ->
             scope.launch {
                 d.complete(

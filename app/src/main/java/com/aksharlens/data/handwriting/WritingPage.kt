@@ -74,8 +74,10 @@ class WritingPageStore(private val file: File) {
         if (!file.exists()) return null
         val lines = file.readLines()
         val at = lines.firstOrNull()?.toLongOrNull() ?: return null
-        WritingPage(at, lines.drop(1).filter { it.isNotBlank() }.map { l ->
+        // A damaged line is skipped on its own; the rest of the page still shows (CT-23).
+        WritingPage(at, lines.drop(1).filter { it.isNotBlank() }.mapNotNull { l ->
             val p = l.split('\t')
+            if (p.size < 2) return@mapNotNull null
             PageWord(p[0], p[1], p.getOrElse(2) { "" }.split(',').mapNotNull { it.toIntOrNull() }, p.getOrElse(3) { "1" } == "1", p.getOrElse(4) { "0" } == "1")
         })
     }.getOrNull()

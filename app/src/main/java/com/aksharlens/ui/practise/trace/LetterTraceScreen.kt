@@ -108,11 +108,26 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     val context = LocalContext.current
     // Hindi letters come from Stroke Studio's export when it is bundled, otherwise from
     // assets/trace/letters.json (with the matras and capitals). A set shows only when it has letters.
-    remember {
-        TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
-        TraceCards.loadLetters { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
-        true // remember needs a value (lint RememberReturnType); loading runs once, as before.
+    // The files are read off the main thread, once per process (CT-13); the page shows when ready.
+    val ready by androidx.compose.runtime.produceState(TraceCards.loaded) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TraceCards.loadAll(
+                { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() },
+                { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() },
+            )
+        }
+        value = true
     }
+    if (!ready) {
+        Box(modifier.fillMaxSize())
+        return
+    }
+    LetterTraceBody(graph, onBack, lesson, modifier)
+}
+
+@Composable
+private fun LetterTraceBody(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier) {
+    val context = LocalContext.current
     // Which library group is being traced; for matras also the letter they sit on.
     var group by remember { mutableStateOf(TraceGroup.MIXED_UP) }
     var base by remember { mutableStateOf<String?>(null) }

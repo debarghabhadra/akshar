@@ -117,6 +117,19 @@ object TraceCards {
         capitals = parsed.capitals
     }
 
+    /** True once both files were read (or found missing); set by [loadAll]. */
+    @Volatile
+    var loaded: Boolean = false
+        private set
+
+    /** Reads both letter files once. Disk work: call it off the main thread (CT-13). */
+    fun loadAll(readHindi: () -> String?, readLetters: () -> String?) {
+        if (loaded) return
+        loadHindi(readHindi)
+        loadLetters(readLetters)
+        loaded = true
+    }
+
     /** Sets that have letters to trace. */
     fun availableSets(): List<TraceSet> = TraceSet.entries.filter { forSet(it).isNotEmpty() }
 

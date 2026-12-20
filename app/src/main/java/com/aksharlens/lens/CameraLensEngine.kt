@@ -70,6 +70,8 @@ class CameraLensEngine(
     private val closed = AtomicBoolean(false)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "lens-analysis") }
     private val ocr = MlKitPageReader()
+    // OCR runs on Dispatchers.Default; the reader is freed only after the read in flight ends (CT-04).
+    private val ocrGuard = com.aksharlens.core.InUseCloser { ocr.close() }
     // Created on the analysis thread with the first frame: loading the model must not block the UI.
     private var hand: HandTracker? = null
     private var analysis: ImageAnalysis? = null
@@ -204,6 +206,13 @@ class CameraLensEngine(
     private fun runOcr(fallback: Bitmap, keyframe: LumaFrame, quick: Boolean = false) {
         DevLog.i(TAG, "OCR pass started")
         scope.launch(Dispatchers.Default) {
+            if (!ocrGuard.acquire()) { fallback.recycle(); return@launch }
+            try { ocrPass(fallback, keyframe, quick) } finally { ocrGuard.release() }
+        }
+    }
+
+    private suspend fun ocrPass(fallback: Bitmap, keyframe: LumaFrame, quick: Boolean) {
+        run {
             val shot = if (quick) null else still?.let { withTimeoutOrNull(STILL_TIMEOUT_MS) { takeStill(it) } }
             val photo = shot?.takeIf { sameView(it, fallback) }
             if (shot != null && photo == null) shot.recycle()
@@ -435,7 +444,7 @@ class CameraLensEngine(
         )
         executor.execute {
             hand?.close()
-            ocr.close()
+            ocrGuard.close()
         }
         executor.shutdown()
     }
