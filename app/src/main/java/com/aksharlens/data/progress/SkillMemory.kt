@@ -102,6 +102,18 @@ class SkillMemory(
 
     fun get(id: SkillId): SkillState? = synchronized(lock) { map[id] }
 
+    /** Replaces everything with [file] and saves it (Developer mode's practice for screenshots). */
+    fun replaceAll(file: SkillFile) {
+        synchronized(lock) {
+            map.clear(); dayMs.clear(); dayLog.clear()
+            file.skills.forEach { map[it.id] = it }
+            dayMs.putAll(file.days)
+            dayLog.putAll(file.log)
+            learner = file.model
+        }
+        publish(); save()
+    }
+
     fun clear() {
         synchronized(lock) { map.clear(); dayMs.clear(); dayLog.clear(); learner = LearnerModel.DEFAULT }
         publish()
