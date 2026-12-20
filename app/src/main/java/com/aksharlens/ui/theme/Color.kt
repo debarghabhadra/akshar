@@ -36,4 +36,14 @@ object AksharColors {
     val LensGlass = Color(0xA6141414)
 
     val CardShadow = Color(0x0F1F2933) // rgba(31,41,51,0.06)
+
+    // The night sky on the stars page (dark teal, soft gold stars). Calm, never black.
+    val SkyNight = Color(0xFF123F45)
+    val SkyGold = Color(0xFFFFD27A)
+    val SkyMoon = Color(0xFFFFF3C9)
+    val OnSkyNight = Color(0xFFFFFFFF)
+    val OnSkyNightSoft = Color(0xFFCFE3E1)
+    val OnSkyGold = Color(0xFF4A3300)
+    val SkyGlass = Color(0x24FFFFFF)        // round buttons on the night sky
+    val AmberText = Color(0xFFB86A0E)       // amber words on cream (passes 4.5:1 at bold 15sp)
 }
