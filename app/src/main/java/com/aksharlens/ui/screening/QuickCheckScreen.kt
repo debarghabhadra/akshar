@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -50,6 +48,7 @@ import com.aksharlens.data.progress.recordAll
 import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
+import com.aksharlens.ui.components.AdaptiveOptions
 import com.aksharlens.ui.components.AnswerCard
 import com.aksharlens.ui.components.BilingualText
 import com.aksharlens.ui.components.ChoiceChip
@@ -259,10 +258,12 @@ private fun ItemView(
     val latin = item.lang == Lang.ENGLISH
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
         GameTopBar(roundNumber, roundCount, progress, onBack, onReplay)
+        // No scrolling: the prompt and the play button keep their size, and the options share
+        // what is left (one per row on most phones, two columns only on very short ones).
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.prompt, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
@@ -272,20 +273,18 @@ private fun ItemView(
                 }
             }
             PlayButton(onReplay, "Play word sound")
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.StackGap)) {
-                item.options.forEach { option ->
-                    val faded = option.id in tried
-                    AnswerCard(
-                        label = option.label,
-                        selected = option.id == selected,
-                        enabled = selected == null && !faded,
-                        onClick = { onAnswer(option.id) },
-                        modifier = if (faded) Modifier.alpha(0.4f) else Modifier,
-                        // No pictures: only some words had one, which looked like a hint.
-                        iconKey = null,
-                        labelStyle = if (latin) AksharType.HeadlineLg else AksharType.ReadingWord,
-                    )
-                }
+            AdaptiveOptions(item.options, Modifier.weight(1f)) { option, height, mod ->
+                val faded = option.id in tried
+                AnswerCard(
+                    label = option.label,
+                    selected = option.id == selected,
+                    enabled = selected == null && !faded,
+                    onClick = { onAnswer(option.id) },
+                    modifier = mod.height(height).then(if (faded) Modifier.alpha(0.4f) else Modifier),
+                    // No pictures: only some words had one, which looked like a hint.
+                    iconKey = null,
+                    labelStyle = if (latin) AksharType.HeadlineLg else AksharType.ReadingWord,
+                )
             }
         }
         OllieSays(

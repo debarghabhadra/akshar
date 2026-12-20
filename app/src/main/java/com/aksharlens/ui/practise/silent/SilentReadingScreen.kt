@@ -305,6 +305,7 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
             // Line level: no look-backs are claimed; leaving the page stands in for long pauses.
             expectedLines, r.linesFollowed, r.reReads, if (r.lineLevel) r.lookAways else r.longPauses, r.enoughData,
             paragraphs = pages.size,
+            lineLevel = if (r.lineLevel) com.aksharlens.data.progress.LineLevelReading(r.wordsRead, r.durationMs, r.lookAways) else null,
         ).let { m.recordAll(it) }
         phase = Phase.DONE
     }

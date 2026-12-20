@@ -78,4 +78,17 @@ class TeachWordsTest {
         // Ollie's Hindi hint names the same word the Hindi button shows.
         assertTrue(ChildCopy.teachNoMic.hi!!.contains(TeachWords.label(ChildCopy.teachHearHint, hi)))
     }
+
+    @Test fun highlightFindsTheWholeWordOnly() {
+        assertEquals(4..6, TeachWords.highlight("The cat is on the mat.", "cat"))
+        assertEquals(0..2, TeachWords.highlight("Cat and dog.", "cat"))
+        assertEquals(null, TeachWords.highlight("I catch the ball.", "cat"))
+        assertEquals(5..9, TeachWords.highlight("मेरी किताब नई है।", "किताब"))
+        assertEquals(null, TeachWords.highlight("पानी में मछलियाँ हैं।", "मछली"))
+    }
+
+    @Test fun hintSoundsOutThenSaysTheWord() {
+        assertEquals(listOf("कि", "ता", "ब", "किताब"), TeachWords.hintParts(listOf("कि", "ता", "ब"), "किताब"))
+        assertEquals(listOf("cat"), TeachWords.hintParts(listOf("cat"), "cat"))
+    }
 }

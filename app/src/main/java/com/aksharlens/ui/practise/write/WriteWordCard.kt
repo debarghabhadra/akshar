@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -68,6 +69,7 @@ import com.aksharlens.ui.theme.Shapes
 import kotlinx.coroutines.launch
 import com.aksharlens.ui.theme.Spacing
 import com.aksharlens.ui.components.OllieMood
+import com.aksharlens.ui.components.WordPieceRows
 
 /** What one Write-what-you-hear word gave: how it went and the skill signals to remember. */
 data class WriteResult(val outcome: Outcome, val check: WordCheck?, val signals: List<Signal>)
@@ -94,9 +96,12 @@ fun WriteWordCard(
         val u = if (hindi) graph.wordDecoder.decode(word).syllables.map { it.text }.filter { it.isNotBlank() } else WriteCandidates.englishUnits(word)
         u.ifEmpty { listOf(word) }
     }
+    // Where a long word may break onto a second row (Hindi pieces are syllables already).
+    val syllables = remember(word) { if (hindi) units else graph.wordDecoder.decode(word).syllables.map { it.text } }
     val boxes = remember(word) { mutableStateListOf<List<List<Pt>>>() }
     val current = remember(word) { mutableStateListOf<List<Pt>>() }
     var redraw by remember(word) { mutableIntStateOf(0) }
+    var padSize by remember { mutableStateOf(1f to 1f) }
     var replays by remember(word) { mutableIntStateOf(0) }
     var recognizer by remember(word) { mutableStateOf<HandwritingRecognizer?>(null) }
     var result by remember(word) { mutableStateOf<Triple<List<String?>, WordCheck, List<Signal>>?>(null) }
@@ -142,6 +147,27 @@ fun WriteWordCard(
             }
             return
         }
+        val hindiReader = if (hindi && units.all { HindiAkshara.split(it) != null }) HindiLetterReader.get(context) else null
+        if (hindiReader != null) {
+            // Every akshara is one the trained Hindi reader knows: read each box, as in English.
+            val read = boxes.mapIndexed { i, strokes ->
+                if (strokes.isEmpty()) null else {
+                    val (b, m) = hindiReader.probabilities(strokes)
+                    val r = HindiAkshara.decide(b, m, units[i])
+                    val tb = b.indices.sortedByDescending { b[it] }.take(2).joinToString(" ") { "${HindiAkshara.BASES.getOrElse(it) { "#" }} %.2f".format(b[it]) }
+                    val tm = m.indices.sortedByDescending { m[it] }.take(2).joinToString(" ") { "${HindiAkshara.MATRAS[it].ifEmpty { "-" }} %.2f".format(m[it]) }
+                    DevLog.i("ui", "write top ${units[i]}: $tb | $tm -> ${r ?: "?"}")
+                    r
+                }
+            }
+            val check = WriteReading.check(word, units, units.indices.map { !boxes.getOrNull(it).isNullOrEmpty() }, read)
+            val signals = Signals.writing(listOf(check), dictation = true)
+            DevLog.i("ui", "write what you hear: ${units.size} boxes, Hindi reader, ${check.status}")
+            boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)} ${padSize.first.toInt()}x${padSize.second.toInt()}: ${InkLog.encodeInBox(strokes, padSize.first, padSize.second)}") }
+            result = Triple(read, check, signals)
+            hear()
+            return
+        }
         if (hindi) {
             // Ollie can't tell aksharas apart reliably, but can tell a scribble from writing:
             // only real writing goes on to "Does yours look the same?".
@@ -152,14 +178,20 @@ fun WriteWordCard(
             hear()
             return
         }
+        // English: the trained letter readers (picture + path) when bundled; else the old matcher.
+        val reader = LetterReader.get(context)
+        val probs = arrayOfNulls<FloatArray>(boxes.size)
         val results = boxes.mapIndexed { i, strokes ->
-            if (rec == null || strokes.isEmpty()) null
-            else rec.recognise(strokes, WriteCandidates.forUnit(units.getOrNull(i) ?: "", hindi).takeIf { hindi }, units.getOrNull(i))
+            when {
+                strokes.isEmpty() -> null
+                reader != null -> reader.read(strokes, units.getOrNull(i)).also { probs[i] = it.second }.first
+                else -> rec.recognise(strokes, null, units.getOrNull(i))
+            }
         }
         val read: List<String?> = results.map { r -> r?.takeIf { it.sure }?.best }
         // Learn this child's handwriting only from letters read clearly as the one they meant.
         val ink = WritingModels.personal(context)
-        boxes.forEachIndexed { i, strokes ->
+        if (reader == null) boxes.forEachIndexed { i, strokes ->
             val r = results.getOrNull(i)
             if (r != null && r.clear && r.best == units.getOrNull(i)) ink.add(units[i], strokes)
         }
@@ -172,7 +204,8 @@ fun WriteWordCard(
         // What each box was read as, so a report from the phone shows why a letter didn't count.
         DevLog.i("ui", "write what you hear: " + results.mapIndexed { i, r -> "${units.getOrNull(i)}=" + (r?.let { "${it.best}${if (it.sure) "" else "?"} %.2f/${it.second} %.2f".format(it.bestScore, it.secondScore) } ?: "-") }.joinToString(" "))
         // The ink itself, small and rounded (no picture), so real handwriting can be checked later.
-        boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)}: ${InkLog.encode(strokes)}") }
+        probs.forEachIndexed { i, p -> if (p != null) DevLog.i("ui", "write top ${units.getOrNull(i)}: " + LetterDecision.CLASSES.indices.sortedByDescending { p[it] }.take(3).joinToString(" ") { "${LetterDecision.CLASSES[it]} %.2f".format(p[it]) }) }
+        boxes.forEachIndexed { i, strokes -> if (strokes.isNotEmpty()) DevLog.i("ui", "write ink ${units.getOrNull(i)} ${padSize.first.toInt()}x${padSize.second.toInt()}: ${InkLog.encodeInBox(strokes, padSize.first, padSize.second)}") }
         result = Triple(read, check, signals)
         hear()
     }
@@ -188,23 +221,20 @@ fun WriteWordCard(
         ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
 
         // The child's boxes so far (small), then Ollie's neat version once done.
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-            units.indices.forEach { i ->
-                val active = result == null && !selfCheck && i == boxes.size
-                Box(
-                    Modifier.size(52.dp).clip(Shapes.Sm)
-                        .background(AksharColors.Surface)
-                        .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
-                ) { boxes.getOrNull(i)?.let { InkView(it, Modifier.fillMaxSize()) } }
-            }
+        // A long word wraps onto two rows at a syllable break, so no box runs off the screen.
+        WordPieceRows(units, syllables) { i, sz ->
+            val active = result == null && !selfCheck && i == boxes.size
+            Box(
+                Modifier.size(sz).clip(Shapes.Sm)
+                    .background(AksharColors.Surface)
+                    .border(if (active) 2.dp else 1.dp, if (active) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
+            ) { boxes.getOrNull(i)?.let { InkView(it, Modifier.fillMaxSize()) } }
         }
         val done = result
         if (selfCheck) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                units.forEach { u ->
-                    Box(Modifier.size(width = 52.dp, height = 64.dp), contentAlignment = Alignment.Center) {
-                        Text(u, style = AksharType.ReadingWord, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-                    }
+            WordPieceRows(units, syllables) { i, sz ->
+                Box(Modifier.size(width = sz, height = sz + 12.dp), contentAlignment = Alignment.Center) {
+                    Text(units[i], style = AksharType.ReadingWord, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
                 }
             }
             if (hindiMiss) {
@@ -236,12 +266,13 @@ fun WriteWordCard(
                 container = if (same) AksharColors.SageGreen.copy(alpha = 0.15f) else AksharColors.SecondarySoft,
                 content = if (same) AksharColors.SageGreen else AksharColors.OnSecondarySoft,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                units.forEachIndexed { i, u ->
+            WordPieceRows(units, syllables) { i, sz ->
+                run {
+                    val u = units[i]
                     val r = read.getOrNull(i)
                     // Unreadable: mark the boxes Ollie couldn't read (Hindi: [read] holds only those as null).
                     val differs = boxes.getOrNull(i).isNullOrEmpty() || (r != null && r != u) || (unreadable && r == null)
-                    Column(Modifier.size(width = 52.dp, height = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.size(width = sz, height = sz + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             u, style = if (hindi) AksharType.ReadingWord else AksharType.HeadlineLg,
                             color = if (differs) AksharColors.SoftCoral else AksharColors.TextPrimary, textAlign = TextAlign.Center,
@@ -289,6 +320,7 @@ fun WriteWordCard(
                     .background(AksharColors.Surface)
                     .border(2.dp, AksharColors.SurfaceBorder, Shapes.Md)
                     .semantics { contentDescription = "Writing pad, box ${boxes.size + 1} of ${units.size}" }
+                    .onSizeChanged { padSize = it.width.toFloat() to it.height.toFloat() }
                     .pointerInput(word) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
