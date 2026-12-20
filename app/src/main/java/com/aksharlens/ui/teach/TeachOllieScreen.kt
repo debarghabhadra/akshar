@@ -51,7 +51,6 @@ import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.BilingualText
 import com.aksharlens.ui.components.ButtonStyle
-import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.OllieSays
 import com.aksharlens.ui.components.ShrinkToFit
 import com.aksharlens.ui.components.TopBar
@@ -294,7 +293,6 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.StackGap), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar("Teach Ollie", onBack)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OfflineBadge(text = "Offline Mic")
                 com.aksharlens.ui.components.ChoiceChip("हिंदी", lang == Lang.HINDI, {
                     graph.readAloudChecker.cancel(); listenGen++; listening = false; outcome = null; lang = Lang.HINDI
                 }, style = AksharType.BodyHindi)
