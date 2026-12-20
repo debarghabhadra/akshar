@@ -163,3 +163,11 @@ class NeuralSpeechLogicTest {
         assertEquals(0, cb(FloatArray(4)))
     }
 }
+
+class VoiceIdleTest {
+    @org.junit.Test fun freesOnlyAfterTheIdleTime() {
+        org.junit.Assert.assertFalse(VoiceIdle.shouldFree(lastUsedMs = 1_000, nowMs = 50_000, idleMs = 90_000))
+        org.junit.Assert.assertTrue(VoiceIdle.shouldFree(lastUsedMs = 1_000, nowMs = 91_000, idleMs = 90_000))
+        org.junit.Assert.assertTrue(VoiceIdle.shouldFree(lastUsedMs = null, nowMs = 0, idleMs = 90_000))
+    }
+}

@@ -52,4 +52,15 @@ class InUseCloserTest {
         threads.forEach { it.join(10_000) }
         assertEquals(1, freed.get())
     }
+
+    @Test fun releaseWithoutAcquireFailsAndKeepsTheCountRight() {
+        val freed = AtomicInteger()
+        val c = InUseCloser { freed.incrementAndGet() }
+        try { c.release(); org.junit.Assert.fail("expected IllegalStateException") } catch (_: IllegalStateException) {}
+        assertTrue(c.acquire())
+        c.close()
+        assertEquals(0, freed.get()) // still one real user
+        c.release()
+        assertEquals(1, freed.get())
+    }
 }
