@@ -173,6 +173,7 @@ Akshar's own code is under the [Apache License 2.0](LICENSE). Third-party librar
 - Fonts: Lexend, Noto Sans Devanagari, Mukta, Baloo 2, Andika and OpenDyslexic (SIL Open Font License).
 - Models: MediaPipe `hand_landmarker.task` and `face_landmarker.task` (Apache 2.0), and the Vosk small Hindi and Indian English models (Apache 2.0).
 - Voices: Piper `en_US-lessac-medium` and `hi_IN-rohan-medium` (non-commercial licences) on sherpa-onnx (Apache 2.0), which includes espeak-ng (GPL-3.0) and ONNX Runtime. Details and attribution: [docs/VOICES.md](docs/VOICES.md).
+- Hindi voice notice (required by IIT Madras): COPYRIGHT 2016 TTS Consortium, TDIL, Meity represented by Hema A Murthy & S Umesh, DEPARTMENT OF Computer Science and Engineering and Electrical Engineering, IIT Madras. ALL RIGHTS RESERVED. The full notices and licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and in the app (Parent Settings, Licences).
 - Libraries: Google ML Kit Text Recognition v2 (bundled), MediaPipe Tasks, Vosk Android, ZXing, OpenCV, TensorFlow Lite, ONNX Runtime, AndroidX and Kotlin.
 - Handwriting: the English line reader uses PaddleOCR's PP-OCRv5 recognition model (Apache 2.0), alongside our own trained TFLite line and letter models.
 - Recorded audio: Ollie's lines and the letter sounds were made with ElevenLabs on the free plan (non-commercial, credited in the app's Settings). Voices and audio will be replaced with commercially licensed ones before any public release.
