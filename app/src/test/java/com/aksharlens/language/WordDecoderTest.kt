@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TRACK B placeholder test. Replace with the akshara + syllable golden-list tests (docs/TESTING.md §1.1–1.2).
+ * Word decoder basics: akshara and syllable splits (docs/TESTING.md §1.1–1.2).
  */
-class LanguagePlaceholderTest {
+class WordDecoderTest {
     @Test
     fun decodesKitaab() {
         val d = LanguageModule.wordDecoder().decode("किताब")

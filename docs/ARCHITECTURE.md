@@ -36,7 +36,7 @@ Tests mirror this: `app/src/test/java/com/aksharlens/{core,lens,language,data}/�
 
 ```
 CameraX Preview ──────────────────────────────────────────────► PreviewView (screen)
-CameraX ImageAnalysis (YUV 1280x720, KEEP_ONLY_LATEST)
+CameraX ImageAnalysis (RGBA 1280x960, 4:3, KEEP_ONLY_LATEST)
    │
    ├─(every frame, ~30 fps)──► MediaPipe HandLandmarker (LIVE_STREAM, GPU→CPU fallback)
    │                              └─ landmark 8 (index tip) → FingerTip (normalised, upright)

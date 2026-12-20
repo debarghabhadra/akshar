@@ -48,6 +48,10 @@ Every model is **bundled in the APK and runs on the phone**. The app uses **no c
 | Vosk `vosk-model-small-hi-0.22` (`assets/vosk/hi`, 79 MB) | Hindi speech recognition in Teach Ollie | On device | alphacephei.com/vosk, Apache 2.0 |
 | Vosk `vosk-model-small-en-in-0.4` (`assets/vosk/en`, 55 MB) | Indian English speech recognition | On device | alphacephei.com/vosk, Apache 2.0 |
 | Piper voices `en_US-lessac-medium` and `hi_IN-rohan-medium`, int8 (`assets/tts`, 37 MB) on sherpa-onnx 1.13.8 | Ollie's voice in English and Hindi | On device | Voices: non-commercial licences (Lessac, IIT Madras IndicTTS); sherpa-onnx Apache 2.0 with espeak-ng GPL-3.0. See [docs/VOICES.md](docs/VOICES.md) |
+| Recorded Ollie lines and letter sounds (`assets/voice`, `assets/audio`) | Fixed lines in a recorded voice (Hindi lines in a female voice) | On device, played from the APK | Made with ElevenLabs on the free plan (non-commercial). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| PaddleOCR PP-OCRv5 English recogniser `assets/handwriting/ppocr_en_rec.onnx` on ONNX Runtime 1.28 | Reading a photo of the child's English writing | On device (memory-mapped, CPU) | PaddleOCR, Apache 2.0; ONNX Runtime, MIT |
+| Our TFLite models `assets/handwriting/lines*.tflite`, `assets/letters/*.tflite` on TensorFlow Lite 2.17 | Finding writing lines; reading single English letters and Hindi aksharas | On device | Trained by the team; TensorFlow Lite, Apache 2.0 |
+| OpenCV 4.13 | Cropping and straightening a photo of a writing page | On device | Apache 2.0 |
 | Android TextToSpeech (hi-IN, en-IN) | Fallback only, if a built-in voice can't load | On device (system engine) | Android platform |
 | Akshara / matra splitter, handwriting matcher, line locator | Syllables, writing check, fingertip-to-line mapping | On device, pure Kotlin | Our code |
 
@@ -69,7 +73,19 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties        # Windows: sdk.dir
 
 # Unit tests + debug APK + lint
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # Windows: gradlew.bat ...
+
+# Instrumented smoke tests (needs a device or emulator)
+./gradlew :app:connectedDebugAndroidTest
 ```
+
+### Signed release build
+
+Release builds are never signed with the public debug key. Put the team key next to `settings.gradle.kts`:
+
+- `akshar-release.jks` (the keystore)
+- `keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`
+
+Both are in `.gitignore`; never commit them. Then run `./gradlew :app:assembleRelease`. Without the key the release APK is left unsigned. Keep the key safe: an app signed with a different key cannot be installed over this one.
 
 - The first build downloads Gradle 8.14.3 and the dependencies, so it needs internet once. After that, `./gradlew --offline` works.
 - The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
@@ -97,7 +113,9 @@ On first start, choose English, Hindi or both, then allow the camera (and the mi
 - **Unit tests:** JVM tests in `app/src/test` cover the contracts, OCR line mapping, fingertip refinement, akshara splitting, writing checks, adaptive lessons and the Vosk JSON parsing.
   - Run them with `./gradlew :app:testDebugUnitTest`.
   - The reports are in `app/build/reports/tests/`.
-- **Lint:** `./gradlew :app:lintDebug` reports 0 errors (a few style warnings remain). `app/lint.xml` ignores version-bump hints, `Aligned16KB` (third-party native libraries we cannot rebuild) and `ChromeOsAbiSupport`.
+- **Instrumented tests:** `app/src/androidTest` has smoke tests (app start, Room read/write, the language choice is saved, Delete all data). Run them with `./gradlew :app:connectedDebugAndroidTest`.
+- **CI:** GitHub Actions (`.github/workflows/android.yml`) runs the unit tests, lint and a debug build on every push and pull request, then the smoke tests on an emulator.
+- **Lint:** `./gradlew :app:lintDebug` reports 0 errors (a few style warnings remain). `app/lint.xml` ignores version-bump hints and `ChromeOsAbiSupport`. The 16 KB page-size check (`Aligned16KB`) is on: every native library in the APK is 16 KB aligned.
 - **Permissions check:**
   ```bash
   aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk
@@ -138,17 +156,21 @@ More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The decision l
   | Quick Check results, words read in Live Lens, practice history | Lessons that adapt, parent report |
   | Handwriting shapes learned from the child, last checked writing page | Reading the child's own writing |
   | Settings, the grown-up code (salted PBKDF2-SHA256, 210,000 rounds) | App settings, parent area lock |
-  | Last crash details, if the app ever closes on an error (code lines only, kept at most 7 days) | So a grown-up can copy it for the team; never sent |
+  | Last crash report, if the app ever closes on an error: time, error type and message, and the code lines it went through (kept at most 7 days) | Debug builds can copy it for the team; never sent, and never shown in release builds |
 
-- **Delete all data** (parent area) removes all of the above, every other file and setting the app keeps, the app's cache, and the teacher cards Akshar saved to Pictures. Only the speech-model copy unpacked from the APK stays, which holds no child data. The app then starts again from the language picker.
+- **Delete all data** (parent area) removes all of the above, every other file and setting the app keeps, the app's cache, the teacher cards Akshar saved to Pictures, and the files it saved to `Download/Akshar-*`. Only the speech-model copy unpacked from the APK stays, which holds no child data. The app then starts again from the language picker.
 - **Grown-up code:** after 5 wrong codes the pad waits 30 seconds, doubling up to 15 minutes, so it can't be guessed quickly.
 - **Release builds** are signed with the team's own key (never the public debug key) and have no Developer mode.
 - **For children:** the app never shows a score, a timer or the word "wrong".
 - **For parents:** report pages say "This is not a diagnosis".
 
+## Licence
+
+Akshar's own code is under the [Apache License 2.0](LICENSE). Third-party libraries, models, fonts and audio keep their own licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Third-party assets
 
-- Fonts: Lexend and Noto Sans Devanagari (SIL Open Font License).
+- Fonts: Lexend, Noto Sans Devanagari, Mukta, Baloo 2, Andika and OpenDyslexic (SIL Open Font License).
 - Models: MediaPipe `hand_landmarker.task` and `face_landmarker.task` (Apache 2.0), and the Vosk small Hindi and Indian English models (Apache 2.0).
 - Voices: Piper `en_US-lessac-medium` and `hi_IN-rohan-medium` (non-commercial licences) on sherpa-onnx (Apache 2.0), which includes espeak-ng (GPL-3.0) and ONNX Runtime. Details and attribution: [docs/VOICES.md](docs/VOICES.md).
 - Libraries: Google ML Kit Text Recognition v2 (bundled), MediaPipe Tasks, Vosk Android, ZXing, OpenCV, TensorFlow Lite, ONNX Runtime, AndroidX and Kotlin.

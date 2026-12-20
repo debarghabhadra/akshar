@@ -11,9 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TRACK A placeholder test. Replace/extend with StableDwellDetector tests (docs/TESTING.md §1.3).
+ * Dwell timing and the word-above-finger locator (docs/TESTING.md §1.3).
  */
-class DwellPlaceholderTest {
+class DwellAndLocatorTest {
     private val word = DemoPage.kitaab
     private fun tip(t: Long) = FingerTip(NPoint(word.box.centerX, word.box.bottom + 0.03f), 0.9f, t)
 

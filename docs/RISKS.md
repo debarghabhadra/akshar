@@ -21,6 +21,6 @@ Goal: if the live camera fails on stage, the same Live Lens UI keeps working in 
 
 - **What it is:** `ReplayLensEngine` (Track A, `lens/demo/`) implements the same `LensEngine` contract. It shows a **pre-recorded photo of the demo page** (`assets/demo/page.jpg`) instead of the camera preview and replays a **recorded finger path** (`assets/demo/finger_path.json`: `[{t, x, y}]`, normalised) plus the **pre-computed `PageText`** for that photo (`assets/demo/page_text.json`). Dwell, decoding, colours, animation and voice all run for real on top of it.
 - **How to record (hour 8–10):** on the demo page, in live mode, a debug button dumps the current `PageText` and the next 20 s of `FingerTip`s to app files; copy them into `assets/demo/` with `adb pull`. Until then the built-in `DemoPage` fake is used.
-- **How to switch on:** Parent area → Settings → "Demo safe mode" (Track C), or Developer mode. (A long-press on the lens title was planned but is not built.) The badge reads "Offline • Airplane Mode • Demo" — we never present a replay as live.
+- **How to switch on:** Parent area → Settings → "Demo safe mode" (Track C), or, in debug builds with Developer mode on, a 2-second hold on the lens title. The badge reads "Offline • Airplane Mode • Demo" — we never present a replay as live.
 - **Rehearse it:** at least one of the three rehearsals (H10–11) switches to safe mode mid-demo.
 - **Last line of defence:** the backup screen recording (H11) on two laptops and a phone.
