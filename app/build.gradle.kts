@@ -180,7 +180,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 2
-        versionName = "1.0.0-finals"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // Demo phone is arm64 (iQOO IV2201). Cuts the debug APK roughly in half. See DECISIONS.md.
@@ -287,6 +287,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.exifinterface)
     // Offline speech recognition for Teach Ollie (Hindi + English models bundled in assets/vosk).
     implementation(libs.vosk.android)
     // Built-in natural voices (English + Hindi Piper voices on sherpa-onnx). Not on Maven Central,

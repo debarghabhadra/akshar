@@ -45,4 +45,16 @@ class ParentCodeSecurityTest {
         // Clock moved backwards: wait the full time, never forever.
         assertEquals(30_000L, CodeLockout.remaining(5, t, t - 5_000))
     }
+
+    @Test fun clockMovedForwardDoesNotEndTheWaitBeforeARestart() {
+        val wall = 1_000_000L
+        val boot = 50_000L
+        // Clock set a day ahead 5 s after the 5th wrong code: still 25 s left (time since boot counts).
+        assertEquals(25_000L, CodeLockout.remaining(5, wall, wall + 86_400_000L, boot, boot + 5_000))
+        assertEquals(0L, CodeLockout.remaining(5, wall, wall, boot, boot + 31_000))
+        // After a restart (time since boot is smaller again) the wall clock is used.
+        assertEquals(20_000L, CodeLockout.remaining(5, wall, wall + 10_000, boot, 1_000))
+        // Not known (saved by an older version): wall clock as before.
+        assertEquals(10_000L, CodeLockout.remaining(5, wall, wall + 20_000, 0L, 999_999))
+    }
 }

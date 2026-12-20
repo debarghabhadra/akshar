@@ -74,6 +74,9 @@ interface ScreeningDao {
 
     @Query("DELETE FROM screening_result")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM screening_result WHERE takenAtMs = :takenAtMs")
+    suspend fun deleteTakenAt(takenAtMs: Long): Int
 }
 
 @Dao
@@ -98,7 +101,7 @@ interface ReadingEventDao {
 @Database(
     entities = [ChildEntity::class, ScreeningResultEntity::class, ReadingEventEntity::class],
     version = 2,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AksharDatabase : RoomDatabase() {
     abstract fun childDao(): ChildDao

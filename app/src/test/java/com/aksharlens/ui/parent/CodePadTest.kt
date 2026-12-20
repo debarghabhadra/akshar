@@ -43,4 +43,17 @@ class CodePadTest {
         assertEquals("", pad.typed)
         assertEquals(CodePad.Stage.ENTER, pad.stage)
     }
+
+    @Test
+    fun rotationKeepsTypedDigitsButNeverTheFirstCode() {
+        val enter = CodePad(hasCode = true)
+        enter.restore("25", CodePad.Stage.ENTER)
+        assertEquals("25", enter.typed)
+        assertEquals(CodePad.Result.Check("2580"), enter.type("80"))
+        // "Type it once more" can't be restored (the first code is never saved): choose again.
+        val again = CodePad(hasCode = false)
+        again.restore("12", CodePad.Stage.AGAIN)
+        assertEquals(CodePad.Stage.CHOOSE, again.stage)
+        assertEquals("", again.typed)
+    }
 }

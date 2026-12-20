@@ -159,6 +159,7 @@ fun GuidedScreen(
 /** Round "?" that replays the screen's guide. 48 dp touch target. */
 @Composable
 fun HelpButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val helpLabel = com.aksharlens.ui.components.tr("Show me how this works")
     Box(
         modifier
             .size(Spacing.TouchTarget)
@@ -166,7 +167,7 @@ fun HelpButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .background(AksharColors.Surface)
             .border(1.dp, AksharColors.SurfaceBorder, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Show me how this works" },
+            .semantics { contentDescription = helpLabel },
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, tint = AksharColors.Primary)

@@ -111,7 +111,9 @@ private fun minutesColor(ms: Long): Color {
 @Composable
 fun PracticeCalendar(calendar: List<Long>, modifier: Modifier = Modifier) {
     val weeks = listOf("3 wk ago", "2 wk ago", "Last wk", "This wk")
-    val dayNames = listOf("M", "T", "W", "T", "F", "S", "S")
+    // Weekday initials in the family's language (सो मं बु गु शु श र for Hindi).
+    val dayNames = if (com.aksharlens.ui.components.LocalAppLanguage.current == com.aksharlens.data.settings.AppLanguage.HINDI)
+        listOf("सो", "मं", "बु", "गु", "शु", "श", "र") else listOf("M", "T", "W", "T", "F", "S", "S")
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Spacer(Modifier.width(56.dp))

@@ -124,7 +124,7 @@ fun LetterCollector(onBack: () -> Unit) {
                 AksharButton("Skip letter", { strokes.clear(); index++ }, Modifier.weight(1f), ButtonStyle.Outlined)
                 AksharButton(if (copied) "Copied" else "Copy all", {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Akshar letters", saved.joinToString("\n")))
+                    com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar letters", saved.joinToString("\n"))
                     copied = true
                 }, Modifier.weight(1f), ButtonStyle.Outlined)
             }

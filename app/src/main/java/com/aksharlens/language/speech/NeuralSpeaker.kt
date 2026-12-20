@@ -131,6 +131,19 @@ class NeuralSpeaker(
         guard.reset()
     }
 
+    /**
+     * Frees both loaded voices (about 60 MB of native memory each) on the voice thread, so never
+     * during synthesis. The next word reloads its voice; [failed] languages stay on the phone's voice.
+     */
+    override fun releaseModels() {
+        if (shutDown) return
+        submit {
+            val freed = engines.keys.toList()
+            freed.forEach { l -> engines.remove(l)?.let { runCatching { it.release() } } }
+            if (freed.isNotEmpty()) DevLog.i(TAG, "voices freed: ${freed.joinToString { it.bcp47 }}")
+        }
+    }
+
     override fun shutdown() {
         shutDown = true
         generation.incrementAndGet()

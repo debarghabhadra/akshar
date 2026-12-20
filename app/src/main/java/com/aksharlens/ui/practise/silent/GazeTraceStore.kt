@@ -20,7 +20,7 @@ object GazeTraceStore {
     fun copy(context: Context): Boolean {
         val t = last ?: return false
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Akshar gaze trace", t.encode()))
+        com.aksharlens.core.debug.SensitiveClip.set(cm, "Akshar gaze trace", t.encode())
         return true
     }
 

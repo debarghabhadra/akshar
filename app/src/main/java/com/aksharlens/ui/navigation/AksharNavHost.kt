@@ -119,21 +119,31 @@ fun AksharNavHost(graph: AppGraph) {
                 onProgress = { nav.navigate(Routes.PARENT_PROGRESS) },
                 onWritingCheck = { nav.navigate(Routes.WRITING_PHOTO) },
                 // Settings are wiped too (language and fonts), so start again from the language picker.
-                onDeleted = { nav.navigate(Routes.LANGUAGE) { popUpTo(nav.graph.id) { inclusive = true } } },
+                onDeleted = {
+                    // No child and no code any more: onboarding must run again, and the grown-up
+                    // area must ask for a new code (audit2 R2-HIGH-01).
+                    hasChild = false
+                    com.aksharlens.ui.parent.ParentSession.lock()
+                    nav.navigate(Routes.LANGUAGE) { popUpTo(nav.graph.id) { inclusive = true } }
+                },
             )
         }
         composable(Routes.PARENT_SETTINGS) {
             ParentSettingsScreen(graph, onBack = back, onDeveloper = { nav.navigate(Routes.DEVELOPER) })
         }
+        // Developer tools: debug builds only. Release builds have no way in from the UI, and these
+        // routes also refuse to draw there, in case one is ever reached another way (R2-MED-04).
         composable(Routes.DEVELOPER) {
-            DeveloperScreen(
-                graph, onBack = back,
-                onGazeTest = { nav.navigate(Routes.GAZE_TEST) },
-                onWritingCheck = { nav.navigate(Routes.WRITING_CHECK) },
-            )
+            DebugOnly(back) {
+                DeveloperScreen(
+                    graph, onBack = back,
+                    onGazeTest = { nav.navigate(Routes.GAZE_TEST) },
+                    onWritingCheck = { nav.navigate(Routes.WRITING_CHECK) },
+                )
+            }
         }
-        composable(Routes.GAZE_TEST) { SilentReadingScreen(onBack = back, dotTest = true) }
-        composable(Routes.WRITING_CHECK) { com.aksharlens.ui.dev.WritingCheckScreen(onBack = back) }
+        composable(Routes.GAZE_TEST) { DebugOnly(back) { SilentReadingScreen(onBack = back, dotTest = true) } }
+        composable(Routes.WRITING_CHECK) { DebugOnly(back) { com.aksharlens.ui.dev.WritingCheckScreen(onBack = back) } }
         composable(Routes.TEACHER_CARD) { TeacherCardScreen(graph, onBack = back) }
         composable(Routes.TEACH_OLLIE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.TEACH_OLLIE) { TeachOllieScreen(graph, onBack = back) } }
         composable(Routes.LETTER_TRACE) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.LETTER_TRACE) { LetterTraceScreen(graph, onBack = back) } }
@@ -144,4 +154,12 @@ fun AksharNavHost(graph: AppGraph) {
         composable(Routes.WRITING_PHOTO) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.WRITING_PHOTO) { com.aksharlens.ui.practise.write.WritingPhotoScreen(graph, onBack = back) } }
         composable(Routes.TODAY) { com.aksharlens.ui.guide.GuidedScreen(graph, com.aksharlens.ui.guide.GuideFeature.TODAY) { com.aksharlens.ui.practise.lesson.TodayLessonScreen(graph, onBack = back) } }
     }
+}
+
+/** Draws [content] only in debug builds; in a release build it goes straight back instead. */
+@Composable
+private fun DebugOnly(back: () -> Unit, content: @Composable () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val debug = remember { com.aksharlens.data.settings.DataWipe.isDebugBuild(context) }
+    if (debug) content() else LaunchedEffect(Unit) { back() }
 }
