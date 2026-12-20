@@ -1,6 +1,8 @@
 package com.aksharlens.data.progress
 
+import com.aksharlens.core.contracts.ItemResponse
 import com.aksharlens.core.contracts.Lang
+import com.aksharlens.core.contracts.ScreeningItem
 
 /**
  * Four days of practice for screenshots and the demo video (Developer mode only, Debargha
@@ -81,5 +83,20 @@ object DemoPractice {
         m.addPractice(14 * MIN)
 
         return SkillCodec.decode(store.text ?: "")
+    }
+
+    /**
+     * Quick Check answers to go with the demo, so the parent report's Quick Check card is filled:
+     * the first round all matched, the second 2 of 3, the last 1 of 3 (one support area, on track).
+     */
+    fun quickCheckAnswers(items: List<ScreeningItem>): List<ItemResponse> {
+        val rounds = items.map { it.round }.distinct()
+        return items.map { item ->
+            val r = rounds.indexOf(item.round)
+            val inRound = items.filter { it.round == item.round }.indexOf(item)
+            val match = when (r) { 0 -> true; 1 -> inRound != 1; else -> inRound == 0 }
+            val chosen = if (match) item.expectedOptionId else item.options.first { it.id != item.expectedOptionId }.id
+            ItemResponse(item.id, item.round, chosen, match, responseMs = 2_400L + 600L * (r + inRound), replays = if (match) 0 else 1)
+        }
     }
 }
