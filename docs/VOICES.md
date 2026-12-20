@@ -55,7 +55,7 @@ Fixed lines are played from recordings instead of being synthesised, so Ollie so
 
 - **What is recorded:** every child guide step (English and Hindi), Quick Check words and options, lesson words
   (starter words, sound words, grade words, rhymes) and about 270 everyday English words (CommonWords).
-  538 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
+  582 clips, about 4.8 MB, in `app/src/main/assets/voice/<lang>/`, listed in `assets/voice/clips.tsv`.
 - **Letters and syllables: the alphabet bundle (20 Dec).** `assets/audio/alphabet/` (1,039 clips, 5.3 MB, -18 LUFS)
   from `akshar_audio_bundle_v1`: English a–z and Hindi base letters + juktakhor in the Devi voices, matras and 922
   consonant/cluster + matra combos in "Alice". `manifest.json` is the only lookup (`char_to_asset`, NFC keys; the
