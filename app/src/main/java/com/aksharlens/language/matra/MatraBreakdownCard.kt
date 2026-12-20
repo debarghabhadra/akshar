@@ -125,14 +125,18 @@ fun MatraBreakdownCard(
                 IconButton(
                     onClick = onSpeakWord,
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(AksharColors.PrimarySoft),
-                ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, "Listen to ${word.original}", tint = AksharColors.Primary) }
+                ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, com.aksharlens.ui.components.tr("Listen to ${word.original}"), tint = AksharColors.Primary) }
             }
-            Text(
-                word.phoneticGuide,
-                style = AksharType.LabelLg,
-                color = AksharColors.TextSecondary,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            // The Latin sound guide (ki • taa • b) helps English readers; a Hindi-only family
+            // reads the coloured parts above instead.
+            if (com.aksharlens.ui.components.LocalAppLanguage.current != com.aksharlens.data.settings.AppLanguage.HINDI) {
+                Text(
+                    word.phoneticGuide,
+                    style = AksharType.LabelLg,
+                    color = AksharColors.TextSecondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
             if (showCaption) LeftMatraCaption(total, reduceMotion)
         }
     }
@@ -235,7 +239,7 @@ private fun LeftMatraCaption(total: Int, reduceMotion: Boolean) {
             Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(AksharColors.SoftCoral),
             contentAlignment = Alignment.Center,
         ) { Text("◌ि", style = AksharType.LabelMd.copy(fontFamily = com.aksharlens.ui.theme.AppFonts.hindi), color = AksharColors.TextPrimary) }
-        Text(MatraMotion.LEFT_MATRA_CAPTION, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
+        com.aksharlens.ui.components.Text(MatraMotion.LEFT_MATRA_CAPTION, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
     }
 }
 

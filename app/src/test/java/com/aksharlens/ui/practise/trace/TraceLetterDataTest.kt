@@ -272,6 +272,19 @@ class TraceLetterDataTest {
         assertTrue(TraceCards.neighbours(TraceCards.hindi.single { it.letter == "अ" }).isEmpty())
     }
 
+    @Test
+    fun hindiAStartDotIsAtTheTopOfTheFirstStroke() {
+        // Round 2 audit screenshot showed an orange dot at अ's bottom tail; the start dot itself
+        // is at the first point of stroke 1, at the top. (The pen of Ollie's short demo ends at the tail.)
+        TraceCards.loadLetters { asset.readText() }
+        val a = TraceCards.hindi.single { it.letter == "अ" }
+        val first = a.strokes.first().points
+        val start = follower(a).anchor()!!
+        assertEquals(first.first().x, start.x, 1e-4f)
+        assertEquals(first.first().y, start.y, 1e-4f)
+        assertTrue("starts above where stroke 1 ends", start.y < first.last().y)
+    }
+
     // ---- nothing that worked before changes
 
     @Test

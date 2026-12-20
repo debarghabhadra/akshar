@@ -81,7 +81,7 @@ fun TopBar(
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(Spacing.TouchTarget)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go back", tint = AksharColors.TextPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Go back"), tint = AksharColors.TextPrimary)
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -148,7 +148,7 @@ fun AksharButton(
     icon: ImageVector? = null,
 ) {
     val (bg, fg, border) = when (style) {
-        ButtonStyle.Amber -> Triple(AksharColors.Secondary, AksharColors.Surface, null)
+        ButtonStyle.Amber -> Triple(AksharColors.Secondary, AksharColors.OnSecondary, null)
         ButtonStyle.Teal -> Triple(AksharColors.Primary, AksharColors.OnPrimary, null)
         ButtonStyle.Outlined -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.SurfaceBorder)
         ButtonStyle.OutlinedAmber -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.Secondary)
@@ -226,7 +226,7 @@ enum class OllieMood(@androidx.annotation.DrawableRes val drawable: Int) {
 fun Ollie(size: Dp = 64.dp, modifier: Modifier = Modifier, mood: OllieMood = OllieMood.Hello) {
     Image(
         painter = painterResource(mood.drawable),
-        contentDescription = "Ollie the owl",
+        contentDescription = tr("Ollie the owl"),
         contentScale = ContentScale.Fit,
         modifier = modifier.size(size),
     )

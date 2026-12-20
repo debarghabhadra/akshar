@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.aksharlens.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +71,10 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
         graph.teacherCardEncoder.toCard(prof).let { c -> c.copy(tips = com.aksharlens.data.progress.TeacherCardExtras.tips(report, c.tips)) }
     }
     val qrText = card?.let { graph.teacherCardEncoder.encode(it) }
+    // The card on screen and the saved picture follow the family's language (Hindi families get
+    // Hindi). The QR text stays the short English card so it scans reliably on any phone.
+    val hindi = com.aksharlens.ui.components.LocalAppLanguage.current == com.aksharlens.data.settings.AppLanguage.HINDI
+    fun t(en: String) = if (hindi) com.aksharlens.ui.copy.HindiCopy.translate(en) ?: en else en
 
     AksharScreen {
         Column(
@@ -87,6 +91,8 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
                 Text("Akshar • Classroom Support Card", style = AksharType.TitleMd, color = AksharColors.OnPrimarySoft, textAlign = TextAlign.Center)
                 PillBadge(ParentCopy.NON_DIAGNOSTIC_BADGE, container = AksharColors.Surface)
             }
+            // Made-up practice from Developer mode is labelled here too, like on the parent pages.
+            com.aksharlens.ui.profile.SampleDataLabel()
             if (p == null || card == null || qrText == null) {
                 Text("No reading profile on this phone yet.", style = AksharType.BodyMd, color = AksharColors.TextSecondary)
                 return@Column
@@ -97,12 +103,12 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Ollie(Sizes.Avatar)
                         Column {
-                            val cls = p.child.classLabel?.let { " • $it" } ?: ""
-                            Text("$name (Age ${p.child.age}$cls)", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+                            val line = p.child.classLabel?.let { "$name (Age ${p.child.age} • $it)" } ?: "$name (Age ${p.child.age})"
+                            Text(line, style = AksharType.TitleMd, color = AksharColors.TextPrimary)
                             Text(languagesLine(p.child.languages), style = AksharType.LabelMd, color = AksharColors.TextSecondary)
                         }
                     }
-                    Text("What Helps $name Most", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
+                    Text("What helps $name most", style = AksharType.TitleSm, color = AksharColors.TextPrimary)
                     card.tips.forEach { tip -> TipRow(iconForTip(tip), tip) }
                 }
             }
@@ -116,12 +122,12 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
             AksharButton("Save to Phone", {
                 val bmp = TeacherCardImage.render(
                     context,
-                    title = "Akshar • Classroom Support Card",
-                    heading = name + (p.child.classLabel?.let { " ($it)" } ?: ""),
-                    tips = card.tips,
-                    strengths = card.strengths,
+                    title = t("Akshar • Classroom Support Card"),
+                    heading = name + (p.child.classLabel?.let { " (${t(it)})" } ?: ""),
+                    tips = card.tips.map(::t),
+                    strengths = card.strengths.map(::t),
                     qrText = qrText,
-                    footer = card.note,
+                    footer = t(card.note),
                 )
                 saved = TeacherCardImage.saveToPictures(context, bmp, "akshar_card_${System.currentTimeMillis()}.png")
             }, Modifier.fillMaxWidth(), ButtonStyle.Teal, Icons.Filled.Download)

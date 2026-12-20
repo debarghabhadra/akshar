@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.Theme_AksharLens)
         super.onCreate(savedInstanceState)
         // Keeps the last crash's stack on the phone for Developer mode (nothing is sent anywhere).
+        // Installed once per process (AksharApp); this call is a no-op after the first.
         com.aksharlens.ui.dev.CrashNote.install(this)
         enableEdgeToEdge()
         val graph = (application as AksharApp).graph
@@ -41,7 +42,12 @@ class MainActivity : ComponentActivity() {
             AksharTheme {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
                     // After an error closed the app: show the details once, with a Copy button, then start.
-                    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.aksharlens.ui.dev.CrashNote.unseen(this@MainActivity)) }
+                    // Debug builds only: release builds keep the note for Developer mode and never show it.
+                    var crash by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(
+                            if (com.aksharlens.data.settings.DataWipe.isDebugBuild(this@MainActivity)) com.aksharlens.ui.dev.CrashNote.unseen(this@MainActivity) else null,
+                        )
+                    }
                     val c = crash
                     if (c != null) {
                         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(com.aksharlens.ui.theme.AksharColors.Background))

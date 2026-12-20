@@ -110,10 +110,18 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
     /** Wrong grown-up codes in a row, and when the last one was typed ([CodeLockout]). */
     fun codeFailures(): Int = prefs.getInt(KEY_CODE_FAILS, 0)
     fun codeLastFailMs(): Long = prefs.getLong(KEY_CODE_FAIL_AT, 0L)
-    fun recordCodeFailure(nowMs: Long) {
-        prefs.edit(commit = true) { putInt(KEY_CODE_FAILS, codeFailures() + 1); putLong(KEY_CODE_FAIL_AT, nowMs) }
+    /** Time since boot (SystemClock.elapsedRealtime) of the last wrong code; 0 = not known. */
+    fun codeLastFailElapsedMs(): Long = prefs.getLong(KEY_CODE_FAIL_ELAPSED, 0L)
+    fun recordCodeFailure(nowMs: Long, nowElapsedMs: Long) {
+        prefs.edit(commit = true) {
+            putInt(KEY_CODE_FAILS, codeFailures() + 1); putLong(KEY_CODE_FAIL_AT, nowMs); putLong(KEY_CODE_FAIL_ELAPSED, nowElapsedMs)
+        }
     }
-    fun resetCodeFailures() { prefs.edit { remove(KEY_CODE_FAILS); remove(KEY_CODE_FAIL_AT) } }
+    fun resetCodeFailures() { prefs.edit { remove(KEY_CODE_FAILS); remove(KEY_CODE_FAIL_AT); remove(KEY_CODE_FAIL_ELAPSED) } }
+
+    /** When Developer mode's sample Quick Check was saved, so "Clear all practice" can remove that row too. */
+    fun sampleQuickCheckAt(): Long = prefs.getLong(KEY_SAMPLE_QC_AT, 0L)
+    fun setSampleQuickCheckAt(ms: Long) { prefs.edit { if (ms > 0L) putLong(KEY_SAMPLE_QC_AT, ms) else remove(KEY_SAMPLE_QC_AT) } }
 
     /** "Delete all data" also resets these, the parent password included. */
     fun clear() {
@@ -130,6 +138,8 @@ class LocalSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_DEMO = "demo_safe_mode"
         private const val KEY_DEV = "developer_mode"
         private const val KEY_SAMPLE = "sample_practice_data"
+        private const val KEY_SAMPLE_QC_AT = "sample_quick_check_at"
+        private const val KEY_CODE_FAIL_ELAPSED = "code_fail_elapsed"
         private const val KEY_CLEAN_PHOTO = "clean_writing_photo"
         private const val KEY_LANG = "default_lang"
         private const val KEY_APP_LANG = "app_language"

@@ -261,14 +261,16 @@ fun IconAction(
     highlight: Boolean = false,
     enabled: Boolean = true,
 ) {
+    // TalkBack reads the label in the family's language (CT-18).
+    val label = tr(contentDescription)
     Box(
         modifier
             .size(56.dp)
             .clip(CircleShape)
             .background(if (highlight) AksharColors.Secondary else AksharColors.Surface)
             .border(if (highlight) 0.dp else 1.dp, if (highlight) AksharColors.Secondary else AksharColors.SurfaceBorder, CircleShape)
-            .clickable(enabled = enabled, onClickLabel = contentDescription, role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

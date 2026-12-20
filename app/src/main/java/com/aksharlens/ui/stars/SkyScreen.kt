@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -128,7 +128,10 @@ private fun NightSky(graph: AppGraph, plan: SkyPlan, onJoin: () -> Unit, onBook:
         else -> "Every day you practise, a new star joins in."
     }
     fun say(en: String) {
-        if (appLang == AppLanguage.HINDI) graph.speaker.speak(HindiCopy.translate(en) ?: en, Lang.HINDI)
+        // Both languages: Ollie speaks the family's first language (CT-12), like the rest of the app.
+        val hindi = appLang == AppLanguage.HINDI ||
+            (appLang == AppLanguage.BOTH && com.aksharlens.data.settings.LocalSettings.get(graph.app).defaultLang.value == Lang.HINDI)
+        if (hindi) graph.speaker.speak(HindiCopy.translate(en) ?: en, Lang.HINDI)
         else graph.speaker.speak(en, Lang.ENGLISH)
     }
     // Ollie says the picture's name once, when the last star is joined.
@@ -157,7 +160,8 @@ private fun NightSky(graph: AppGraph, plan: SkyPlan, onJoin: () -> Unit, onBook:
             Spacer(Modifier.size(4.dp))
             Text(title, style = headline(appLang), color = AksharColors.OnSkyNight, textAlign = TextAlign.Center)
             Text(line, style = body(appLang), color = AksharColors.OnSkyNightSoft, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            // Extra room below: the bottom star's glow ring must not reach under the button (audit2).
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 28.dp), contentAlignment = Alignment.Center) {
                 SkyDrawing(
                     shape = plan.shape, lit = plan.lit, canJoin = plan.canJoin, glow = glow, onJoin = onJoin,
                     modifier = Modifier.fillMaxHeight().aspectRatio(SkyShape.WIDTH / SkyShape.HEIGHT, matchHeightConstraintsFirst = true),
@@ -209,7 +213,8 @@ private fun SkyBook(plan: SkyPlan, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(cards) { BookCard(it, appLang) }
+                    // Position key: the same picture can be drawn twice, so the shape number is not unique.
+                    itemsIndexed(cards, key = { i, _ -> i }) { _, c -> BookCard(c, appLang) }
                 }
             }
         }

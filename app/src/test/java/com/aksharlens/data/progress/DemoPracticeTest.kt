@@ -17,4 +17,10 @@ class DemoPracticeTest {
         assertTrue(c.letters.getValue(com.aksharlens.core.contracts.Lang.ENGLISH).count { it.band != null } >= 10)
         assertTrue(f.skills.all { s -> s.history.all { it.atMs <= now } })
     }
+
+    @Test fun justAfterMidnightNothingIsInTheFuture() {
+        val now = 20441L * SkillRules.DAY_MS + 60_000L // one minute into the day
+        val f = DemoPractice.build(now)
+        assertTrue(f.skills.all { s -> s.history.all { it.atMs <= now } && s.lastMs <= now })
+    }
 }
