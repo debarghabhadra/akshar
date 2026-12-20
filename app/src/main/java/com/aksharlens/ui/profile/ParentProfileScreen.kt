@@ -96,6 +96,7 @@ fun ParentProfileScreen(
         ) {
             TopBar("Parent Reading Profile", onBack)
             OfflineBadge()
+            com.aksharlens.ui.profile.SampleDataLabel()
             val memory = remember { com.aksharlens.data.progress.SkillMemory.get(context) }
             val skills by memory.skills.collectAsState()
             val report = remember(skills, profile) {
@@ -132,17 +133,9 @@ fun ParentProfileScreen(
                 TextButton(onClick = {
                     confirmDelete = false
                     scope.launch {
-                        graph.profileRepository.deleteAll()
-                        LocalSettings.get(context).clear()
-                        com.aksharlens.data.settings.GuideStore.get(context).clear()
-                        com.aksharlens.data.progress.SkillMemory.get(context).clear()
-                        com.aksharlens.data.progress.SkyStore.get(context).clear()
-                        com.aksharlens.ui.practise.write.WritingModels.clear(context)
-                        // The last writing page shown in the parent report.
-                        com.aksharlens.data.handwriting.WritingPageStore.get(context).delete()
-                        // Words of the last page read in Live Lens (memory only; "Check my writing" uses them).
-                        com.aksharlens.data.progress.RecentPage.clear()
-                        graph.demoSafeMode.value = false
+                        // Everything the app kept on this phone, incl. demo recordings, letter samples,
+                        // the crash note and the copies it saved to Downloads/Pictures (DataWipe).
+                        com.aksharlens.data.settings.DataWipe.everything(context, graph)
                         onDeleted()
                     }
                 }) { Text("Delete", style = AksharType.LabelLg, color = AksharColors.SoftCoral) }
@@ -257,4 +250,18 @@ private fun ProgressTeaser(report: com.aksharlens.data.progress.ParentReport, on
             Text("Open progress  ›", style = AksharType.LabelLg, color = AksharColors.Primary)
         }
     }
+}
+
+/** Shown on the parent pages while Developer mode's made-up sample practice is in the history. */
+@Composable
+fun SampleDataLabel() {
+    val context = LocalContext.current
+    val sample by LocalSettings.get(context).sampleData.collectAsState()
+    if (!sample) return
+    Text(
+        "Sample data for screenshots, not a real child's practice",
+        style = AksharType.LabelMd,
+        color = AksharColors.TextPrimary,
+        modifier = Modifier.clip(Shapes.Full).background(AksharColors.SecondarySoft).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }

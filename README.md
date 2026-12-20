@@ -23,15 +23,15 @@ Team Schrödinger's Cats · Smart Education track · iQOO hackathon 2026
 | **Letter Trace** | English a–z. Each letter takes three rounds: follow the arrow, start at the dot, then from memory. There is a small vibration per finished stroke, and look-alikes (b/d, p/q) are shown side by side. |
 | **Show Ollie my writing** | A grown-up photographs the child's handwriting. Ollie reads it, and slips become the next practice words. |
 | **Learning through play** | Teach Ollie (the child reads a word aloud and offline speech recognition listens), Write what you hear, Build the word, and Today with Ollie lessons that adapt to tricky skills. |
-| **Parents** | Reading profile and progress behind a parent gate, always marked "This is not a diagnosis". Delete all data wipes everything. |
-| **Developer mode** | A hidden screen showing in-app logs and timings, so the phone can be debugged without USB. |
-| **Demo safe mode** | Records a page photo, the OCR result and the finger path, and replays them if the camera can't be used. |
+| **Parents** | Reading profile and progress behind a 4-digit grown-up code, with "This is not a diagnosis" on every report page. Delete all data wipes everything the app keeps (see Privacy). |
+| **Developer mode** | Debug builds only: a hidden screen showing in-app logs and timings, so the phone can be debugged without USB. Not available in release builds. |
+| **Demo safe mode** | Replays a built-in practice page if the camera can't be used. In debug builds with Developer mode on, a grown-up can also record a page for the demo. Demo pages never go into the child's report. |
 
 ## Hardware prerequisites
 
 - **Android phone:** Android 8.0 (API 26) or newer, **arm64-v8a**. We developed and tested on an iQOO.
   - Uses the rear camera (autofocus recommended), front camera, microphone, speaker and vibration motor.
-  - About **400 MB free space**: the APK is about 92 MB without the Teach Ollie speech models (measured 17 Dec 2026) and grows by the size of the models when they are included; the speech models and voice data unpack on first use.
+  - About **500 MB free space**: the release APK is about 203 MiB (212 MB) with the offline speech models, voices and handwriting models (measured 20 Dec 2026); the speech models and voice data unpack on first use.
 - **Optional:** a phone stand or a stack of books, so the rear camera looks down at the page from about 25–35 cm.
 - **Text-to-speech:** nothing to install. Ollie's Hindi and English voices are built into the app ([docs/VOICES.md](docs/VOICES.md)). The phone's own TTS engine is used only if a built-in voice cannot load.
 - **Build machine:** Windows, macOS or Linux; JDK 17 or newer; Android SDK platform 35 and build-tools 35.0.0. Android Studio is not required.
@@ -97,7 +97,7 @@ On first start, choose English, Hindi or both, then allow the camera (and the mi
 - **Unit tests:** JVM tests in `app/src/test` cover the contracts, OCR line mapping, fingertip refinement, akshara splitting, writing checks, adaptive lessons and the Vosk JSON parsing.
   - Run them with `./gradlew :app:testDebugUnitTest`.
   - The reports are in `app/build/reports/tests/`.
-- **Lint:** `./gradlew :app:lintDebug` reports 0 issues; `app/lint.xml` only ignores version-bump hints.
+- **Lint:** `./gradlew :app:lintDebug` reports 0 errors (a few style warnings remain). `app/lint.xml` ignores version-bump hints, `Aligned16KB` (third-party native libraries we cannot rebuild) and `ChromeOsAbiSupport`.
 - **Permissions check:**
   ```bash
   aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk
@@ -126,15 +126,31 @@ More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The decision l
 
 ## Privacy and child safety
 
-- **No network:** no internet permission, no network calls, and no remote config or model downloads.
-- **Camera frames** are processed in memory. Only demo-mode recordings and the handwriting templates the app learns are kept, in the app's private storage.
-- **Child data** stays on the phone. Delete all data removes it.
+- **No network:** the internet permission is removed from the merged manifest, there are no network calls, and no remote config, analytics or model downloads. Every model ships inside the APK.
+- **Permissions:** camera, microphone and vibration only. Each is asked for when a feature needs it, and every feature has a way to carry on without it.
+- **No cloud backup:** `allowBackup="false"` and backup/device-transfer rules exclude all app data.
+- **Camera and microphone:** frames and audio are processed in memory and never saved. The only exception is a demo page a grown-up records on purpose in Developer mode, which exists only in debug builds.
+- **What is kept, all in the app's private storage on this phone:**
+
+  | What | Why |
+  |---|---|
+  | Child's first name, age, class | Parent report |
+  | Quick Check results, words read in Live Lens, practice history | Lessons that adapt, parent report |
+  | Handwriting shapes learned from the child, last checked writing page | Reading the child's own writing |
+  | Settings, the grown-up code (salted PBKDF2-SHA256, 210,000 rounds) | App settings, parent area lock |
+  | Last crash details, if the app ever closes on an error (code lines only, kept at most 7 days) | So a grown-up can copy it for the team; never sent |
+
+- **Delete all data** (parent area) removes all of the above, every other file and setting the app keeps, the app's cache, and the teacher cards Akshar saved to Pictures. Only the speech-model copy unpacked from the APK stays, which holds no child data. The app then starts again from the language picker.
+- **Grown-up code:** after 5 wrong codes the pad waits 30 seconds, doubling up to 15 minutes, so it can't be guessed quickly.
+- **Release builds** are signed with the team's own key (never the public debug key) and have no Developer mode.
 - **For children:** the app never shows a score, a timer or the word "wrong".
-- **For parents:** the parent page always says "This is not a diagnosis".
+- **For parents:** report pages say "This is not a diagnosis".
 
 ## Third-party assets
 
 - Fonts: Lexend and Noto Sans Devanagari (SIL Open Font License).
 - Models: MediaPipe `hand_landmarker.task` and `face_landmarker.task` (Apache 2.0), and the Vosk small Hindi and Indian English models (Apache 2.0).
 - Voices: Piper `en_US-lessac-medium` and `hi_IN-rohan-medium` (non-commercial licences) on sherpa-onnx (Apache 2.0), which includes espeak-ng (GPL-3.0) and ONNX Runtime. Details and attribution: [docs/VOICES.md](docs/VOICES.md).
-- Libraries: Google ML Kit Text Recognition v2 (bundled), MediaPipe Tasks, Vosk Android, ZXing, AndroidX and Kotlin.
+- Libraries: Google ML Kit Text Recognition v2 (bundled), MediaPipe Tasks, Vosk Android, ZXing, OpenCV, TensorFlow Lite, ONNX Runtime, AndroidX and Kotlin.
+- Handwriting: the English line reader uses PaddleOCR's PP-OCRv5 recognition model (Apache 2.0), alongside our own trained TFLite line and letter models.
+- Recorded audio: Ollie's lines and the letter sounds were made with ElevenLabs on the free plan (non-commercial, credited in the app's Settings). Voices and audio will be replaced with commercially licensed ones before any public release.

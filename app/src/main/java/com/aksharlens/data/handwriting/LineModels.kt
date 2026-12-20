@@ -75,7 +75,9 @@ class PaddleLineModel(model: ByteArray, dict: List<String>) : Closeable {
     /** Characters read, each with its confidence and x centre in line-image pixels. */
     fun read(img: Mat): List<ReadChar> {
         val h = img.rows(); val w = img.cols()
-        val nw = maxOf(16, Math.rint(w * 48.0 / h).toInt())
+        // An empty crop would divide by zero; a very long one would allocate without limit.
+        if (h <= 0 || w <= 0) return emptyList()
+        val nw = Math.rint(w * 48.0 / h).toInt().coerceIn(16, 3200)
         val r = Mat()
         Imgproc.resize(img, r, Size(nw.toDouble(), 48.0))
         val px = ByteArray(nw * 48); r.get(0, 0, px); r.release()

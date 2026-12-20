@@ -52,6 +52,8 @@ internal fun CameraPermissionGate(
     title: String = "Live Lens",
     explainer: String = "I need the camera to see your book. Then I can help you read it!",
     detail: String = "Put the phone on its stand above the page. Nothing is recorded or sent anywhere.",
+    // Live Lens draws its own floating "?" over this screen, so its bar leaves the "?" out.
+    barHelp: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -71,7 +73,10 @@ internal fun CameraPermissionGate(
 
     AksharScreen {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TopBar(title = title, onBack = onExit)
+            val help = com.aksharlens.ui.guide.LocalGuideHelp.current
+            androidx.compose.runtime.CompositionLocalProvider(com.aksharlens.ui.guide.LocalGuideHelp provides (if (barHelp) help else null)) {
+                TopBar(title = title, onBack = onExit)
+            }
             Spacer(Modifier.height(24.dp))
             if (!asked) {
                 OllieSays(explainer)

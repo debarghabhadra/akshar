@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import com.aksharlens.core.debug.DevLog
 import com.aksharlens.data.settings.LocalSettings
 import com.aksharlens.data.settings.ParentPassword
+import com.aksharlens.data.settings.CodeLockout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.TopBar
 import com.aksharlens.ui.copy.ParentCopy
@@ -137,19 +141,55 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
     var stage by remember { mutableStateOf(pad.stage) }
     var note by remember { mutableStateOf<String?>(null) }
     var showReset by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Hashing (210k PBKDF2 rounds) runs off the main thread; the pad ignores taps meanwhile.
+    var busy by remember { mutableStateOf(false) }
+    // Wrong-code lockout: seconds left before another code may be typed (CodeLockout).
+    var waitLeftMs by remember { mutableStateOf(0L) }
+    fun lockLeft() = CodeLockout.remaining(settings.codeFailures(), settings.codeLastFailMs(), System.currentTimeMillis())
+    androidx.compose.runtime.LaunchedEffect(Unit) { waitLeftMs = lockLeft() }
+    androidx.compose.runtime.LaunchedEffect(waitLeftMs > 0) {
+        while (waitLeftMs > 0) { kotlinx.coroutines.delay(1_000); waitLeftMs = lockLeft() }
+    }
 
     fun press(d: Int) {
+        if (busy) return
+        if (stage == CodePad.Stage.ENTER && waitLeftMs > 0) return
         note = null
         when (val r = pad.press(d)) {
             is CodePad.Result.Save -> {
-                settings.setParentCode(ParentPassword.create(r.code))
-                DevLog.i("ui", "parent code set")
-                unlock()
+                busy = true
+                scope.launch {
+                    val stored = withContext(Dispatchers.Default) { ParentPassword.create(r.code) }
+                    settings.setParentCode(stored)
+                    settings.resetCodeFailures()
+                    DevLog.i("ui", "parent code set")
+                    busy = false
+                    unlock()
+                }
             }
             is CodePad.Result.Check -> {
-                val stored = settings.parentCode()
-                if (stored != null && ParentPassword.matches(r.code, stored)) unlock()
-                else { DevLog.i("ui", "parent code did not match"); note = ParentCopy.CODE_TRY_AGAIN }
+                busy = true
+                scope.launch {
+                    val stored = settings.parentCode()
+                    val ok = stored != null && withContext(Dispatchers.Default) { ParentPassword.matches(r.code, stored) }
+                    if (ok) {
+                        settings.resetCodeFailures()
+                        // Codes saved with the old, weaker hashing are re-saved with the new one.
+                        if (stored != null && ParentPassword.needsUpgrade(stored)) {
+                            val upgraded = withContext(Dispatchers.Default) { ParentPassword.create(r.code) }
+                            settings.setParentCode(upgraded)
+                        }
+                        busy = false
+                        unlock()
+                    } else {
+                        DevLog.i("ui", "parent code did not match")
+                        settings.recordCodeFailure(System.currentTimeMillis())
+                        waitLeftMs = lockLeft()
+                        note = ParentCopy.CODE_TRY_AGAIN
+                        busy = false
+                    }
+                }
             }
             CodePad.Result.NotSame -> note = ParentCopy.CODE_NOT_SAME
             CodePad.Result.None -> Unit
@@ -179,8 +219,11 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                 )
                 CodeDots(typed.length)
                 val sub = note ?: if (stage == CodePad.Stage.CHOOSE) ParentCopy.CODE_CHOOSE_NOTE else null
+                val waitNote = if (stage == CodePad.Stage.ENTER && waitLeftMs > 0)
+                    "Please wait a little. Try again in ${(waitLeftMs + 999) / 1000} seconds." else null
                 Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                     when {
+                        waitNote != null -> GateNote(waitNote)
                         note != null -> GateNote(note!!)
                         sub != null -> Text(sub, style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                     }

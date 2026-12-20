@@ -167,7 +167,7 @@ object HindiCopy {
         "Forgot the password?" to "पासवर्ड भूल गए?",
         "Play Quick Check together to see strengths and support areas." to "खूबियाँ और मदद वाली बातें देखने के लिए साथ में \"सुनो और छुओ\" खेलें।",
         "Words your child asks Ollie about will show here." to "बच्चा ओली से जिन शब्दों के बारे में पूछेगा, वे यहाँ दिखेंगे।",
-        "Delete the child's name, Quick Check results and reading history from this phone? This cannot be undone." to "इस फ़ोन से बच्चे का नाम, \"सुनो और छुओ\" के नतीजे और पढ़ने का इतिहास मिटा दें? यह वापस नहीं होगा।",
+        "Delete everything Akshar keeps on this phone: the child's name, Quick Check results, reading and practice history, handwriting, settings and the grown-up code. Teacher cards Akshar saved to Pictures are removed too. This cannot be undone." to "अक्षर इस फ़ोन पर जो कुछ रखता है, सब मिट जाएगा: बच्चे का नाम, \"सुनो और छुओ\" के नतीजे, पढ़ने और अभ्यास का इतिहास, लिखावट, सेटिंग और बड़ों का कोड। अक्षर ने Pictures में जो शिक्षक कार्ड रखे थे, वे भी हटेंगे। यह वापस नहीं होगा।",
         "Non-Diagnostic • Shared by Parent" to "निदान नहीं • माता-पिता द्वारा साझा",
         "100% Private • Stored Locally" to "100% निजी • इसी फ़ोन पर",
 
@@ -408,6 +408,7 @@ object HindiCopy {
         "Skills" to "कौशल",
         "Reading" to "पढ़ना",
         "days practised" to "दिन अभ्यास",
+        "day practised" to "दिन अभ्यास",
         "minutes" to "मिनट",
         "done without help" to "बिना मदद के",
         "Practice days" to "अभ्यास के दिन",
@@ -473,6 +474,7 @@ object HindiCopy {
     val patterns: List<Pair<String, String>> = listOf(
         "{0} of {1}" to "{0} / {1}",
         "{0}'s night sky" to "{0} का तारों भरा आसमान",
+        "Please wait a little. Try again in {0} seconds." to "थोड़ा रुकिए। {0} सेकंड बाद फिर से कोड डालें।",
         "  {0} of {1}" to "  {0} / {1}",
         "Step {0} of {1}" to "चरण {0} / {1}",
         "Round {0} of {1}" to "राउंड {0} / {1}",
