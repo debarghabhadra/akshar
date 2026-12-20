@@ -107,6 +107,7 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
         ) {
             TopBar("Progress and support", onBack)
+            SampleDataLabel()
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { OfflineBadge() }
             ReportTabs(listOf("Overview", "Skills", "Reading"), tab, { tab = it })
             when (tab) {
@@ -118,7 +119,7 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        StatTile("${charts.days.thisWeek}", "days practised", "was ${charts.days.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
+                        StatTile("${charts.days.thisWeek}", if (charts.days.thisWeek == 1) "day practised" else "days practised", "was ${charts.days.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
                         StatTile("${charts.minutes.thisWeek}", "minutes", "was ${charts.minutes.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
                         StatTile(
                             charts.smooth.thisWeek?.let { "$it%" } ?: "–", "done without help",

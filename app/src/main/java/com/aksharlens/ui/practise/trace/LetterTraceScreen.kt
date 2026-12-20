@@ -111,6 +111,7 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
     remember {
         TraceCards.loadHindi { runCatching { context.assets.open(HindiStrokes.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
         TraceCards.loadLetters { runCatching { context.assets.open(TraceLetterData.ASSET).bufferedReader().use { it.readText() } }.getOrNull() }
+        true // remember needs a value (lint RememberReturnType); loading runs once, as before.
     }
     // Which library group is being traced; for matras also the letter they sit on.
     var group by remember { mutableStateOf(TraceGroup.MIXED_UP) }
