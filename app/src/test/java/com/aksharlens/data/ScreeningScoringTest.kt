@@ -7,8 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** TRACK C placeholder test: the PRD M4 scoring rule. */
-class ScreeningPlaceholderTest {
+/** The Quick Check scoring rule (PRD M4). */
+class ScreeningScoringTest {
     private val items = DataModule.screeningContent().itemsFor(Lang.HINDI)
 
     private fun answer(matchRound: (Int) -> Boolean) = items.mapIndexed { i, item ->

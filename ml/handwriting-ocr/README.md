@@ -5,7 +5,7 @@ the writing differs from the word the child meant: letters written backwards, b/
 letters in a different order, left out or added, and (Hindi, through PP-OCRv5) matras. It is the
 engine for a future "where the writing differed" part of the parent report.
 
-**Not in the app yet.** Nothing under `app/` changed. Everything here is Python and runs offline.
+**Now partly in the app.** The app's "Show Ollie my writing" uses the trained letter models (`app/src/main/assets/letters/`) and the PP-OCRv5 English recogniser (`app/src/main/assets/handwriting/ppocr_en_rec.onnx`) through `data/handwriting/HandwritingReader.kt`. This folder is the Python prototype and training code; it runs offline.
 
 ## What is in it
 
