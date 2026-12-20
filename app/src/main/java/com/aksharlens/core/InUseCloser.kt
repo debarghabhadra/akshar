@@ -23,8 +23,10 @@ class InUseCloser(private val free: () -> Unit) {
 
     fun release() {
         val freeNow = synchronized(this) {
+            // Checked before the count changes, so a stray release can never take another
+            // reader's place (audit3).
+            check(users > 0) { "release without acquire" }
             users--
-            check(users >= 0) { "release without acquire" }
             shouldFreeLocked()
         }
         if (freeNow) free()

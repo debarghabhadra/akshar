@@ -3,20 +3,30 @@ package com.aksharlens
 import android.app.Application
 import com.aksharlens.core.di.AppGraph
 
+/** What [AksharApp.onTrimMemory] frees at a given trim level; null = nothing. */
+internal data class TrimPlan(val voices: Boolean) {
+    companion object {
+        @Suppress("DEPRECATION")
+        fun forLevel(level: Int): TrimPlan? = when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> TrimPlan(voices = true)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> TrimPlan(voices = true)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> TrimPlan(voices = false)
+            else -> null
+        }
+    }
+}
+
 class AksharApp : Application() {
     /**
-     * Gives native memory back (audit2 R2-HIGH-07): speech models when Android asks, and the
-     * voices too once the app is in the background. Everything reloads on next use.
+     * Gives native memory back (audit2 R2-HIGH-07, audit3): speech models when Android asks, and
+     * the voices too as soon as the app is hidden (Home pressed) or memory is critical. Everything
+     * reloads on next use. Unused voices are also freed in the foreground (NeuralSpeaker).
      */
     @Suppress("DEPRECATION") // the level constants are deprecated on API 34+ but still delivered
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!::graph.isInitialized) return
-        when {
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> graph.trimMemory(background = true)
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> graph.trimMemory(background = false)
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> graph.trimMemory(background = false)
-        }
+        TrimPlan.forLevel(level)?.let { graph.trimMemory(voices = it.voices) }
     }
 
     lateinit var graph: AppGraph
@@ -31,6 +41,9 @@ class AksharApp : Application() {
             )
         }
         graph = AppGraph(this)
+        // Settings are read before the first frame (font, language). Loading the file here, off
+        // the main thread, means that first read finds it ready instead of waiting on disk (audit3).
+        Thread { com.aksharlens.data.settings.LocalSettings.get(this) }.apply { isDaemon = true; name = "akshar-settings" }.start()
         // The crash note handler is set once for the whole process, before any screen.
         com.aksharlens.ui.dev.CrashNote.install(this)
     }

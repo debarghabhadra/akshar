@@ -111,8 +111,11 @@ abstract class AksharDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AksharDatabase =
             Room.databaseBuilder(context, AksharDatabase::class.java, "akshar.db")
-                // Hackathon: no migrations; schema changes before the demo wipe local data.
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                // Schema 2 is the only one any phone ever had (schema 1 never shipped), so only a
+                // database from version 1 may be dropped. A future schema change must add a
+                // Migration: Room then fails loudly in testing instead of silently deleting a
+                // child's data on update (audit3 CT-21). Schemas are exported to app/schemas.
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
                 .build()
     }
 }

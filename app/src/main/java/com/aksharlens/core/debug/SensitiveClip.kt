@@ -3,6 +3,7 @@ package com.aksharlens.core.debug
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.Build
 import android.os.PersistableBundle
 
 /**
@@ -12,7 +13,9 @@ import android.os.PersistableBundle
 object SensitiveClip {
     fun set(cm: ClipboardManager, label: String, text: String) {
         val clip = ClipData.newPlainText(label, text)
-        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
         cm.setPrimaryClip(clip)
     }
 }
