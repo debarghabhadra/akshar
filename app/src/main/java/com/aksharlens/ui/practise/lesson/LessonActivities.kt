@@ -51,6 +51,7 @@ import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
 import kotlin.random.Random
 import com.aksharlens.ui.components.OllieMood
+import com.aksharlens.ui.components.WordPieceRows
 
 /**
  * What a finished step reports back: how it went, any extra skill to remember, and what the
@@ -196,6 +197,7 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifi
         split.filter { it.isNotBlank() }.ifEmpty { listOf(word) }
     }
     val tiles = remember(word) { pieces.withIndex().shuffled(Random(word.hashCode())) }
+    val syllables = remember(word) { if (lang == Lang.HINDI) pieces else graph.wordDecoder.decode(word).syllables.map { it.text } }
     val placed = remember(word) { mutableStateListOf<Int>().apply { if (easier && pieces.size > 1) add(0) } }
     var misses by remember(word) { mutableIntStateOf(0) }
     val done = placed.size == pieces.size
@@ -214,11 +216,12 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifi
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
         // Answer row.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-            pieces.indices.forEach { i ->
+        // A long word wraps onto two rows at a syllable break, so no slot runs off the screen.
+        WordPieceRows(pieces, syllables, maxBox = 64.dp, gap = 8.dp) { i, sz ->
+            run {
                 val shown = i < placed.size
                 Box(
-                    Modifier.size(width = 64.dp, height = 72.dp).clip(Shapes.Sm)
+                    Modifier.size(width = sz, height = sz + 8.dp).clip(Shapes.Sm)
                         .background(if (shown) AksharColors.PrimarySoft else AksharColors.Surface)
                         .border(if (shown) 2.dp else 1.dp, if (shown) AksharColors.Primary else AksharColors.SurfaceBorder, Shapes.Sm),
                     contentAlignment = Alignment.Center,

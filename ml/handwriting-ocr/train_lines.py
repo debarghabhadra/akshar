@@ -1,5 +1,6 @@
 """Trains the English line reader on IAM lines and child-style lines.
-usage: python train_lines.py letters.npz OUT_DIR [IAM_LINES_TAR IAM_ASCII_TAR SPLIT_ZIP] [--epochs N] [--child N]"""
+usage: python train_lines.py letters.npz OUT_DIR [IAM_LINES_TAR IAM_ASCII_TAR SPLIT_ZIP] [--epochs N] [--child N]
+       [--fonts FONT_DIR --font-lines N]   adds lines in handwriting fonts (dev fonts only; see colab/README.md)"""
 import argparse, json, os, time, zipfile
 import numpy as np
 import cv2
@@ -55,11 +56,27 @@ def main():
     ap.add_argument("letters"); ap.add_argument("out"); ap.add_argument("iam", nargs="*")
     ap.add_argument("--epochs", type=int, default=10); ap.add_argument("--child", type=int, default=20000)
     ap.add_argument("--resume"); ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--fonts", help="handwriting font folder: adds font_line() lines (dev fonts only)")
+    ap.add_argument("--font-lines", type=int, default=8000)
+    ap.add_argument("--no-mirror", action="store_true", help="main reader: no backwards-letter mark (keeps the shipped 44 outputs)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.no_mirror:
+        import line_data
+        line_data.MIRROR_P = 0.0
     pool = LetterPool(a.letters)
     child = [child_line(pool, rng) for _ in range(a.child)]
     child_val = [child_line(pool, rng) for _ in range(400)]
+    fonts = None
+    if a.fonts:
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "testpack"))
+        from make_pages import fonts_for
+        from line_data import FontPool, font_line
+        fonts = FontPool(fonts_for(a.fonts, "dev"))
+        make_font = lambda k: [x for x in (font_line(fonts, rng) for _ in range(k)) if x is not None]
+        font_val = make_font(400)
+        print("font lines from", len(fonts.paths), "dev fonts", flush=True)
     iam_tr, iam_va = [], []
     if a.iam:
         lines_tar, ascii_tar, split_zip = a.iam
@@ -75,8 +92,13 @@ def main():
             (iam_va if lid in test_ids else iam_tr).append((img, t))
         print("IAM", len(iam_tr), "train", len(iam_va), "held out", flush=True)
     model = tf.keras.models.load_model(a.resume, compile=False) if a.resume else build()
-    if model.output_shape[-1] < len(CHARSET) + 1:  # new symbols (the mirror mark): grow the last layer
-        old = model; model = build()
+    if model.output_shape[-1] < len(CHARSET) + 1 and not a.no_mirror:  # new symbols (the mirror mark): grow the last layer
+        old = model
+        if any(isinstance(l, tf.keras.layers.BatchNormalization) for l in old.layers):
+            model = build()
+        else:  # recovered from the shipped TFLite (finetune_recover.py): batch norm already folded
+            from finetune_recover import build_folded
+            model = build_folded(len(CHARSET) + 1)
         for lo, ln in zip(old.layers[:-1], model.layers[:-1]):
             ln.set_weights(lo.get_weights())
         W, b = old.layers[-1].get_weights()
@@ -102,7 +124,7 @@ def main():
         opt.learning_rate.assign(a.lr if e < a.epochs * 0.6 else a.lr * 0.3 if e < a.epochs * 0.85 else a.lr * 0.1)
         if e > 0:  # fresh child lines every epoch
             child = [child_line(pool, rng) for _ in range(a.child)]
-        items = child + iam_tr
+        items = child + iam_tr + (make_font(a.font_lines) if fonts else [])
         losses = []
         for X, Y, W in batches(items, 32, True):
             L = max(len(y) for y in Y)
@@ -115,6 +137,8 @@ def main():
              "secs": int(time.time() - t0)}
         if iam_va:
             r["iam_cer"] = round(cer(model, iam_va), 4)
+        if fonts:
+            r["font_cer"] = round(cer(model, font_val), 4)
         print(json.dumps(r), flush=True); hist.append(r)
         model.save(os.path.join(a.out, "lines.keras"))
     json.dump(hist, open(os.path.join(a.out, "history.json"), "w"), indent=1)
