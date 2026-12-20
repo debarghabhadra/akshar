@@ -120,7 +120,15 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    // Denied for good: "Allow camera" can no longer show Android's dialog, so offer settings (CT-14).
+    var cameraBlocked by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        cameraBlocked = !it && !com.aksharlens.lens.ui.canAskAgain(context, Manifest.permission.CAMERA)
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
 
     AksharScreen {
         // The buttons for each step are pinned at the bottom; the word list scrolls.
@@ -131,7 +139,8 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
             actions = {
                 when (stage) {
                     Stage.PHOTO -> {
-                        if (!granted) AksharButton("Allow camera", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                        if (!granted && cameraBlocked) AksharButton("Open settings", { com.aksharlens.lens.ui.openAppSettings(context) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
+                        else if (!granted) AksharButton("Allow camera", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth(), ButtonStyle.Teal)
                         if (granted) AksharButton(if (taking) "Taking the photo…" else "Take the photo", {
                             if (taking) return@AksharButton
                             taking = true
@@ -165,9 +174,11 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                             val signals = Signals.writing(checks, dictation = source != Source.FREE) +
                                 Signals.backwards(kept.filter { it.backwards.isNotEmpty() }.map { it.written.trim() to it.backwards })
                             // The parent report shows this page word by word (written, meant, what changed).
-                            WritingPageStore.get(context).write(WritingPage(System.currentTimeMillis(), kept.map {
+                            val page = WritingPage(System.currentTimeMillis(), kept.map {
                                 PageWord(it.intended.trim(), it.written.trim(), it.backwards, sure = !it.unsure, guessed = it.guessed && it.intended == it.read?.maybeMeant?.firstOrNull())
-                            }))
+                            })
+                            // Saved off the main thread (CT-13).
+                            scope.launch(Dispatchers.IO) { WritingPageStore.get(context).write(page) }
                             SkillMemory.get(context).recordAll(signals)
                             DevLog.i("ui", "writing check saved: ${pairs.size} words, ${signals.size} signals")
                             practise = practiseCards(signals)
@@ -282,11 +293,16 @@ private class PhotoRead(val words: List<String>, val hand: List<HandwrittenWord>
 private class HandwritingHolder {
     private var reader: HandwritingReader? = null
     private var tried = false
-    @Synchronized fun get(context: android.content.Context): HandwritingReader? {
+    // A read may still run on Dispatchers.Default when the screen closes: free only after it (CT-04).
+    private val guard = com.aksharlens.core.InUseCloser { synchronized(this) { reader?.close(); reader = null } }
+    @Synchronized private fun get(context: android.content.Context): HandwritingReader? {
         if (!tried) { tried = true; reader = HandwritingReader.open(context.applicationContext) }
         return reader
     }
-    @Synchronized fun close() { reader?.close(); reader = null }
+    /** Runs [block] with the reader; null when it can't load or the screen has closed. */
+    fun <T> use(context: android.content.Context, block: (HandwritingReader) -> T): T? =
+        guard.use { get(context)?.let(block) }
+    fun close() = guard.close()
 }
 
 /**
@@ -299,9 +315,10 @@ private suspend fun readWords(bmp: Bitmap, holder: HandwritingHolder, context: a
     val hindi = words.count { w -> w.any { it in '\u0900'..'\u097F' } }
     if (hindi * 2 > words.size && words.isNotEmpty()) return@withContext PhotoRead(words, null)
     val hand = runCatching {
-        val reader = holder.get(context) ?: return@runCatching null
-        val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
-        try { reader.read(img, cleanPage = com.aksharlens.data.settings.LocalSettings.get(context).cleanWritingPhoto.value) } finally { if (img !== bmp) img.recycle() }
+        holder.use(context) { reader ->
+            val img = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+            try { reader.read(img, cleanPage = com.aksharlens.data.settings.LocalSettings.get(context).cleanWritingPhoto.value) } finally { if (img !== bmp) img.recycle() }
+        }
     }.onFailure { DevLog.w("ui", "handwriting reader stopped: ${it.message}") }.getOrNull()
     if (hand.isNullOrEmpty()) PhotoRead(words, null) else PhotoRead(hand.map { it.written }, hand)
 }

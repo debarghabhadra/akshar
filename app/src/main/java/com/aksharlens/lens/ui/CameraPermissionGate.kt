@@ -59,9 +59,12 @@ internal fun CameraPermissionGate(
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasCamera(context)) }
     var asked by rememberSaveable { mutableStateOf(false) }
+    // After a "Don't allow" Android may still show its dialog once more; then "Ask again" comes first.
+    var canAskAgain by rememberSaveable { mutableStateOf(true) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
         asked = true
+        canAskAgain = canAskAgain(context, Manifest.permission.CAMERA)
         DevLog.i("lens", "camera permission ${if (ok) "granted" else "denied"}")
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasCamera(context) }
@@ -96,19 +99,21 @@ internal fun CameraPermissionGate(
                 )
             } else {
                 OllieSays("Ask a grown-up to allow the camera.")
+                if (canAskAgain) {
+                    AksharButton(
+                        "Ask again",
+                        onClick = { launcher.launch(Manifest.permission.CAMERA) },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ButtonStyle.Teal,
+                        icon = Icons.Filled.CameraAlt,
+                    )
+                }
                 AksharButton(
                     "Open settings",
                     onClick = { openAppSettings(context) },
                     modifier = Modifier.fillMaxWidth(),
-                    style = ButtonStyle.Teal,
+                    style = if (canAskAgain) ButtonStyle.Outlined else ButtonStyle.Teal,
                     icon = Icons.Filled.Settings,
-                )
-                AksharButton(
-                    "Ask again",
-                    onClick = { launcher.launch(Manifest.permission.CAMERA) },
-                    modifier = Modifier.fillMaxWidth(),
-                    style = ButtonStyle.Outlined,
-                    icon = Icons.Filled.CameraAlt,
                 )
             }
             if (onUseDemo != null) {
@@ -127,7 +132,16 @@ internal fun CameraPermissionGate(
 private fun hasCamera(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-private fun openAppSettings(context: Context) {
+/** True while Android will still show its permission dialog for [permission] (not denied for good). */
+fun canAskAgain(context: Context, permission: String): Boolean {
+    var c: Context? = context
+    while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+    val activity = c as? android.app.Activity ?: return true
+    return activity.shouldShowRequestPermissionRationale(permission)
+}
+
+/** The phone's settings page for Akshar, where a permission denied for good can be turned on. */
+fun openAppSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {

@@ -60,7 +60,7 @@ class CtcLineModel(model: ByteBuffer) : Closeable {
 }
 
 /** PP-OCRv5 mobile English line recogniser (ONNX, Apache 2.0): the second opinion on each line. */
-class PaddleLineModel(model: ByteArray, dict: List<String>) : Closeable {
+class PaddleLineModel(model: java.nio.ByteBuffer, dict: List<String>) : Closeable {
     private val env = OrtEnvironment.getEnvironment()
     private val session = env.createSession(model, OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) })
     private val chars: List<String>

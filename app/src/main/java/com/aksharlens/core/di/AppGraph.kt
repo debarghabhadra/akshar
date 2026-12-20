@@ -24,8 +24,20 @@ class AppGraph(val app: Application) {
     val demoSafeMode = MutableStateFlow(false)
 
     val wordDecoder: WordDecoder by lazy { LanguageModule.wordDecoder() }
-    val speaker: Speaker by lazy { LanguageModule.speaker(app) }
-    val readAloudChecker: ReadAloudChecker by lazy { LanguageModule.readAloudChecker(app) }
+    private val speakerLazy = lazy { LanguageModule.speaker(app) }
+    private val readAloudLazy = lazy { LanguageModule.readAloudChecker(app) }
+    val speaker: Speaker by speakerLazy
+    val readAloudChecker: ReadAloudChecker by readAloudLazy
+
+    /**
+     * Frees the big native models when Android says the app should give memory back
+     * (ComponentCallbacks2.onTrimMemory). Models that were never loaded are not created here.
+     * [background]: the app is no longer visible, so the voices can go too.
+     */
+    fun trimMemory(background: Boolean) {
+        if (readAloudLazy.isInitialized()) readAloudLazy.value.release()
+        if (background && speakerLazy.isInitialized()) speakerLazy.value.releaseModels()
+    }
 
     val profileRepository: ProfileRepository by lazy { DataModule.profileRepository(app) }
     val screeningContent: ScreeningContent by lazy { DataModule.screeningContent() }

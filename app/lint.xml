@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lint settings for the hackathon build (DECISIONS 2026-12-15). -->
 <lint>
-    <!-- Version bumps (AGP, libraries, target SDK, MediaPipe 16 KB pages) wait until after the
-         demo: each one needs a test on the phone, which we can only reach by APK. -->
+    <!-- Version bumps (AGP, libraries, target SDK) wait until after the demo: each one needs a
+         test on the phone, which we can only reach by APK. Aligned16KB is checked again since
+         MediaPipe 0.10.26.1 (audit2): every native library must load on 16 KB-page phones. -->
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
     <issue id="OldTargetApi" severity="ignore" />
-    <issue id="Aligned16KB" severity="ignore" />
     <!-- arm64-v8a only on purpose: the demo phone, and a much smaller APK. -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
 </lint>
