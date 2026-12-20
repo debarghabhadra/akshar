@@ -127,9 +127,10 @@ fun LetterTraceContent(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?
 
 @Composable
 private fun LetterTraceBody(graph: AppGraph, onBack: () -> Unit, lesson: TraceLesson?, modifier: Modifier) {
+    val areaTpl = com.aksharlens.ui.components.tr("Tracing area for {0}")
     val context = LocalContext.current
     // Which library group is being traced; for matras also the letter they sit on.
-    var group by remember { mutableStateOf(TraceGroup.MIXED_UP) }
+    var group by remember { mutableStateOf(TraceLibrary.startGroup(com.aksharlens.data.settings.LocalSettings.get(context).appLanguage.value)) }
     var base by remember { mutableStateOf<String?>(null) }
     var libraryOpen by remember { mutableStateOf(false) }
     val sessions = remember { mutableMapOf<Pair<TraceGroup, String?>, TraceSession>() }
@@ -314,7 +315,7 @@ private fun LetterTraceBody(graph: AppGraph, onBack: () -> Unit, lesson: TraceLe
                 .clip(Shapes.Lg)
                 .background(AksharColors.Surface)
                 .border(2.dp, if (done) AksharColors.SageGreen else AksharColors.Primary, Shapes.Lg)
-                .semantics { contentDescription = "Tracing area for ${card.letter}" }
+                .semantics { contentDescription = areaTpl.replace("{0}", card.letter) }
                 .pointerInput(follower) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -582,11 +583,12 @@ private fun LookalikeRow(card: TraceCard) {
 
 @Composable
 private fun MiniLetter(letter: String, color: Color) {
+    val letterLabel = com.aksharlens.ui.components.tr("Letter {0}").replace("{0}", letter)
     val strokes = TracePaths.forLetter(letter)
     Box(
         Modifier.size(52.dp).clip(Shapes.Default).background(AksharColors.Surface)
             .border(1.dp, AksharColors.SurfaceBorder, Shapes.Default)
-            .semantics { contentDescription = "Letter $letter" },
+            .semantics { contentDescription = letterLabel },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val s = size.minDimension

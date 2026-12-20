@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import com.aksharlens.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,10 +88,22 @@ fun ParentProfileScreen(
     var pdfTapped by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // The profile loads from Room after the first frame, so the page is short at first and a
+    // restored scroll position gets clamped to the top. Keep the wanted position and put it back
+    // once the profile is there (coming back from Teacher Card used to land at the top).
+    val scroll = rememberScrollState()
+    var wantedScroll by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(profile != null) {
+        if (profile != null && wantedScroll > 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            scroll.scrollTo(wantedScroll)
+        }
+        androidx.compose.runtime.snapshotFlow { scroll.value }.collect { v -> if (profile != null) wantedScroll = v }
+    }
 
     AksharScreen {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(Spacing.StackGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

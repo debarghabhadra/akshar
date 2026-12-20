@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -207,7 +208,7 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                         sub != null -> Text(sub, style = AksharType.LabelMd, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
                     }
                 }
-                NumberPad(onDigit = ::press, onBackspace = { pad.backspace(); typed = pad.typed })
+                NumberPad(onDigit = ::press, onBackspace = { pad.backspace(); typed = pad.typed }, waiting = waitLeftMs > 0)
                 if (stage == CodePad.Stage.ENTER) {
                     Box(
                         Modifier.heightIn(min = Spacing.TouchTarget).clickable(role = Role.Button) { showReset = !showReset }
@@ -224,9 +225,10 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
 /** Four round dots, filled as digits go in. */
 @Composable
 private fun CodeDots(filled: Int) {
+    val digitsLabel = com.aksharlens.ui.components.tr("$filled of ${CodePad.LENGTH} digits")
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.semantics { contentDescription = "$filled of ${CodePad.LENGTH} digits" },
+        modifier = Modifier.semantics { contentDescription = digitsLabel },
     ) {
         repeat(CodePad.LENGTH) { i ->
             Box(
@@ -240,9 +242,15 @@ private fun CodeDots(filled: Int) {
 
 /** Phone-style number pad: no system keyboard, so nothing pops up over the screen. */
 @Composable
-private fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit) {
+private fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit, waiting: Boolean = false) {
+    val deleteLabel = com.aksharlens.ui.components.tr("Delete")
     val rows = listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9), listOf(-1, 0, -2))
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // While the code is locked for a short wait, the keys look faded too (audit3), so the pad
+    // itself says "not now" instead of seeming to ignore taps.
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.alpha(if (waiting) 0.38f else 1f),
+    ) {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 row.forEach { k ->
@@ -250,7 +258,7 @@ private fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit) {
                         -1 -> Box(Modifier.size(64.dp))
                         -2 -> Box(
                             Modifier.size(64.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBackspace)
-                                .semantics { contentDescription = "Delete" },
+                                .semantics { contentDescription = deleteLabel },
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.AutoMirrored.Filled.Backspace, null, tint = AksharColors.TextSecondary) }
                         else -> Box(

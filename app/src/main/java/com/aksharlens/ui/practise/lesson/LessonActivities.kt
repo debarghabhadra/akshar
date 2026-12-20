@@ -81,11 +81,12 @@ fun PickOne(
     lang: Lang,
     hearFirst: Boolean,
     tip: String?,
+    modifier: Modifier = Modifier,
     hear: String = target,
     prompt: String? = null,
-    modifier: Modifier = Modifier,
     onDone: (StepResult) -> Unit,
 ) {
+    val hearItAgain = com.aksharlens.ui.components.tr("Hear it again"); val gapLabel = com.aksharlens.ui.components.tr("Word with a gap"); val choiceLabel = com.aksharlens.ui.components.tr("Choice {0}")
     val view = LocalView.current
     var firstPick by remember(target, options) { mutableStateOf<String?>(null) }
     var found by remember(target, options) { mutableStateOf(false) }
@@ -102,7 +103,7 @@ fun PickOne(
             Box(
                 Modifier.size(72.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
                     .clickable(role = Role.Button) { replays++; hear() }
-                    .semantics { contentDescription = "Hear it again" },
+                    .semantics { contentDescription = hearItAgain },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(36.dp)) }
             prompt?.let {
@@ -110,7 +111,7 @@ fun PickOne(
                     it,
                     style = (if (lang == Lang.HINDI) AksharType.DisplayReading else AksharType.HeadlineLg).copy(fontSize = 44.sp),
                     color = AksharColors.TextPrimary,
-                    modifier = Modifier.semantics { contentDescription = "Word with a gap" },
+                    modifier = Modifier.semantics { contentDescription = gapLabel },
                 )
             }
         }
@@ -150,7 +151,7 @@ fun PickOne(
                                     graph.speaker.speak(opt, lang)
                                 }
                             }
-                            .semantics { contentDescription = "Choice $opt" },
+                            .semantics { contentDescription = choiceLabel.replace("{0}", opt) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(opt, style = (if (lang == Lang.HINDI) AksharType.DisplayReading else AksharType.HeadlineLg).copy(fontSize = 44.sp), color = AksharColors.TextPrimary)
@@ -192,6 +193,7 @@ fun PickOne(
  */
 @Composable
 fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier, onDone: (StepResult) -> Unit) {
+    val partsLabel = com.aksharlens.ui.components.tr("Hear the word in parts"); val pieceLabel = com.aksharlens.ui.components.tr("Piece {0}")
     val pieces = remember(word) {
         val split = if (lang == Lang.HINDI) graph.wordDecoder.decode(word).syllables.map { it.text } else word.map { it.toString() }
         split.filter { it.isNotBlank() }.ifEmpty { listOf(word) }
@@ -212,7 +214,7 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifi
         Box(
             Modifier.size(64.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
                 .clickable(role = Role.Button) { graph.speaker.speakParts(pieces, lang) }
-                .semantics { contentDescription = "Hear the word in parts" },
+                .semantics { contentDescription = partsLabel },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
         // Answer row.
@@ -242,7 +244,7 @@ fun BuildWord(graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifi
                                 val next = BuildWordOrder.nextSlot(pieces, placed, i)
                                 if (next != null) placed.add(next) else { misses++; graph.speaker.speak(text, lang) }
                             }
-                            .semantics { contentDescription = "Piece $text" },
+                            .semantics { contentDescription = pieceLabel.replace("{0}", text) },
                         contentAlignment = Alignment.Center,
                     ) { if (!used) Text(text, style = if (lang == Lang.HINDI) AksharType.ReadingWord else AksharType.HeadlineLg, color = AksharColors.TextPrimary) }
                 }

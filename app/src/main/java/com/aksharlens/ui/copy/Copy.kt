@@ -20,7 +20,7 @@ object ChildCopy {
 
     // Quick Check (screening game). Same words for every answer.
     val quickCheckHello = Say("Let's play a sound game. Listen, then tap what you hear.", "चलो, आवाज़ वाला खेल खेलें। सुनो और छुओ।")
-    val takeYourTime = Say("You're doing great! Take your time.", "बहुत बढ़िया! आराम से सोचो।")
+    val takeYourTime = Say("You're doing great! Take your time.", "कोई जल्दी नहीं, आराम से सोचो।")
     val niceListening = Say("Nice listening!", "बहुत अच्छे से सुना!")
     val listenAgain = Say("Let's listen once more together.", "चलो, एक बार और साथ में सुनें।")
     val tryAgain = Say("Let's listen and try again.", "चलो, फिर से सुनकर कोशिश करें।")
@@ -39,7 +39,7 @@ object ChildCopy {
     val allDone = Say("You did it! Thank you for playing with me.", "शाबाश! मेरे साथ खेलने के लिए धन्यवाद।")
 
     // Teach Ollie (stretch)
-    val teachAsk = Say("Ooh, this word is tricky! Can you read it slowly for me?", "यह शब्द मुश्किल है! मुझे धीरे से पढ़कर सुनाओगे?")
+    val teachAsk = Say("Ooh, this word is tricky! Can you read it slowly for me?", "यह शब्द मुश्किल है! मुझे धीरे-धीरे पढ़कर सुनाओ।")
     val teachListening = Say("I'm listening…", "मैं सुन रही हूँ…")
     val teachLearned = Say("Ollie learned it! Thank you, teacher!", "ओली ने सीख लिया! धन्यवाद!")
     val teachNoMic = Say("Tap Hear Hint and we'll say it together.", "\"सुनो\" दबाओ, साथ में बोलेंगे।")

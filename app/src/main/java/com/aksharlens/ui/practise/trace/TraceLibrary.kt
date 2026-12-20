@@ -14,7 +14,7 @@ enum class TraceGroup(val tab: TraceTab, val chip: String, val title: String) {
     UPPER(TraceTab.ENGLISH, "A B C", "A – Z"),
     SWAR(TraceTab.HINDI, "अ आ इ", "स्वर · अ से अः"),
     VYANJAN(TraceTab.HINDI, "क ख ग", "व्यंजन · क से ज्ञ"),
-    JUKTA(TraceTab.HINDI, "क्ष त्र", "जुक्ताक्षर"),
+    JUKTA(TraceTab.HINDI, "क्ष त्र", "संयुक्ताक्षर"),
     MATRA(TraceTab.HINDI, "का कि", "मात्रा · pick a letter"),
 }
 
@@ -24,6 +24,13 @@ enum class TraceGroup(val tab: TraceTab, val chip: String, val title: String) {
  * letter's matra forms ([matrasFor]).
  */
 object TraceLibrary {
+    /**
+     * Where Letter Trace opens (audit3): Hindi letters (स्वर) for a Hindi-only family, the
+     * English letters that look alike otherwise. Falls back to English if no Hindi set is bundled.
+     */
+    fun startGroup(appLanguage: com.aksharlens.data.settings.AppLanguage?, hindiReady: Boolean = has(TraceGroup.SWAR)): TraceGroup =
+        if (appLanguage == com.aksharlens.data.settings.AppLanguage.HINDI && hindiReady) TraceGroup.SWAR else TraceGroup.MIXED_UP
+
     fun groups(tab: TraceTab): List<TraceGroup> = TraceGroup.entries.filter { it.tab == tab && has(it) }
 
     fun has(group: TraceGroup): Boolean =

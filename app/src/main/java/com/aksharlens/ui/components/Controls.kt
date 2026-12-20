@@ -64,6 +64,7 @@ import com.aksharlens.ui.guide.guideTarget
 /** 72dp teal play button with two soft, static rings (Stitch "Find"). No looping pulse. */
 @Composable
 fun PlayButton(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) {
+    val label = tr(contentDescription) // TalkBack in the family's language (audit3)
     Box(modifier.clip(CircleShape).background(AksharColors.PrimarySoft.copy(alpha = 0.6f)).padding(12.dp)) {
         Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft).padding(10.dp)) {
             Box(
@@ -71,8 +72,8 @@ fun PlayButton(onClick: () -> Unit, contentDescription: String, modifier: Modifi
                     .size(Spacing.PlayButton)
                     .clip(CircleShape)
                     .background(AksharColors.Primary)
-                    .clickable(onClickLabel = contentDescription, role = Role.Button, onClick = onClick)
-                    .semantics { this.contentDescription = contentDescription },
+                    .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+                    .semantics { this.contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.PlayArrow, null, tint = AksharColors.OnPrimary, modifier = Modifier.size(36.dp)) }
         }
@@ -82,13 +83,14 @@ fun PlayButton(onClick: () -> Unit, contentDescription: String, modifier: Modifi
 /** 48dp mint circle with a teal speaker (popover / top bar). */
 @Composable
 fun SpeakerButton(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) {
+    val label = tr(contentDescription)
     Box(
         modifier
             .size(Spacing.TouchTarget)
             .clip(CircleShape)
             .background(AksharColors.PrimarySoft)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary) }
 }
@@ -310,14 +312,15 @@ fun <T> CompactPicker(
     modifier: Modifier = Modifier,
 ) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val what = tr(contentDescription)
     Box(modifier) {
         Row(
             Modifier
                 .heightIn(min = Spacing.TouchTarget)
                 .clip(Shapes.Full)
                 .background(AksharColors.PrimarySoft)
-                .clickable(role = Role.Button, onClickLabel = contentDescription) { open = true }
-                .semantics { this.contentDescription = "$contentDescription: ${label(selected)}" }
+                .clickable(role = Role.Button, onClickLabel = what) { open = true }
+                .semantics { this.contentDescription = "$what: ${label(selected)}" }
                 .padding(start = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),

@@ -88,6 +88,8 @@ fun WriteWordCard(
     graph: AppGraph, word: String, lang: Lang, easier: Boolean, modifier: Modifier = Modifier,
     retryUntilRight: Boolean = false, onDone: (WriteResult) -> Unit,
 ) {
+    val padTpl = com.aksharlens.ui.components.tr("Writing pad, box {0} of {1}")
+    val hearAgainLabel = com.aksharlens.ui.components.tr("Hear the word again")
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val view = LocalView.current
@@ -216,7 +218,7 @@ fun WriteWordCard(
         Box(
             Modifier.size(64.dp).clip(Shapes.Full).background(AksharColors.PrimarySoft)
                 .clickable(role = Role.Button) { replays++; hear() }
-                .semantics { contentDescription = "Hear the word again" },
+                .semantics { contentDescription = hearAgainLabel },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = AksharColors.Primary, modifier = Modifier.size(32.dp)) }
 
@@ -279,7 +281,7 @@ fun WriteWordCard(
                         )
                         when {
                             differs -> Box(Modifier.size(width = 22.dp, height = 4.dp).clip(Shapes.Full).background(AksharColors.SoftCoral))
-                            !unreadable -> Icon(Icons.Filled.Check, "Matches", tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
+                            !unreadable -> Icon(Icons.Filled.Check, com.aksharlens.ui.components.tr("Matches"), tint = AksharColors.SageGreen, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -319,7 +321,7 @@ fun WriteWordCard(
                 Modifier.clip(Shapes.Md)
                     .background(AksharColors.Surface)
                     .border(2.dp, AksharColors.SurfaceBorder, Shapes.Md)
-                    .semantics { contentDescription = "Writing pad, box ${boxes.size + 1} of ${units.size}" }
+                    .semantics { contentDescription = padTpl.replace("{0}", "${boxes.size + 1}").replace("{1}", "${units.size}") }
                     .onSizeChanged { padSize = it.width.toFloat() to it.height.toFloat() }
                     .pointerInput(word) {
                         awaitEachGesture {
