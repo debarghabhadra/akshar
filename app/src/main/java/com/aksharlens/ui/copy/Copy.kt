@@ -86,7 +86,7 @@ object ParentCopy {
     const val PASSWORD_RESET_HELP = "The password is kept only on this phone, so it can't be sent to you. To set a new one, open the phone's Settings, then Apps, then Akshar, then Storage, and tap Clear data. This also removes your child's progress on this phone. Next time, the app asks for a new password."
     const val NO_SCREENING_YET = "Play Quick Check together to see strengths and support areas."
     const val NO_TRICKY_WORDS = "Words your child asks Ollie about will show here."
-    const val DELETE_CONFIRM = "Delete the child's name, Quick Check results and reading history from this phone? This cannot be undone."
+    const val DELETE_CONFIRM = "Delete everything Akshar keeps on this phone: the child's name, Quick Check results, reading and practice history, handwriting, settings and the grown-up code. Teacher cards Akshar saved to Pictures are removed too. This cannot be undone."
     /** Teacher View badge (Stitch). Grown-up screen only. */
     const val NON_DIAGNOSTIC_BADGE = "Non-Diagnostic • Shared by Parent"
     const val PRIVATE_FOOTER = "100% Private • Stored Locally"
