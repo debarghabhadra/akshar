@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,6 +86,7 @@ object OnboardingForm {
 @Composable
 fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
+    var missingHint by remember { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var age by rememberSaveable { mutableStateOf<Int?>(null) }
     var classLabel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,12 +112,18 @@ fun OnboardingScreen(graph: AppGraph, onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 when (step) {
                     0 -> AksharButton("Let's start", { step = 1 }, Modifier.fillMaxWidth())
-                    1 -> AksharButton(
-                        "Next",
-                        { if (OnboardingForm.canContinue(name, age)) step = 2 },
-                        Modifier.fillMaxWidth(),
-                        if (OnboardingForm.canContinue(name, age)) ButtonStyle.Amber else ButtonStyle.Outlined,
-                    )
+                    1 -> {
+                        // Tapping Next with a missing name or age says what is missing instead of doing nothing.
+                        if (missingHint && !OnboardingForm.canContinue(name, age)) {
+                            Text("Please fill in a name and age to go on.", style = AksharType.LabelMd, color = AksharColors.SoftCoral, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        }
+                        AksharButton(
+                            "Next",
+                            { if (OnboardingForm.canContinue(name, age)) step = 2 else missingHint = true },
+                            Modifier.fillMaxWidth(),
+                            if (OnboardingForm.canContinue(name, age)) ButtonStyle.Amber else ButtonStyle.Outlined,
+                        )
+                    }
                     else -> AksharButton("Start reading", {
                         val a = age ?: return@AksharButton
                         scope.launch {

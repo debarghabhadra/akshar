@@ -83,19 +83,6 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
         ) {
             TopBar("Settings", onBack)
 
-            AksharCard(Modifier.fillMaxWidth()) {
-                SwitchRow(
-                    title = "Demo safe mode",
-                    detail = "Live Lens plays a recorded page instead of the camera. The screen says \"Demo\".",
-                    checked = demo,
-                    onChange = {
-                        graph.demoSafeMode.value = it
-                        settings.setDemoSafeMode(it)
-                        DevLog.i("ui", "demo safe mode $it")
-                    },
-                )
-            }
-
             SectionLabel("Guides")
             AksharCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,6 +147,21 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
             if (appLang == com.aksharlens.data.settings.AppLanguage.BOTH || appLang == null) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
                 ChoiceChip("हिंदी", lang == Lang.HINDI, { settings.setDefaultLang(Lang.HINDI) }, Modifier.weight(1f), AksharType.BodyHindi)
                 ChoiceChip("English", lang == Lang.ENGLISH, { settings.setDefaultLang(Lang.ENGLISH) }, Modifier.weight(1f))
+            }
+
+            // Demo safe mode is for showing the app without a book; it sits last, not first (audit2).
+            SectionLabel("For demos")
+            AksharCard(Modifier.fillMaxWidth()) {
+                SwitchRow(
+                    title = "Demo safe mode",
+                    detail = "Live Lens plays a recorded page instead of the camera. The screen says \"Demo\".",
+                    checked = demo,
+                    onChange = {
+                        graph.demoSafeMode.value = it
+                        settings.setDemoSafeMode(it)
+                        DevLog.i("ui", "demo safe mode $it")
+                    },
+                )
             }
 
             if (dev) NavRow("Developer mode", Icons.Filled.Code, onDeveloper)

@@ -443,7 +443,7 @@ private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: (() -> 
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Exit Live Lens", tint = AksharColors.OnPrimary) }
+        IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, com.aksharlens.ui.components.tr("Exit Live Lens"), tint = AksharColors.OnPrimary) }
         Column(
             Modifier.weight(1f).let { m -> if (onToggleDemo != null) m.holdFor(2_000, onToggleDemo) else m },
             horizontalAlignment = Alignment.CenterHorizontally,
