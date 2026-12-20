@@ -46,6 +46,8 @@ import com.aksharlens.ui.theme.Spacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aksharlens.data.progress.recordAll
+import kotlinx.coroutines.launch
 
 /** Pure helpers for the log screen (unit-tested). */
 object DevLogView {
@@ -69,6 +71,7 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
     val entries by DevLog.entries.collectAsState()
     val metrics by DevLog.metrics.collectAsState()
     val demo by graph.demoSafeMode.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val cleanPhoto by LocalSettings.get(context).cleanWritingPhoto.collectAsState()
     var tag by remember { mutableStateOf("all") }
     var copied by remember { mutableStateOf(false) }
@@ -106,7 +109,13 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                     AksharButton(practiceNote ?: "Fill 4 days of practice (screenshots)", {
                         val memory = com.aksharlens.data.progress.SkillMemory.get(context)
                         memory.replaceAll(com.aksharlens.data.progress.DemoPractice.build(System.currentTimeMillis()))
-                        DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items")
+                        // The Quick Check card in the parent report reads the latest Quick Check result.
+                        val items = graph.screeningContent.itemsFor(com.aksharlens.core.contracts.Lang.ENGLISH)
+                        val answers = com.aksharlens.data.progress.DemoPractice.quickCheckAnswers(items)
+                        answers.forEach { r -> items.firstOrNull { it.id == r.itemId }?.let { memory.recordAll(com.aksharlens.data.progress.Signals.quickCheck(it, r)) } }
+                        val result = graph.screeningScorer.score(answers, com.aksharlens.core.contracts.Lang.ENGLISH, System.currentTimeMillis() - 30 * 60_000L)
+                        scope.launch { graph.profileRepository.saveScreening(result) }
+                        DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items, quick check ${result.flag}")
                         practiceNote = "Filled. Open the parent report."
                     }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     AksharButton("Clear all practice", {

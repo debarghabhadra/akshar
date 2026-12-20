@@ -7,6 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import com.aksharlens.data.settings.LocalSettings
 import com.aksharlens.ui.navigation.AksharNavHost
 import com.aksharlens.ui.theme.AksharTheme
@@ -37,7 +40,15 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(hindiFont, roomy) { com.aksharlens.ui.theme.applyHindiFont(hindiFont, roomy) }
             AksharTheme {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
-                    com.aksharlens.ui.splash.WithSplash { AksharNavHost(graph = graph) }
+                    // After an error closed the app: show the details once, with a Copy button, then start.
+                    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.aksharlens.ui.dev.CrashNote.unseen(this@MainActivity)) }
+                    val c = crash
+                    if (c != null) {
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(com.aksharlens.ui.theme.AksharColors.Background))
+                        com.aksharlens.ui.dev.CrashNote.Notice(c) { crash = null }
+                    } else {
+                        com.aksharlens.ui.splash.WithSplash { AksharNavHost(graph = graph) }
+                    }
                 }
             }
         }
