@@ -3,6 +3,7 @@ package com.aksharlens.ui.dev
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,14 +23,17 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 
 /**
- * If the app closes on an error, the error's stack is kept on this phone (app storage only, never
- * sent anywhere). After the next start a small note offers to copy it for the team (once per
- * error), and Developer mode can show and copy it too. One crash is kept.
+ * If the app closes on an error, the error's stack (code lines only, no child data) is kept in
+ * the app's private storage on this phone, never sent anywhere. After the next start a small note
+ * offers to copy it for the team (once per error), and Developer mode can show and copy it too.
+ * Only the last crash is kept, for at most [KEEP_MS] (7 days); "Delete all data" removes it.
  */
 object CrashNote {
     private const val PREFS = "crash_note"
     private const val KEY = "last"
     private const val KEY_SHOWN = "shown"
+    private const val KEY_AT = "at"
+    const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
 
     fun install(context: Context) {
         val app = context.applicationContext
@@ -37,23 +41,30 @@ object CrashNote {
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             runCatching {
                 val text = "${java.util.Date()} on ${thread.name}\n" + android.util.Log.getStackTraceString(e).take(12_000)
-                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, text).putBoolean(KEY_SHOWN, false).commit()
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putString(KEY, text); putBoolean(KEY_SHOWN, false); putLong(KEY_AT, System.currentTimeMillis()) }
             }
             previous?.uncaughtException(thread, e)
         }
     }
 
-    fun last(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+    fun last(context: Context): String? {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = p.getLong(KEY_AT, 0L)
+        // Older than a week (or saved before the time was kept): forget it.
+        if (p.contains(KEY) && (at == 0L || System.currentTimeMillis() - at > KEEP_MS)) { clear(context); return null }
+        return p.getString(KEY, null)
+    }
 
     /** The last error, if its note has not been shown since it happened. */
     fun unseen(context: Context): String? {
+        val text = last(context) ?: return null
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return if (p.getBoolean(KEY_SHOWN, true)) null else p.getString(KEY, null)
+        return if (p.getBoolean(KEY_SHOWN, true)) null else text
     }
 
-    fun markShown(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SHOWN, true).apply() }
+    fun markShown(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_SHOWN, true) } }
 
-    fun clear(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply() }
+    fun clear(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() } }
 
     fun copy(context: Context, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
