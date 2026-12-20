@@ -56,7 +56,7 @@ enum class GuideFeature(val steps: List<GuideStep>, val forGrownUps: Boolean = f
     ),
     WRITING_PHOTO(
         listOf(
-            GuideStep(Say("Take a photo of your child's writing. Ollie finds the words to practise.", "बच्चे की लिखावट की फ़ोटो लें। ऑली अभ्यास के शब्द ढूँढेगा।")),
+            GuideStep(Say("Take a photo of your child's writing. Ollie finds the words to practise.", "बच्चे की लिखावट की फ़ोटो लें। ओली अभ्यास के शब्द ढूँढेगी।")),
             GuideStep(Say("You check the words before anything is saved. The photo stays on this phone.", "सेव करने से पहले आप शब्द जाँचें। फ़ोटो इसी फ़ोन पर रहती है।")),
         ),
         forGrownUps = true,
