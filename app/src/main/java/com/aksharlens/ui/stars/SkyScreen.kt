@@ -151,7 +151,7 @@ private fun NightSky(graph: AppGraph, plan: SkyPlan, onJoin: () -> Unit, onBook:
                 Spacer(Modifier.weight(1f))
                 RoundButton(Icons.AutoMirrored.Filled.MenuBook, "Open my sky book", AksharColors.SkyGlass, AksharColors.SkyGold, onBook)
                 Spacer(Modifier.size(8.dp))
-                RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie", AksharColors.SkyGlass, AksharColors.OnSkyNight) { say(if (plan.done) title else line) }
+                RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie", AksharColors.SkyGlass, AksharColors.OnSkyNight, onClick = { say(if (plan.done) title else line) })
             }
             Spacer(Modifier.size(4.dp))
             Text(title, style = headline(appLang), color = AksharColors.OnSkyNight, textAlign = TextAlign.Center)
