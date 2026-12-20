@@ -33,6 +33,7 @@ object HindiCopy {
         "Continue" to "आगे चलो",
         "Done" to "हो गया",
         "Close" to "बंद करो",
+        "Licences" to "लाइसेंस",
         "Delete" to "मिटाओ",
         "Keep" to "रहने दें",
         "Open" to "खोलें",

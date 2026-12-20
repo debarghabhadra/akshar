@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -194,6 +195,19 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            // Fonts (OFL), espeak-ng (GPL-3.0), ONNX Runtime (MIT) and the voice notices must ship
+            // with the app: the same text as THIRD_PARTY_NOTICES.md, bundled offline.
+            var showLicences by remember { mutableStateOf(false) }
+            Text(
+                "Licences",
+                style = AksharType.LabelMd,
+                color = AksharColors.Primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget)
+                    .clickable(role = Role.Button) { showLicences = true }
+                    .wrapContentHeight(Alignment.CenterVertically),
+            )
+            if (showLicences) LicencesDialog { showLicences = false }
         }
     }
 }
@@ -225,3 +239,35 @@ fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boole
 
 private fun versionName(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+
+/** The bundled third-party notices (assets/licences), read off the main thread. Not translated. */
+@Composable
+private fun LicencesDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val lines by androidx.compose.runtime.produceState<List<String>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { context.assets.open(LICENCES_ASSET).bufferedReader().use { it.readLines() } }.getOrElse { emptyList() }
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = AksharColors.Background,
+        title = { Text("Licences", style = AksharType.TitleMd) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                items(lines.orEmpty().size) { i ->
+                    androidx.compose.material3.Text(
+                        lines.orEmpty()[i].removePrefix("#").removePrefix("#").removePrefix("#").removePrefix("```").trimStart(),
+                        style = AksharType.LabelSm,
+                        color = AksharColors.TextPrimary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onClose) { Text("Close", style = AksharType.LabelLg, color = AksharColors.Primary) }
+        },
+    )
+}
+
+internal const val LICENCES_ASSET = "licences/THIRD_PARTY_NOTICES.md"
