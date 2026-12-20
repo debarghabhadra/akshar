@@ -101,6 +101,18 @@ fun DeveloperScreen(graph: AppGraph, onBack: () -> Unit, onGazeTest: () -> Unit 
                             else -> "Saved $n files to Download/Akshar-demo"
                         }
                     }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    // Screenshots and the demo video: 4 days of practice so the parent report has something to show.
+                    var practiceNote by remember { mutableStateOf<String?>(null) }
+                    AksharButton(practiceNote ?: "Fill 4 days of practice (screenshots)", {
+                        val memory = com.aksharlens.data.progress.SkillMemory.get(context)
+                        memory.replaceAll(com.aksharlens.data.progress.DemoPractice.build(System.currentTimeMillis()))
+                        DevLog.i("data", "demo practice filled: ${memory.skills.value.size} items")
+                        practiceNote = "Filled. Open the parent report."
+                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
+                    AksharButton("Clear all practice", {
+                        com.aksharlens.data.progress.SkillMemory.get(context).clear()
+                        practiceNote = null
+                    }, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     // Silent Reading: the follow-the-dot gaze test, and the last run's gaze numbers.
                     AksharButton("Gaze check (follow the dot)", onGazeTest, Modifier.fillMaxWidth(), ButtonStyle.Outlined)
                     // The last time the app closed on an error: copy it for the team.
