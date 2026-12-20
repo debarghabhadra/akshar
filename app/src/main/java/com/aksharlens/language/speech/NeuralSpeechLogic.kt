@@ -203,3 +203,9 @@ class SynthesisCallback(private val keepGoing: () -> Boolean) : (FloatArray) -> 
             runCatching { cls.getMethod("invoke", FloatArray::class.java).returnType == Integer::class.java }.getOrDefault(false)
     }
 }
+
+/** When an unused built-in voice may be freed (audit3): it last spoke more than [idleMs] ago. */
+internal object VoiceIdle {
+    fun shouldFree(lastUsedMs: Long?, nowMs: Long, idleMs: Long): Boolean =
+        lastUsedMs == null || nowMs - lastUsedMs >= idleMs
+}

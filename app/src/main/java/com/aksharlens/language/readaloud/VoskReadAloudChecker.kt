@@ -97,23 +97,31 @@ class VoskReadAloudChecker(context: Context) : ReadAloudChecker {
         }
     }
 
-    private fun model(lang: Lang): CompletableDeferred<Model?> = models.getOrPut(lang) {
+    private fun model(lang: Lang): CompletableDeferred<Model?> {
+        models[lang]?.let { return it }
+        val d = CompletableDeferred<Model?>()
+        // In the map before loading starts, so the load below can tell whether it is still wanted.
+        models.putIfAbsent(lang, d)?.let { return it }
         // Only one language's model stays loaded: switching language frees the other one
         // (after any listen still using it) instead of keeping both in memory for good.
         scope.launch { micLock.withLock { freeModels { it != lang } } }
-        CompletableDeferred<Model?>().also { d ->
-            scope.launch {
-                d.complete(
-                    runCatching {
-                        val started = SystemClock.uptimeMillis()
-                        val dir = unpack(dirName(lang))
-                        Model(dir.absolutePath).also {
-                            DevLog.i(TAG, "speech model ${lang.bcp47} ready in ${SystemClock.uptimeMillis() - started} ms")
-                        }
-                    }.onFailure { DevLog.e(TAG, "speech model ${lang.bcp47} failed", it) }.getOrNull(),
-                )
-            }
+        scope.launch {
+            // Still wanted? A screen closed (or the language changed) before loading began, or
+            // while the files were unpacked: then the 100+ MB model is never built (audit3).
+            fun stillWanted() = models[lang] === d
+            d.complete(
+                runCatching {
+                    if (!stillWanted()) return@runCatching null
+                    val started = SystemClock.uptimeMillis()
+                    val dir = unpack(dirName(lang))
+                    if (!stillWanted()) return@runCatching null
+                    Model(dir.absolutePath).also {
+                        DevLog.i(TAG, "speech model ${lang.bcp47} ready in ${SystemClock.uptimeMillis() - started} ms")
+                    }
+                }.onFailure { DevLog.e(TAG, "speech model ${lang.bcp47} failed", it) }.getOrNull(),
+            )
         }
+        return d
     }
 
     /** Copies assets/vosk/<name> to app files once (Vosk reads models from files, not assets). */

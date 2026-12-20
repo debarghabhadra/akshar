@@ -41,7 +41,11 @@ class RecordedVoiceSpeaker(
 
     override val status: StateFlow<SpeakerStatus> get() = inner.status
 
-    override fun isVoiceAvailable(lang: Lang): Boolean = inner.isVoiceAvailable(lang) || clips.has(lang)
+    /**
+     * Whether [lang] can be spoken: the voice that says every line without a recording. The
+     * recordings only cover fixed lines, so they must not hide a voice that failed (audit3 CT-22).
+     */
+    override fun isVoiceAvailable(lang: Lang): Boolean = inner.isVoiceAvailable(lang)
 
     private var gen = 0 // bumped on every new request; a clip chain stops when it no longer matches (main thread)
 

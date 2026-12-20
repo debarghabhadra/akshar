@@ -101,10 +101,16 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
             }
 
             SectionLabel("Voices (offline)")
+            // Asking may start the phone's own voice engine as a fallback: never on the main thread (audit3).
+            val voicesReady by androidx.compose.runtime.produceState<Map<Lang, Boolean>?>(null) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Lang.entries.associateWith { graph.speaker.isVoiceAvailable(it) }
+                }
+            }
             AksharCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Lang.entries.forEach { l ->
-                        val ok = graph.speaker.isVoiceAvailable(l)
+                        val ok = voicesReady?.get(l) ?: true
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (l == Lang.HINDI) "Hindi voice (hi-IN)" else "English voice (en-IN)", style = AksharType.BodyMd, modifier = Modifier.weight(1f))
                             if (ok) PillBadge("Ready") else PillBadge("Not installed", container = AksharColors.SecondarySoft, content = AksharColors.SoftCoral)
