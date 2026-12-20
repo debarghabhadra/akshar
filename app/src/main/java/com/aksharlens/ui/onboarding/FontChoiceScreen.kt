@@ -73,7 +73,10 @@ fun FontChoiceScreen(onDone: () -> Unit) {
         ) {
             Ollie(100.dp, mood = OllieMood.Curious)
             Text("Which letters are easiest to read?", style = AksharType.HeadlineLg, color = AksharColors.TextPrimary, textAlign = TextAlign.Center)
-            Text("कौन-से अक्षर पढ़ने में आसान हैं?", style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+            // The Hindi line only helps when the heading above is in English (not twice in Hindi).
+            if (com.aksharlens.ui.components.LocalAppLanguage.current != com.aksharlens.data.settings.AppLanguage.HINDI) {
+                Text("कौन-से अक्षर पढ़ने में आसान हैं?", style = AksharType.BodyHindi, color = AksharColors.TextSecondary, textAlign = TextAlign.Center)
+            }
             if (step == 0) {
                 AppFont.entries.forEach { f ->
                     FontCard(f, selected = false, onClick = {

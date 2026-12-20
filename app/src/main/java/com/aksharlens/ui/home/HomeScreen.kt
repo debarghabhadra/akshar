@@ -120,13 +120,15 @@ private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, on
         }
         RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie say hello", AksharColors.Primary, onHear)
         // My stars (the night sky), next to the grown-ups lock.
-        RoundIconButton(Icons.Filled.Star, "See my stars", AksharColors.Secondary, onStars)
+        // Darker amber: the star icon keeps 3:1 contrast on the white button (CT-11).
+        RoundIconButton(Icons.Filled.Star, "See my stars", AksharColors.AmberText, onStars)
         RoundIconButton(Icons.Filled.Lock, "Open the grown-ups area", AksharColors.TextSecondary, onParent)
     }
 }
 
 @Composable
-private fun RoundIconButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun RoundIconButton(icon: ImageVector, english: String, tint: Color, onClick: () -> Unit) {
+    val label = com.aksharlens.ui.components.tr(english) // TalkBack in the family's language (CT-18)
     Box(
         Modifier
             .size(Spacing.TouchTarget)
@@ -157,6 +159,7 @@ private fun TodayHero(onToday: () -> Unit) {
             Ollie(Sizes.OllieMd)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Today with Ollie", style = AksharType.HeadlineMd, color = AksharColors.OnPrimary)
+                BothModeHindi("Today with Ollie", AksharColors.PrimarySoft)
                 Text("A few short games, picked for you", style = AksharType.LabelLg, color = AksharColors.PrimarySoft)
             }
         }
@@ -184,6 +187,7 @@ private fun ReadMyBookCard(onOpenLens: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Read my book", style = AksharType.TitleMd, color = AksharColors.TextPrimary)
+            BothModeHindi("Read my book", AksharColors.TextSecondary)
             Text("Live Lens · Hindi or English", style = AksharType.LabelMd, color = AksharColors.TextSecondary)
         }
     }
@@ -205,8 +209,20 @@ private fun GameTile(game: HomeGame, onClick: () -> Unit, modifier: Modifier = M
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
             }
             Text(game.title, style = AksharType.TitleSm, color = AksharColors.TextPrimary, maxLines = 2)
+            BothModeHindi(game.title, AksharColors.TextSecondary)
         }
     }
+}
+
+/**
+ * "Both languages" families: the Hindi name under the English one on Home's cards and tiles, so
+ * the mode is really bilingual and not English with one Hindi greeting (audit2). Nothing otherwise.
+ */
+@Composable
+private fun BothModeHindi(english: String, color: Color) {
+    if (com.aksharlens.ui.components.LocalAppLanguage.current != AppLanguage.BOTH) return
+    val hindi = com.aksharlens.ui.copy.HindiCopy.translate(english) ?: return
+    androidx.compose.material3.Text(hindi, style = AksharType.BodyHindi, color = color, maxLines = 2)
 }
 
 /** Room for the picture and a two-line title, so tiles match even when only one title wraps. */
