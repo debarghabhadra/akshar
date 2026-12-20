@@ -57,7 +57,10 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
     val context = LocalContext.current
     val settings = remember { LocalSettings.get(context) }
     val demo by graph.demoSafeMode.collectAsState()
-    val dev by settings.developerMode.collectAsState()
+    val devOn by settings.developerMode.collectAsState()
+    // Developer mode (logs, demo recorder, sample practice) exists only in debug builds.
+    val debugBuild = remember { com.aksharlens.data.settings.DataWipe.isDebugBuild(context) }
+    val dev = devOn && debugBuild
     val lang by settings.defaultLang.collectAsState()
     val appLang by settings.appLanguage.collectAsState()
     val appFont by settings.appFont.collectAsState()
@@ -169,7 +172,7 @@ fun ParentSettingsScreen(graph: AppGraph, onBack: () -> Unit, onDeveloper: () ->
                 modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TouchTarget)
                     .clickable(role = Role.Button) {
                         taps++
-                        if (taps >= DEV_MODE_TAPS && !dev) {
+                        if (debugBuild && taps >= DEV_MODE_TAPS && !dev) {
                             settings.setDeveloperMode(true)
                             DevLog.i("ui", "developer mode on")
                         }

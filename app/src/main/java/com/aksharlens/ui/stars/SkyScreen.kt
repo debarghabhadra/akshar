@@ -114,6 +114,7 @@ fun SkyScreen(graph: AppGraph, onBack: () -> Unit) {
 
 @Composable
 private fun NightSky(graph: AppGraph, plan: SkyPlan, onJoin: () -> Unit, onBook: () -> Unit, onBack: () -> Unit) {
+    com.aksharlens.ui.components.LightStatusBarIcons()
     val appLang = LocalAppLanguage.current
     val child by remember { graph.profileRepository.observeChild() }.collectAsState(initial = null)
     val name = child?.firstName?.trim().orEmpty()

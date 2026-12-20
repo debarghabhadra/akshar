@@ -1,5 +1,6 @@
 package com.aksharlens.ui.practise.silent
 
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
@@ -124,7 +125,7 @@ private fun SilentReadingFlow(onBack: () -> Unit, dotTest: Boolean) {
         val count = (if (hi) HINDI_PASSAGES else ENGLISH_PASSAGES).size
         val recent = PassageRotation.decode(rotationPrefs.getString(key, null))
         val next = PassageRotation.next(count, recent)
-        rotationPrefs.edit().putString(key, PassageRotation.encode(PassageRotation.remember(recent, next, count))).apply()
+        rotationPrefs.edit { putString(key, PassageRotation.encode(PassageRotation.remember(recent, next, count))) }
         return next
     }
     var passageIdx by remember { mutableIntStateOf(pickPassage(true)) }

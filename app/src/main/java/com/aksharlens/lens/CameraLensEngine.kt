@@ -457,6 +457,9 @@ class CameraLensEngine(
 
     /** Rotates to upright and scales in one step. Always returns a new bitmap. */
     private fun transform(src: Bitmap, rotation: Int, scale: Float): Bitmap {
+        // createBitmap may hand back src itself for an identity matrix; src is the reused camera
+        // frame, and callers recycle what this returns. Always give them their own copy.
+        if (rotation % 360 == 0 && scale == 1f) return src.copy(src.config ?: Bitmap.Config.ARGB_8888, false)
         val m = Matrix().apply {
             postScale(scale, scale)
             postRotate(rotation.toFloat())
