@@ -41,7 +41,7 @@ class HindiCopyTest {
     /** Every fixed line on a child or parent screen has its Hindi (so nothing is left in English). */
     @Test fun screensAreCovered() {
         val root = listOf("src/main/java/com/aksharlens", "app/src/main/java/com/aksharlens").map(::File).first { it.isDirectory }
-        val files = root.walkTopDown().filter { it.extension == "kt" && (it.readText().contains("import com.aksharlens.ui.components.Text") || it.parentFile.name == "components") }
+        val files = root.walkTopDown().filter { it.extension == "kt" && (it.readText().contains("import com.aksharlens.ui.components.Text") || it.parentFile?.name == "components") }
         val q = "\"((?:[^\"\\\\$]|\\\\.)*)\""
         val literal = Regex("(?:Text|AksharButton|TopBar|OllieSays|PillBadge|NavRow|SwitchRow|ChoiceChip)\\(\\s*$q")
         val missing = files.flatMap { f ->
@@ -51,5 +51,12 @@ class HindiCopyTest {
         }.toList().distinct()
         println("untranslated:\n" + missing.joinToString("\n"))
         assertTrue("untranslated:\n" + missing.joinToString("\n"), missing.isEmpty())
+    }
+
+    @Test fun audit3LinesAreInHindi() {
+        listOf("What helps most", "Strengths", "Press Back again to exit", "Teacher support QR code", "no practice",
+            "Akshar 1.0.0 • Offline", "Step 2 of 4", "Hear cat", "Piece 1", "Choice 2", "3 min", "Listen to कि")
+            .forEach { en -> val hi = HindiCopy.translate(en).orEmpty(); assertTrue("not translated: $en -> $hi", hi != en && hi.any { it in '\u0900'..'\u097F' }) }
+        assertTrue(listOf("सुनो और छुओ").none { old -> HindiCopy.translate("Quick Check").orEmpty().contains(old) })
     }
 }

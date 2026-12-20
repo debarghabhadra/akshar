@@ -76,4 +76,12 @@ class TraceLibraryTest {
         assertEquals(TraceGroup.MATRA to "ख", TraceLibrary.nextGroup(TraceGroup.MATRA, "क"))
         assertEquals(TraceGroup.SWAR to null, TraceLibrary.nextGroup(TraceGroup.MATRA, "ह"))
     }
+
+    @org.junit.Test fun opensOnHindiLettersOnlyForHindiFamilies() {
+        org.junit.Assert.assertEquals(TraceGroup.SWAR, TraceLibrary.startGroup(com.aksharlens.data.settings.AppLanguage.HINDI, hindiReady = true))
+        org.junit.Assert.assertEquals(TraceGroup.MIXED_UP, TraceLibrary.startGroup(com.aksharlens.data.settings.AppLanguage.HINDI, hindiReady = false))
+        org.junit.Assert.assertEquals(TraceGroup.MIXED_UP, TraceLibrary.startGroup(com.aksharlens.data.settings.AppLanguage.ENGLISH, hindiReady = true))
+        org.junit.Assert.assertEquals(TraceGroup.MIXED_UP, TraceLibrary.startGroup(com.aksharlens.data.settings.AppLanguage.BOTH, hindiReady = true))
+        org.junit.Assert.assertEquals(TraceGroup.MIXED_UP, TraceLibrary.startGroup(null, hindiReady = true))
+    }
 }
