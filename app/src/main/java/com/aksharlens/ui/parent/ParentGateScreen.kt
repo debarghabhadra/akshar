@@ -50,41 +50,6 @@ import com.aksharlens.ui.theme.AksharColors
 import com.aksharlens.ui.theme.AksharType
 import com.aksharlens.ui.theme.Shapes
 import com.aksharlens.ui.theme.Spacing
-import kotlin.random.Random
-
-/**
- * The old grown-up check (TASKS C5), no longer on screen: the parent area now asks for a 4-digit
- * code ([CodePad]). Kept, with its tests, so the sum can come back in one line if needed.
- * A two-digit sum typed on a keypad. The answer is 11..18, so a
- * child tapping at random almost never gets in (about 1 in 100). A miss just shows a new sum,
- * with no red and no buzz.
- */
-class ParentGate(private val random: Random = Random.Default) {
-    var a: Int = 0; private set
-    var b: Int = 0; private set
-    var typed: String = ""; private set
-    var misses: Int = 0; private set
-
-    init { next() }
-
-    val question: String get() = "What is $a + $b?"
-
-    /** Returns true when the gate opens. */
-    fun press(digit: Int): Boolean {
-        if (typed.length >= 2) return false
-        typed += digit
-        if (typed.length < 2) return false
-        return if (typed.toInt() == a + b) true else { misses++; next(); false }
-    }
-
-    fun backspace() { typed = typed.dropLast(1) }
-
-    private fun next() {
-        a = random.nextInt(4, 10)               // 4..9
-        b = random.nextInt(maxOf(2, 11 - a), 10) // sum is always 11..18 (two digits)
-        typed = ""
-    }
-}
 
 /**
  * The grown-up code pad: pure logic, so it runs in JVM tests. Four digits go in on their own (no
@@ -118,6 +83,16 @@ class CodePad(private val hasCode: Boolean) {
 
     fun backspace() { typed = typed.dropLast(1) }
 
+    /**
+     * After the screen is rebuilt (rotation): put back the digits typed so far. The first code of
+     * "type it again" is never saved outside memory, so that step starts over from choosing.
+     */
+    fun restore(savedTyped: String, savedStage: Stage) {
+        if (savedStage == Stage.AGAIN || (savedStage == Stage.ENTER) != hasCode) return
+        stage = savedStage
+        typed = savedTyped.filter { it.isDigit() }.take(LENGTH - 1)
+    }
+
     companion object { const val LENGTH = 4 }
 }
 
@@ -137,16 +112,21 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
     val unlock = { ParentSession.open(); onUnlocked() }
     val settings = LocalSettings.get(LocalContext.current)
     val pad = remember { CodePad(hasCode = settings.parentCode() != null) }
-    var typed by remember { mutableStateOf("") }
-    var stage by remember { mutableStateOf(pad.stage) }
+    // Typed digits and the stage survive a rotation (the pad itself is rebuilt from them).
+    var typed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var stage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(pad.stage) }
+    remember { pad.restore(typed, stage); typed = pad.typed; stage = pad.stage; true }
     var note by remember { mutableStateOf<String?>(null) }
     var showReset by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Hashing (210k PBKDF2 rounds) runs off the main thread; the pad ignores taps meanwhile.
     var busy by remember { mutableStateOf(false) }
     // Wrong-code lockout: seconds left before another code may be typed (CodeLockout).
-    var waitLeftMs by remember { mutableStateOf(0L) }
-    fun lockLeft() = CodeLockout.remaining(settings.codeFailures(), settings.codeLastFailMs(), System.currentTimeMillis())
+    var waitLeftMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    fun lockLeft() = CodeLockout.remaining(
+        settings.codeFailures(), settings.codeLastFailMs(), System.currentTimeMillis(),
+        settings.codeLastFailElapsedMs(), android.os.SystemClock.elapsedRealtime(),
+    )
     androidx.compose.runtime.LaunchedEffect(Unit) { waitLeftMs = lockLeft() }
     androidx.compose.runtime.LaunchedEffect(waitLeftMs > 0) {
         while (waitLeftMs > 0) { kotlinx.coroutines.delay(1_000); waitLeftMs = lockLeft() }
@@ -172,11 +152,10 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                 busy = true
                 scope.launch {
                     val stored = settings.parentCode()
-                    val ok = stored != null && withContext(Dispatchers.Default) { ParentPassword.matches(r.code, stored) }
-                    if (ok) {
+                    if (stored != null && withContext(Dispatchers.Default) { ParentPassword.matches(r.code, stored) }) {
                         settings.resetCodeFailures()
                         // Codes saved with the old, weaker hashing are re-saved with the new one.
-                        if (stored != null && ParentPassword.needsUpgrade(stored)) {
+                        if (ParentPassword.needsUpgrade(stored)) {
                             val upgraded = withContext(Dispatchers.Default) { ParentPassword.create(r.code) }
                             settings.setParentCode(upgraded)
                         }
@@ -184,7 +163,7 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                         unlock()
                     } else {
                         DevLog.i("ui", "parent code did not match")
-                        settings.recordCodeFailure(System.currentTimeMillis())
+                        settings.recordCodeFailure(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())
                         waitLeftMs = lockLeft()
                         note = ParentCopy.CODE_TRY_AGAIN
                         busy = false
@@ -220,7 +199,7 @@ fun ParentGateScreen(onBack: () -> Unit, onUnlocked: () -> Unit) {
                 CodeDots(typed.length)
                 val sub = note ?: if (stage == CodePad.Stage.CHOOSE) ParentCopy.CODE_CHOOSE_NOTE else null
                 val waitNote = if (stage == CodePad.Stage.ENTER && waitLeftMs > 0)
-                    "Please wait a little. Try again in ${(waitLeftMs + 999) / 1000} seconds." else null
+                    ParentCopy.waitNote(((waitLeftMs + 999) / 1000).toInt()) else null
                 Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                     when {
                         waitNote != null -> GateNote(waitNote)

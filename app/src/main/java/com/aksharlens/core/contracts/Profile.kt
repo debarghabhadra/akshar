@@ -58,6 +58,8 @@ interface ProfileRepository {
     suspend fun recordReadingEvent(event: ReadingEvent)
     fun observeProfile(): Flow<ReadingProfile?>
     suspend fun deleteAll()
+    /** Removes the Quick Check results saved at exactly [takenAtMs] (Developer mode's sample row). */
+    suspend fun deleteScreeningsTakenAt(takenAtMs: Long) {}
 }
 
 /** Content of the teacher QR card. Keep the encoded text <= 300 chars so a 160dp QR scans easily. */
