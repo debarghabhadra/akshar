@@ -50,7 +50,6 @@ import com.aksharlens.ui.components.AksharButton
 import com.aksharlens.ui.components.AksharCard
 import com.aksharlens.ui.components.AksharScreen
 import com.aksharlens.ui.components.LocalAppLanguage
-import com.aksharlens.ui.components.OfflineBadge
 import com.aksharlens.ui.components.Ollie
 import com.aksharlens.ui.components.PillBadge
 import com.aksharlens.ui.components.bilingualLines
@@ -64,7 +63,8 @@ import java.util.Calendar
 
 /**
  * Home (design option A, "Today first"): Ollie's hello, the Today with Ollie card, Read my book
- * (Live Lens) and the games, in one scrolling column so nothing floats in an empty middle.
+ * (Live Lens) and the games, in one scrolling column so nothing floats in an empty middle. My stars
+ * is a star button in the top row, beside the grown-ups lock.
  */
 @Composable
 fun HomeScreen(
@@ -79,9 +79,6 @@ fun HomeScreen(
     val appLang = LocalAppLanguage.current
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val hello = HomeGreeting.say(child?.firstName, hour)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val days by remember { com.aksharlens.data.progress.SkillMemory.get(context).days }.collectAsState()
-    val practisedDays = com.aksharlens.data.progress.PracticeStats.daysThisWeek(days, System.currentTimeMillis())
 
     AksharScreen {
         Column(
@@ -96,6 +93,7 @@ fun HomeScreen(
                     graph.speaker.speak(text, lang)
                 },
                 onParent = onParent,
+                onStars = onStars,
             )
             TodayHero(onToday)
             ReadMyBookCard(onOpenLens)
@@ -108,33 +106,21 @@ fun HomeScreen(
                     if (row.size == 1) Box(Modifier.weight(1f))
                 }
             }
-            // Ollie's star path: one star per practice day, shown as a picture, not a number.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                PillBadge(
-                    if (practisedDays > 0) "See my stars" else "My stars",
-                    modifier = Modifier.heightIn(min = Spacing.TouchTarget).clip(Shapes.Full)
-                        .clickable(role = Role.Button, onClick = onStars),
-                    icon = Icons.Filled.Star,
-                    container = AksharColors.SecondarySoft,
-                    content = AksharColors.OnSecondarySoft,
-                )
-            }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                OfflineBadge(text = "Offline Ready")
-            }
         }
     }
 }
 
 @Composable
-private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, onHear: () -> Unit, onParent: () -> Unit) {
+private fun Greeting(hello: com.aksharlens.ui.copy.Say, appLang: AppLanguage, onHear: () -> Unit, onParent: () -> Unit, onStars: () -> Unit) {
     val (main, second) = bilingualLines(hello.en, hello.hi, appLang)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(main, style = if (main == hello.hi) AksharType.HeadlineLg.copy(fontFamily = com.aksharlens.ui.theme.AppFonts.hindi) else AksharType.HeadlineLg, color = AksharColors.TextPrimary)
             if (second != null) Text(second, style = AksharType.BodyHindi, color = AksharColors.TextSecondary)
         }
         RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, "Hear Ollie say hello", AksharColors.Primary, onHear)
+        // My stars (the night sky), next to the grown-ups lock.
+        RoundIconButton(Icons.Filled.Star, "See my stars", AksharColors.Secondary, onStars)
         RoundIconButton(Icons.Filled.Lock, "Open the grown-ups area", AksharColors.TextSecondary, onParent)
     }
 }

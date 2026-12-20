@@ -441,6 +441,30 @@ object HindiCopy {
         "See my stars" to "मेरे सितारे देखो",
         "Hear Ollie" to "ओली को सुनो",
         "Look how far we've come!" to "देखो हम कितना आगे आ गए!",
+        // The night sky (stars page) and the sky book
+        "Demo" to "डेमो",
+        "My night sky" to "मेरा तारों भरा आसमान",
+        "Look how it shines!" to "देखो, कितनी चमक है!",
+        "Here is your first star! Tap it to light it up." to "यह रहा तुम्हारा पहला तारा! इसे छूकर जलाओ।",
+        "A new picture begins! Tap the star to light it up." to "नई तस्वीर शुरू! तारे को छूकर जलाओ।",
+        "Today's star is here! Join it with your finger." to "आज का तारा आ गया! उंगली से जोड़ो।",
+        "Practise today to get your first star." to "आज अभ्यास करो, पहला तारा पाओ।",
+        "Every day you practise, a new star joins in." to "हर दिन अभ्यास करो, एक नया तारा जुड़ेगा।",
+        "Added to your sky book" to "तुम्हारी आसमान किताब में जोड़ दिया",
+        "Open my sky book" to "मेरी आसमान किताब खोलो",
+        "My sky book" to "मेरी आसमान किताब",
+        "All the pictures you drew in the sky." to "तुमने आसमान में जो तस्वीरें बनाईं, सब यहाँ हैं।",
+        "Your pictures will live here. Join the stars to draw your first one!" to "तुम्हारी तस्वीरें यहाँ रहेंगी। तारे जोड़कर पहली तस्वीर बनाओ!",
+        "Still drawing…" to "बन रहा है…",
+        "Light today's star" to "आज का तारा जलाओ",
+        "Join today's star" to "आज का तारा जोड़ो",
+        "Stars in the night sky" to "रात के आसमान में तारे",
+        "You drew a kite!" to "तुमने पतंग बनाई!",
+        "You drew a fish!" to "तुमने मछली बनाई!",
+        "You drew a house!" to "तुमने घर बनाया!",
+        "You drew a rocket!" to "तुमने रॉकेट बनाया!",
+        "You drew a heart!" to "तुमने दिल बनाया!",
+        "You drew a tree!" to "तुमने पेड़ बनाया!",
         "Ollie's star path" to "ओली का सितारों वाला रास्ता",
         "Ollie's star path. Practise today to light the first star." to "ओली का सितारों वाला रास्ता। आज अभ्यास करो और पहला सितारा जलाओ।",
     ).filterValues { it.isNotEmpty() }
@@ -448,6 +472,7 @@ object HindiCopy {
     /** Lines with changing parts: English and Hindi, with {0}, {1}… in the same places. */
     val patterns: List<Pair<String, String>> = listOf(
         "{0} of {1}" to "{0} / {1}",
+        "{0}'s night sky" to "{0} का तारों भरा आसमान",
         "  {0} of {1}" to "  {0} / {1}",
         "Step {0} of {1}" to "चरण {0} / {1}",
         "Round {0} of {1}" to "राउंड {0} / {1}",
@@ -572,10 +597,10 @@ object HindiCopy {
 
     // Most specific first: the pattern with the most fixed text wins.
     private val compiled: List<Pair<Regex, String>> = patterns
-        .sortedByDescending { (en, _) -> en.replace(Regex("\\{\\d}"), "").length }
+        .sortedByDescending { (en, _) -> en.replace(Regex("\\{\\d\\}"), "").length }
         .map { (en, hi) ->
-        val parts = en.split(Regex("\\{\\d}"))
-        val names = Regex("\\{(\\d)}").findAll(en).map { it.groupValues[1] }.toList()
+        val parts = en.split(Regex("\\{\\d\\}"))
+        val names = Regex("\\{(\\d)\\}").findAll(en).map { it.groupValues[1] }.toList()
         val rx = buildString {
             append('^')
             parts.forEachIndexed { i, p ->
