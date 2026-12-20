@@ -30,7 +30,8 @@ object DemoPractice {
         fun at(daysAgo: Int, hour: Int) {
             t = if (daysAgo == 0) maxOf(today * DAY, nowMs - 40 * MIN) else (today - daysAgo) * DAY + hour * 3_600_000L
         }
-        fun step() { t += 40_000L }
+        // Never later than now, even when today's practice starts just after midnight (CT-09).
+        fun step() { t = minOf(t + 40_000L, nowMs) }
         fun rec(id: SkillId, o: Outcome, detail: String? = null, activity: String? = null, ev: Evidence = Evidence.NONE) { step(); m.record(id, o, detail, ev, activity) }
         fun sig(list: List<Signal>) = list.forEach { step(); m.record(it) }
         val en = Lang.ENGLISH

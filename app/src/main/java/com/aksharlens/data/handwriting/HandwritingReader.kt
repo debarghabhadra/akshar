@@ -159,7 +159,9 @@ class HandwritingReader private constructor(
             fun lines(name: String) = am.open("$DIR/$name").bufferedReader().use { it.readLines() }
             val guesser = SpellGuesser.load(lines("spell_costs.tsv").asSequence(), lines("lexicon.tsv").asSequence())
             val paddle = runCatching {
-                PaddleLineModel(am.open("$DIR/ppocr_en_rec.onnx").use { it.readBytes() }, lines("ppocr_en_dict.txt"))
+                // Memory-mapped straight from the APK (stored uncompressed): the 7.5 MB model never
+                // lands on the Java heap as a byte array (CT-05).
+                PaddleLineModel(mapped("ppocr_en_rec.onnx"), lines("ppocr_en_dict.txt"))
             }.onFailure { DevLog.w("data", "handwriting: PP-OCR not loaded (${it.message}); our model reads alone") }.getOrNull()
             HandwritingReader(CtcLineModel(mapped("lines.tflite")), CtcLineModel(mapped("lines_mirror.tflite")), paddle, guesser)
         }.onFailure { DevLog.w("data", "handwriting reader not loaded: ${it.message}") }.getOrNull()

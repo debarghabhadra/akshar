@@ -22,6 +22,8 @@ interface Speaker {
     fun speakParts(parts: List<String>, lang: Lang, gapMs: Long = 250, rate: SpeechRate = SpeechRate.SLOW)
     fun stop()
     fun shutdown()
+    /** Frees loaded voice models (the app went to the background or Android needs memory). They reload on next use. */
+    fun releaseModels() {}
 }
 
 /**
@@ -34,4 +36,6 @@ interface ReadAloudChecker {
     fun isAvailable(lang: Lang): Boolean
     suspend fun check(expected: String, lang: Lang, maxListenMs: Long = 4_000): ReadAloudOutcome
     fun cancel()
+    /** Frees the speech models (screen left, app in background). They reload on next use. */
+    fun release() {}
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -252,7 +253,12 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     com.aksharlens.ui.practise.CountPracticeTime()
-    val micReady = remember(lang) { graph.readAloudChecker.isAvailable(lang) }
+    // Checked off the main thread (it reads the APK's asset list and starts loading the model).
+    val micReady by androidx.compose.runtime.produceState(false, lang) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.readAloudChecker.isAvailable(lang) }
+    }
+    // The mic was denied for good: say so and offer the phone's settings (CT-14).
+    var micOff by remember { mutableStateOf(false) }
 
     var listenGen by remember { mutableIntStateOf(0) }
     fun listen() {
@@ -277,7 +283,8 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
         }
     }
     // Leaving the screen (Back, or the app closing it) stops a listen at once: the mic is released.
-    DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel() } }
+    // The speech model is freed too: it holds a lot of native memory and only this screen uses it.
+    DisposableEffect(Unit) { onDispose { graph.readAloudChecker.cancel(); graph.readAloudChecker.release() } }
     // Any sound the child asks for stops the mic first, so Ollie never "hears" his own voice.
     fun stopListening() {
         if (!listening) return
@@ -286,7 +293,10 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
     fun say(text: String) { stopListening(); graph.speaker.speak(text, word.lang) }
     fun nextWord() { graph.readAloudChecker.cancel(); listenGen++; listening = false; index++ }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listen() else outcome = ReadAloudOutcome.UNAVAILABLE
+        if (granted) { micOff = false; listen() } else {
+            outcome = ReadAloudOutcome.UNAVAILABLE
+            micOff = !com.aksharlens.lens.ui.canAskAgain(context, Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     AksharScreen {
@@ -374,18 +384,26 @@ fun TeachOllieScreen(graph: AppGraph, onBack: () -> Unit) {
                 )
             }
             if (!micReady) BilingualText(ChildCopy.teachNoMic, align = Alignment.CenterHorizontally, color = AksharColors.TextSecondary)
+            if (micReady && micOff) {
+                com.aksharlens.ui.components.Text(
+                    "The microphone is turned off for Akshar. A grown-up can turn it on in the phone's settings.",
+                    style = AksharType.BodyMd, color = AksharColors.TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                AksharButton("Open settings", { com.aksharlens.lens.ui.openAppSettings(context) }, Modifier.fillMaxWidth(), ButtonStyle.Outlined, Icons.Filled.Settings)
+            }
         }
     }
 }
 
 @Composable
 private fun MicButton(enabled: Boolean, onClick: () -> Unit) {
+    val micLabel = com.aksharlens.ui.components.tr("Say the word into the microphone")
     Box(Modifier.clip(CircleShape).background(AksharColors.PrimarySoft).padding(8.dp)) {
         Box(
             Modifier.guideTarget(com.aksharlens.ui.guide.TARGET_MIC).size(Spacing.PlayButton).clip(CircleShape)
                 .background(if (enabled) AksharColors.Primary else AksharColors.TextSecondary)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = "Speak into offline microphone" },
+                .semantics { contentDescription = micLabel },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Mic, null, tint = AksharColors.OnPrimary, modifier = Modifier.size(32.dp)) }
     }

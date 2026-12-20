@@ -88,6 +88,8 @@ class RecordedVoiceSpeaker(
         guard.reset()
     }
 
+    override fun releaseModels() = inner.releaseModels()
+
     override fun shutdown() {
         shutDown = true
         onMain { gen++; release() }
@@ -111,7 +113,7 @@ class RecordedVoiceSpeaker(
             mp.setOnCompletionListener { if (player === it) { release(); onDone() } }
             mp.setOnErrorListener { p, what, extra ->
                 DevLog.w(TAG, "clip failed ($what/$extra), built-in voice instead: $text")
-                if (player === p) { release(); inner.speak(text, lang, rate) }
+                if (player === p) { release(); inner.speak(text, lang, rate); onDone() }
                 true
             }
             mp.prepareAsync()
@@ -119,6 +121,7 @@ class RecordedVoiceSpeaker(
             DevLog.w(TAG, "clip missing ($asset), built-in voice instead: ${e.javaClass.simpleName}")
             release()
             inner.speak(text, lang, rate)
+            onDone() // a syllable chain goes on instead of stopping at the missing clip (CT-22)
         }
     }
 
