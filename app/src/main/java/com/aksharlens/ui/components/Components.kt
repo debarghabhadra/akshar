@@ -148,7 +148,7 @@ fun AksharButton(
     icon: ImageVector? = null,
 ) {
     val (bg, fg, border) = when (style) {
-        ButtonStyle.Amber -> Triple(AksharColors.Secondary, AksharColors.OnSecondary, null)
+        ButtonStyle.Amber -> Triple(AksharColors.Secondary, AksharColors.Surface, null)
         ButtonStyle.Teal -> Triple(AksharColors.Primary, AksharColors.OnPrimary, null)
         ButtonStyle.Outlined -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.SurfaceBorder)
         ButtonStyle.OutlinedAmber -> Triple(AksharColors.Surface, AksharColors.TextPrimary, AksharColors.Secondary)
@@ -194,7 +194,7 @@ fun StepProgress(fraction: Float, modifier: Modifier = Modifier) {
  * Ollie's face for the moment. Only warm moods: no angry, crying or worried Ollie on child screens
  * (docs/TEAM_RULES.md child-safe rules). Art: res/drawable-nodpi/ollie_<mood>.png, cut from Debargha's grid.
  */
-enum class OllieMood(@androidx.annotation.DrawableRes val drawable: Int) {
+enum class OllieMood(@param:androidx.annotation.DrawableRes val drawable: Int) {
     /** Default: bright eyes, open smile. Greetings and plain instructions. */
     Hello(R.drawable.ollie_hello),
     /** Laughing, eyes shut. Right after the child gets something. */

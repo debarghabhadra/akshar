@@ -90,8 +90,11 @@ fun StatTile(value: String, label: String, before: String?, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(value, style = AksharType.HeadlineMd, color = AksharColors.TextPrimary)
-        Text(label, style = AksharType.LabelMd, color = AksharColors.TextSecondary)
-        before?.let { Text(it, style = AksharType.LabelSm, color = AksharColors.TextSecondary) }
+        // Two lines kept for the label and for last week's value, so three tiles in a row line up
+        // without forcing one height on them: a long line wraps instead of being cut ("was 0 last
+        // week" lost "week" on narrow phones, audit3).
+        Text(label, style = AksharType.LabelMd, color = AksharColors.TextSecondary, minLines = 2)
+        Text(before ?: "", style = AksharType.LabelSm, color = AksharColors.TextSecondary, minLines = 2)
     }
 }
 
@@ -114,6 +117,7 @@ fun PracticeCalendar(calendar: List<Long>, modifier: Modifier = Modifier) {
     // Weekday initials in the family's language (सो मं बु गु शु श र for Hindi).
     val dayNames = if (com.aksharlens.ui.components.LocalAppLanguage.current == com.aksharlens.data.settings.AppLanguage.HINDI)
         listOf("सो", "मं", "बु", "गु", "शु", "श", "र") else listOf("M", "T", "W", "T", "F", "S", "S")
+    val minTpl = com.aksharlens.ui.components.tr("{0} min")
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Spacer(Modifier.width(56.dp))
@@ -126,7 +130,7 @@ fun PracticeCalendar(calendar: List<Long>, modifier: Modifier = Modifier) {
                     val mins = if (ms > 0) maxOf(1, Math.round(ms / 60_000.0).toInt()) else 0
                     Box(
                         Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(minutesColor(ms))
-                            .clearAndSetSemantics { if (ms >= 0) contentDescription = "$mins min" },
+                            .clearAndSetSemantics { if (ms >= 0) contentDescription = minTpl.replace("{0}", "$mins") },
                     )
                 }
             }
@@ -174,8 +178,9 @@ fun AreaMeter(a: AreaChange, modifier: Modifier = Modifier) {
         val ghost = AksharColors.TextSecondary
         val ring = AksharColors.Surface
         val dot = bandColor(now)
+        val spoken = "${com.aksharlens.ui.components.tr(a.kind.parentArea)}: ${com.aksharlens.ui.components.tr(now.parentText)}"
         Canvas(Modifier.fillMaxWidth().height(26.dp).clearAndSetSemantics {
-            contentDescription = "${a.kind.parentArea}: ${now.parentText}"
+            contentDescription = spoken
         }) {
             // Bands: support below 0.5, getting there to 0.8, comfortable above (as SkillRules.band).
             val cuts = listOf(0f, 0.5f, 0.8f, 1f)
@@ -209,11 +214,12 @@ fun LetterGrid(cells: List<LetterCell>, lang: Lang, modifier: Modifier = Modifie
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { c ->
                     val b = c.band
+                    val spoken = "${c.letter}: ${com.aksharlens.ui.components.tr(b?.parentText ?: "not practised yet")}"
                     Box(
                         Modifier.weight(1f).aspectRatio(1f).clip(Shapes.Sm)
                             .background(if (b == null) AksharColors.Surface else bandColor(b))
                             .then(if (b == null) Modifier.border(1.dp, AksharColors.SurfaceBorder, Shapes.Sm) else Modifier)
-                            .clearAndSetSemantics { contentDescription = "${c.letter}: ${b?.parentText ?: "not practised yet"}" },
+                            .clearAndSetSemantics { contentDescription = spoken },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -254,8 +260,10 @@ fun SmoothLine(values: List<Int?>, weekLabels: List<String>, modifier: Modifier 
     val small = AksharType.LabelSm.copy(fontSize = 10.sp, color = label)
     val bold = AksharType.LabelLg.copy(fontSize = 12.sp, color = ink)
     val last = values.indexOfLast { it != null }
+    val noPractice = com.aksharlens.ui.components.tr("no practice")
+    val spoken = com.aksharlens.ui.components.tr("Done without help by week") + ": " + values.mapIndexed { i, v -> "${weekLabels.getOrElse(i) { "" }} ${v?.let { "$it%" } ?: noPractice}" }.joinToString(", ")
     Canvas(modifier.fillMaxWidth().height(170.dp).clearAndSetSemantics {
-        contentDescription = "Done without help by week: " + values.mapIndexed { i, v -> "${weekLabels.getOrElse(i) { "" }} ${v?.let { "$it%" } ?: "no practice"}" }.joinToString(", ")
+        contentDescription = spoken
     }) {
         val l = 34.dp.toPx(); val r = 12.dp.toPx(); val t = 16.dp.toPx(); val b = 22.dp.toPx()
         val w = size.width - l - r; val h = size.height - t - b
@@ -294,9 +302,10 @@ fun SmoothLine(values: List<Int?>, weekLabels: List<String>, modifier: Modifier 
 /** Each try at a book word, oldest first: filled when the child asked Ollie, empty when read alone. */
 @Composable
 fun WordTrailRow(w: WordTrail, onHear: () -> Unit, modifier: Modifier = Modifier) {
+    val spoken = com.aksharlens.ui.components.tr("Hear {0}").replace("{0}", w.word) + ". " + com.aksharlens.ui.components.tr(w.status.parentText)
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Shapes.Sm).clickable(role = Role.Button, onClick = onHear)
-            .semantics { contentDescription = "Hear ${w.word}. ${w.status.parentText}" },
+            .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

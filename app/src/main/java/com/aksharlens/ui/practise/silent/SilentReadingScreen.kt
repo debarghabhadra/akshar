@@ -475,8 +475,8 @@ private fun ReadingStage(
     highlight: Int,
     ollieAt: GazeCalibration.Target?,
     onGeometry: (StageGeom) -> Unit,
-    dotWord: Int = -1,
     modifier: Modifier = Modifier,
+    dotWord: Int = -1,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()

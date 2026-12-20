@@ -29,13 +29,14 @@ import com.aksharlens.ui.theme.Sizes
  */
 @Composable
 fun QrCode(text: String, size: Dp = Sizes.Qr, modifier: Modifier = Modifier, emblem: Dp = Sizes.QrEmblem) {
+    val qrLabel = com.aksharlens.ui.components.tr("Teacher support QR code")
     val matrix = remember(text) { QrMatrix.encode(text) }
     Box(
         modifier
             .clip(Shapes.Sm)
             .background(AksharColors.Surface)
             .padding(10.dp)
-            .semantics { contentDescription = "Teacher support QR code" },
+            .semantics { contentDescription = qrLabel },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size)) {

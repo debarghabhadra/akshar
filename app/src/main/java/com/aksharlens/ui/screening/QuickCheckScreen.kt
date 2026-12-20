@@ -208,7 +208,7 @@ private fun QuickCheckGame(graph: AppGraph, lang: Lang, onBack: () -> Unit, onFi
 private fun GameTopBar(roundNumber: Int, roundCount: Int, progress: Float, onBack: () -> Unit, onReplay: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.ActionGap)) {
         IconButton(onClick = onBack, Modifier.size(Spacing.TouchTarget)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back", tint = AksharColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, com.aksharlens.ui.components.tr("Go back"), tint = AksharColors.TextPrimary)
         }
         StepProgress(progress, Modifier.weight(1f))
         PillBadge("Round $roundNumber of $roundCount", container = AksharColors.Surface, content = AksharColors.TextSecondary)

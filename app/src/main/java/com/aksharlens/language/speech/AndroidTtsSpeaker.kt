@@ -203,7 +203,7 @@ class AndroidTtsSpeaker(
             if (utteranceId == lastUtteranceId) _status.value = SpeakerStatus.READY
         }
 
-        @Deprecated("Deprecated in Java")
+        @Suppress("OVERRIDE_DEPRECATION")
         override fun onError(utteranceId: String?) {
             DevLog.w(TAG, "utterance error")
             if (_status.value == SpeakerStatus.SPEAKING) _status.value = SpeakerStatus.READY

@@ -124,7 +124,7 @@ private fun SplashView(reduced: Boolean) {
         // Ollie in the middle of the screen, a tilted tile with a white edge.
         val tile = RoundedCornerShape(40.dp)
         Image(
-            painterResource(R.drawable.ollie_splash), contentDescription = "Ollie the owl",
+            painterResource(R.drawable.ollie_splash), contentDescription = com.aksharlens.ui.components.tr("Ollie the owl"),
             modifier = Modifier
                 .size(172.dp)
                 .graphicsLayer {

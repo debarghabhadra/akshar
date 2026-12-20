@@ -43,10 +43,12 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(com.aksharlens.ui.components.LocalAppLanguage provides (language ?: com.aksharlens.data.settings.AppLanguage.BOTH)) {
                     // After an error closed the app: show the details once, with a Copy button, then start.
                     // Debug builds only: release builds keep the note for Developer mode and never show it.
-                    var crash by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf(
-                            if (com.aksharlens.data.settings.DataWipe.isDebugBuild(this@MainActivity)) com.aksharlens.ui.dev.CrashNote.unseen(this@MainActivity) else null,
-                        )
+                    // Read off the main thread (audit3): the note lives in its own prefs file.
+                    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        if (com.aksharlens.data.settings.DataWipe.isDebugBuild(this@MainActivity)) {
+                            crash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.aksharlens.ui.dev.CrashNote.unseen(this@MainActivity) }
+                        }
                     }
                     val c = crash
                     if (c != null) {

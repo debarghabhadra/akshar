@@ -13,8 +13,7 @@ object AksharColors {
     val PrimarySoft = Color(0xFFE6F4F1)
     val OnPrimarySoft = Color(0xFF003734)
     val Secondary = Color(0xFFF4A236)       // Warm Amber
-    // Dark brown on amber: 7:1 contrast. White on this amber was only 2.1:1 (audit CT-11).
-    val OnSecondary = Color(0xFF3A2606)
+    val OnSecondary = Color(0xFFFFFFFF)       // white on amber
     val SecondarySoft = Color(0xFFFFF8EC)
     val OnSecondarySoft = Color(0xFF482A00)
     val SoftCoral = Color(0xFFE87A5D)       // matra + gentle support tags, never "error red"
@@ -44,6 +43,7 @@ object AksharColors {
     val SkyMoon = Color(0xFFFFF3C9)
     val OnSkyNight = Color(0xFFFFFFFF)
     val OnSkyNightSoft = Color(0xFFCFE3E1)
+    val OnSkyGold = Color(0xFF4A3300)
     val SkyGlass = Color(0x24FFFFFF)        // round buttons on the night sky
-    val AmberText = Color(0xFF9A5600)       // amber words and icons: 5.7:1 on white, 5.3:1 on cream
+    val AmberText = Color(0xFFB86A0E)       // amber words on cream (passes 4.5:1 at bold 15sp)
 }

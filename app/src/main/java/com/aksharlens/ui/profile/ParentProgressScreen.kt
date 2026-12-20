@@ -4,8 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +76,7 @@ import com.aksharlens.ui.theme.Spacing
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
+    val hearLabel = com.aksharlens.ui.components.tr("Hear {0}")
     val context = LocalContext.current
     val memory = remember { SkillMemory.get(context) }
     val skills by memory.skills.collectAsState()
@@ -118,12 +117,12 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                             Text(ProgressChartsBuilder.summary(charts, report, name), style = AksharType.BodyMd, color = AksharColors.OnPrimarySoft, modifier = Modifier.weight(1f))
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        StatTile("${charts.days.thisWeek}", if (charts.days.thisWeek == 1) "day practised" else "days practised", "was ${charts.days.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
-                        StatTile("${charts.minutes.thisWeek}", "minutes", "was ${charts.minutes.lastWeek} last week", Modifier.weight(1f).fillMaxHeight())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        StatTile("${charts.days.thisWeek}", if (charts.days.thisWeek == 1) "day practised" else "days practised", "was ${charts.days.lastWeek} last week", Modifier.weight(1f))
+                        StatTile("${charts.minutes.thisWeek}", "minutes", "was ${charts.minutes.lastWeek} last week", Modifier.weight(1f))
                         StatTile(
                             charts.smooth.thisWeek?.let { "$it%" } ?: "–", "done without help",
-                            charts.smooth.lastWeek?.let { "was $it% last week" }, Modifier.weight(1f).fillMaxHeight(),
+                            charts.smooth.lastWeek?.let { "was $it% last week" }, Modifier.weight(1f),
                         )
                     }
                     Section("Practice days") {
@@ -254,7 +253,7 @@ fun ParentProgressScreen(graph: AppGraph, onBack: () -> Unit) {
                                     Box(
                                         Modifier.heightIn(min = 48.dp).clip(Shapes.Full).background(AksharColors.Background)
                                             .clickable(role = androidx.compose.ui.semantics.Role.Button) { graph.speaker.speak(w, Lookalikes.langOf(w)) }
-                                            .semantics { contentDescription = "Hear $w" }
+                                            .semantics { contentDescription = hearLabel.replace("{0}", w) }
                                             .padding(horizontal = 14.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) { Text(w, style = if (Lookalikes.langOf(w) == com.aksharlens.core.contracts.Lang.HINDI) AksharType.BodyHindi else AksharType.BodyMd, color = AksharColors.TextPrimary) }
@@ -353,7 +352,8 @@ private fun AreaLine(a: AreaRow) {
 private fun WeekBars(week: List<Float?>, modifier: Modifier) {
     val bar = AksharColors.Primary
     val empty = AksharColors.SurfaceBorder
-    Canvas(modifier.semantics { contentDescription = "Last 7 days" }) {
+    val last7 = com.aksharlens.ui.components.tr("Last 7 days")
+    Canvas(modifier.semantics { contentDescription = last7 }) {
         val n = week.size.coerceAtLeast(1)
         val gap = 4.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n

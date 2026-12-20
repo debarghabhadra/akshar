@@ -61,6 +61,8 @@ class NeuralSpeaker(
     private val guard = RepeatGuard(now = nowMs)
     private val generation = AtomicInteger()
     private val engines = ConcurrentHashMap<Lang, OfflineTts>()
+    /** When each loaded voice last spoke (uptime ms), so a voice nobody uses can be freed. */
+    private val lastUsed = ConcurrentHashMap<Lang, Long>()
     private val failed: MutableSet<Lang> = ConcurrentHashMap.newKeySet()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "akshar-voice").apply { priority = Thread.NORM_PRIORITY + 1 }
@@ -137,10 +139,29 @@ class NeuralSpeaker(
      */
     override fun releaseModels() {
         if (shutDown) return
+        // The app is hidden or Android needs memory: cut any sentence now, so the free below does
+        // not wait behind it on the voice thread (audit3).
+        stopNeural()
         submit {
             val freed = engines.keys.toList()
             freed.forEach { l -> engines.remove(l)?.let { runCatching { it.release() } } }
+            lastUsed.clear()
             if (freed.isNotEmpty()) DevLog.i(TAG, "voices freed: ${freed.joinToString { it.bcp47 }}")
+        }
+    }
+
+    /**
+     * Frees every voice except [keep] that has not spoken for [IDLE_FREE_MS] (audit3). Both voices
+     * load at start; a family that only uses one language gives the other one's memory back after
+     * a short while instead of keeping it for the whole session. Voice thread only.
+     */
+    private fun freeIdle(keep: Lang) {
+        val now = SystemClock.uptimeMillis()
+        for (l in engines.keys.toList()) {
+            if (l == keep || !VoiceIdle.shouldFree(lastUsed[l], now, IDLE_FREE_MS)) continue
+            engines.remove(l)?.let { runCatching { it.release() } }
+            lastUsed.remove(l)
+            DevLog.i(TAG, "${l.bcp47} voice freed after ${IDLE_FREE_MS / 1000} s unused")
         }
     }
 
@@ -198,6 +219,10 @@ class NeuralSpeaker(
     private fun synthesiseAndPlay(job: Int, plan: List<SpeechStep>, lang: Lang, rate: SpeechRate) {
         if (!current(job)) return
         val tts = engine(lang)
+        if (tts != null) {
+            lastUsed[lang] = SystemClock.uptimeMillis()
+            freeIdle(keep = lang)
+        }
         if (tts == null) {
             // The voice failed to load after this request was queued: hand it over.
             if (!current(job)) return
@@ -342,6 +367,7 @@ class NeuralSpeaker(
                 // Warm-up: ONNX Runtime's first run is several times slower than the rest.
                 tts.generate(if (lang == Lang.HINDI) "अ" else "a", 0, 1f)
                 engines[lang] = tts
+                lastUsed[lang] = SystemClock.uptimeMillis()
                 DevLog.i(TAG, "${lang.bcp47} voice ${spec.displayName} ready in ${SystemClock.uptimeMillis() - started} ms")
             }
         }.onFailure {
@@ -416,5 +442,8 @@ class NeuralSpeaker(
 
         /** Loads that ended the process before finishing, after which a voice is not tried again. */
         const val MAX_UNFINISHED_LOADS = 2
+
+        /** A loaded voice that has not spoken for this long is freed when the other one speaks. */
+        const val IDLE_FREE_MS = 90_000L
     }
 }

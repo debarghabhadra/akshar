@@ -128,6 +128,9 @@ fun TeacherCardScreen(graph: AppGraph, onBack: () -> Unit) {
                     strengths = card.strengths.map(::t),
                     qrText = qrText,
                     footer = t(card.note),
+                    helpsHeading = t("What helps most"),
+                    strengthsLabel = t("Strengths"),
+                    hindiFont = if (hindi) com.aksharlens.data.settings.LocalSettings.get(context).hindiFont.value else null,
                 )
                 saved = TeacherCardImage.saveToPictures(context, bmp, "akshar_card_${System.currentTimeMillis()}.png")
             }, Modifier.fillMaxWidth(), ButtonStyle.Teal, Icons.Filled.Download)

@@ -84,4 +84,32 @@ class SmokeTest {
         val prefs = app.getSharedPreferences("akshar_settings", Context.MODE_PRIVATE)
         assertNull(prefs.getString("app_language", null))
     }
+
+    @Test
+    fun hindiAppStartsAndSurvivesRecreate() {
+        LocalSettings.get(context).setAppLanguage(AppLanguage.HINDI)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate() // rotation, dark mode or a system language change
+            scenario.onActivity { assertTrue(!it.isFinishing) }
+        }
+        LocalSettings.get(context).setAppLanguage(AppLanguage.BOTH)
+    }
+
+    @Test
+    fun deleteAllDataLocksParentAreaAndEmptiesTheDatabaseFile() = runBlocking {
+        val app = context.applicationContext as AksharApp
+        app.graph.profileRepository.saveChild(ChildProfile(firstName = "Asha", age = 7))
+        com.aksharlens.ui.parent.ParentSession.open()
+
+        DataWipe.everything(app, app.graph)
+
+        assertTrue("parent area still open", !com.aksharlens.ui.parent.ParentSession.isOpen)
+        // Read the on-disk database with a fresh connection, not the app's cached one.
+        val fresh = Room.databaseBuilder(app, AksharDatabase::class.java, "akshar.db").build()
+        try {
+            assertNull(RoomProfileRepository(fresh).observeChild().first())
+        } finally {
+            fresh.close()
+        }
+    }
 }

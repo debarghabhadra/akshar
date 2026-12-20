@@ -77,7 +77,7 @@ data class PageScore(
                 s = s.copy(wordsOk = s.wordsOk + if (ok) 1 else 0)
                 s = if (w != meant) s.copy(misspelt = s.misspelt + 1, kept = s.kept + if (ok) 1 else 0, hidden = s.hidden + if (got == meant) 1 else 0)
                 else s.copy(correct = s.correct + 1, correctOk = s.correctOk + if (ok) 1 else 0)
-                if (ok && j != null && read[j].second) s = s.copy(sureOk = s.sureOk + 1)
+                if (ok && j?.let { read[it].second } == true) s = s.copy(sureOk = s.sureOk + 1)
             }
             val a = tw.joinToString(""); val b = rw.joinToString("")
             return s.copy(chars = a.length, charErrors = distance(a.toList(), b.toList()))

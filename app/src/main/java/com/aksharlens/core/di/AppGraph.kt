@@ -34,9 +34,9 @@ class AppGraph(val app: Application) {
      * (ComponentCallbacks2.onTrimMemory). Models that were never loaded are not created here.
      * [background]: the app is no longer visible, so the voices can go too.
      */
-    fun trimMemory(background: Boolean) {
+    fun trimMemory(voices: Boolean) {
         if (readAloudLazy.isInitialized()) readAloudLazy.value.release()
-        if (background && speakerLazy.isInitialized()) speakerLazy.value.releaseModels()
+        if (voices && speakerLazy.isInitialized()) speakerLazy.value.releaseModels()
     }
 
     val profileRepository: ProfileRepository by lazy { DataModule.profileRepository(app) }

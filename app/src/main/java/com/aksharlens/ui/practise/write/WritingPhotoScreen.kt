@@ -259,7 +259,7 @@ fun WritingPhotoScreen(graph: AppGraph, onBack: () -> Unit) {
                                 placeholder = { Text("meant", style = AksharType.LabelMd, color = AksharColors.TextSecondary) })
                             Text("came out as", style = AksharType.LabelSm, color = AksharColors.TextSecondary)
                             OutlinedTextField(r.written, { r.written = it }, Modifier.weight(1f), singleLine = true, textStyle = AksharType.BodyMd)
-                            IconButton({ rows.removeAt(i) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Remove this word", tint = AksharColors.TextSecondary) }
+                            IconButton({ rows.removeAt(i) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, com.aksharlens.ui.components.tr("Remove this word"), tint = AksharColors.TextSecondary) }
                         }
                     }
                 }
