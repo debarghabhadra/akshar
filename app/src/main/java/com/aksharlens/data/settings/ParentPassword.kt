@@ -90,4 +90,19 @@ object CodeLockout {
         if (nowMs < lastFailMs) return wait
         return (lastFailMs + wait - nowMs).coerceAtLeast(0L)
     }
+
+    /**
+     * Same as above, but also uses time since boot ([nowElapsedMs], SystemClock.elapsedRealtime),
+     * which the phone's clock setting can't change. While the phone has not restarted since the
+     * last wrong code ([lastFailElapsedMs] <= now), only real elapsed time counts, so moving the
+     * clock forward no longer ends the wait. After a restart the wall clock is all there is.
+     */
+    fun remaining(failures: Int, lastFailMs: Long, nowMs: Long, lastFailElapsedMs: Long, nowElapsedMs: Long): Long {
+        val wait = waitAfter(failures)
+        if (wait == 0L) return 0L
+        if (lastFailElapsedMs > 0L && nowElapsedMs >= lastFailElapsedMs) {
+            return (lastFailElapsedMs + wait - nowElapsedMs).coerceAtLeast(0L)
+        }
+        return remaining(failures, lastFailMs, nowMs)
+    }
 }

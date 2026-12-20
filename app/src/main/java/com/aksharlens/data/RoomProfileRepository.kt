@@ -47,6 +47,11 @@ class RoomProfileRepository(private val db: AksharDatabase) : ProfileRepository 
         db.readingEventDao().observeLastEventMs(),
     ) { child, latest, words, lastMs -> ProfileAssembler.assemble(child, latest, words, lastMs) }
 
+    override suspend fun deleteScreeningsTakenAt(takenAtMs: Long) {
+        val n = db.screeningDao().deleteTakenAt(takenAtMs)
+        DevLog.i(TAG, "removed $n sample quick check row(s)")
+    }
+
     override suspend fun deleteAll() {
         db.withTransaction {
             db.childDao().deleteAll()
@@ -60,6 +65,8 @@ class RoomProfileRepository(private val db: AksharDatabase) : ProfileRepository 
                 val w = db.openHelper.writableDatabase
                 w.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
                 w.execSQL("VACUUM")
+                // VACUUM itself writes through the log: fold it back again so the -wal file ends empty.
+                w.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
             }.onFailure { DevLog.w(TAG, "vacuum after delete failed: ${it.message}") }
         }
         DevLog.i(TAG, "all local data deleted")

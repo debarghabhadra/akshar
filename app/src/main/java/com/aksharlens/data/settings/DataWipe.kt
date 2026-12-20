@@ -47,8 +47,10 @@ object DataWipe {
         graph.demoSafeMode.value = false
         withContext(Dispatchers.IO) {
             clearAllPrefs(app)
-            app.filesDir.listFiles()?.filter { it.name !in KEEP_FILES }?.forEach { it.deleteRecursively() }
-            app.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            val left = (app.filesDir.listFiles()?.filter { it.name !in KEEP_FILES }.orEmpty() + app.cacheDir.listFiles().orEmpty())
+                .filterNot { it.deleteRecursively() }
+            // Nothing is silently skipped: anything that could not be removed is named in the log.
+            if (left.isNotEmpty()) DevLog.w("data", "delete all: could not remove ${left.joinToString { it.name }}")
             deleteSharedCopies(app)
         }
         DevLog.clear()
