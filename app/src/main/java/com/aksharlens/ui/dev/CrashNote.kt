@@ -1,14 +1,35 @@
 package com.aksharlens.ui.dev
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.aksharlens.ui.theme.AksharColors
+import com.aksharlens.ui.theme.AksharType
 
 /**
  * If the app closes on an error, the error's stack is kept on this phone (app storage only, never
- * sent anywhere) so Developer mode can show and copy it after the next start. One crash is kept.
+ * sent anywhere). After the next start a small note offers to copy it for the team (once per
+ * error), and Developer mode can show and copy it too. One crash is kept.
  */
 object CrashNote {
     private const val PREFS = "crash_note"
     private const val KEY = "last"
+    private const val KEY_SHOWN = "shown"
 
     fun install(context: Context) {
         val app = context.applicationContext
@@ -16,7 +37,7 @@ object CrashNote {
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             runCatching {
                 val text = "${java.util.Date()} on ${thread.name}\n" + android.util.Log.getStackTraceString(e).take(12_000)
-                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, text).commit()
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, text).putBoolean(KEY_SHOWN, false).commit()
             }
             previous?.uncaughtException(thread, e)
         }
@@ -24,5 +45,50 @@ object CrashNote {
 
     fun last(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
 
+    /** The last error, if its note has not been shown since it happened. */
+    fun unseen(context: Context): String? {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (p.getBoolean(KEY_SHOWN, true)) null else p.getString(KEY, null)
+    }
+
+    fun markShown(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SHOWN, true).apply() }
+
     fun clear(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply() }
+
+    fun copy(context: Context, text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Akshar crash", text))
+    }
+
+    /**
+     * Shown once after the app closed on an error, before the app itself starts (so it still
+     * shows if the same error would happen again straight away): the details and a Copy button.
+     */
+    @Composable
+    fun Notice(t: String, onClose: () -> Unit) {
+        val context = LocalContext.current
+        var copied by remember { mutableStateOf(false) }
+        fun close() { markShown(context); onClose() }
+        AlertDialog(
+            onDismissRequest = { close() },
+            title = { Text("Akshar closed unexpectedly last time", style = AksharType.TitleMd, color = AksharColors.TextPrimary) },
+            text = {
+                Text(
+                    t,
+                    style = AksharType.LabelSm.copy(fontFamily = FontFamily.Monospace),
+                    color = AksharColors.TextSecondary,
+                    modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { copy(context, t); copied = true }) {
+                    Text(if (copied) "Copied" else "Copy details", style = AksharType.LabelLg, color = AksharColors.Primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { close() }) { Text("Close", style = AksharType.LabelLg, color = AksharColors.TextSecondary) }
+            },
+            containerColor = AksharColors.Surface,
+        )
+    }
 }

@@ -24,5 +24,5 @@ object Routes {
     const val WRITE_HEAR = "write_hear"          // Write what you hear
     const val WRITING_PHOTO = "writing_photo"    // Check my writing (photo)
     const val TODAY = "today"                    // adaptive "Today with Ollie" lesson
-    const val STARS = "stars"                    // the child's star path (one star per practice day)
+    const val STARS = "stars"                    // the child's night sky (one star per practice day) and sky book
 }

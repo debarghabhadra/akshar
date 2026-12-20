@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Lock
@@ -440,14 +439,8 @@ private fun TopGlassBar(demo: Boolean, onExit: () -> Unit, onToggleDemo: () -> U
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Akshar", style = AksharType.TitleSm, color = AksharColors.OnPrimary)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.AirplanemodeActive, null, tint = AksharColors.PrimarySoft, modifier = Modifier.size(13.dp))
-                Text(
-                    if (demo) " Offline • Airplane Mode • Demo" else " Offline • Airplane Mode",
-                    style = AksharType.LabelSm,
-                    color = AksharColors.PrimarySoft,
-                )
-            }
+            // No "offline" reminder on child screens (Debargha, 2026-12-20); only the demo mark stays.
+            if (demo) Text("Demo", style = AksharType.LabelSm, color = AksharColors.PrimarySoft)
         }
         Box(Modifier.size(48.dp))
     }
